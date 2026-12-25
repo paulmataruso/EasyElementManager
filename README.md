@@ -50,7 +50,7 @@ itself, plus Prometheus and Grafana for the statistics.
 | Area | What it covers |
 |---|---|
 | **Devices** | landing page with a folder tree of every node added to the manager; pick a node by name or IP, then sign in to it |
-| **Overview** | a live diagram of the active configuration (core and peers → transport → baseband → radios → cells, with live state and alarms; click any box to open its MO), plus alarm, cell, hardware, S1, sync, software and climate tiles |
+| **Overview** | a live diagram of the active configuration (core and peers → transport → baseband → radios → cells, with live state and alarms; click any box to open its MO; six layouts to choose from: Grid by default, Chains, Top-down, Backplane, Symmetric and Classic), plus alarm, cell, hardware, S1, sync, software and climate tiles |
 | **Alarms** | active alarm list, alarm history (node AlarmLog), live alarm notifications |
 | **Statistics** | PM ROP files collected every 15 min: LTE and NR KPIs per cell or node total, counter explorer, latest values, file list, "Open in Grafana" |
 | **Logs & diagnostics** | any node log exported and parsed, read-only COLI diagnostics plus a custom-command box, ESI support bundle |

@@ -6,11 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-25
+
 ### Added
 
-- **Live topology layouts**: a Layout switcher on the Overview diagram (remembered per browser) with
-  six layouts. Classic is the existing one; the others keep cards and rows aligned and let the links
-  bend instead:
+- **Live topology layouts**: a Layout switcher on the Overview diagram with six layouts; **Grid** is
+  the default and a browser keeps the layout you pick. Classic is the previous layout; the others keep
+  cards and rows aligned and let the links bend instead:
   - **Grid**: fixed-width lanes on one row rhythm, every row on a shared grid line.
   - **Chains**: one horizontal band per radio chain (RI port, radio, sector, cells), like table rows.
   - **Top-down**: layers as bands from top to bottom, rows as chips; a single readable column on phones.

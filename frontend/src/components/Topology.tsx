@@ -14,6 +14,9 @@ import '../styles/topology.css'
 import { Tone, Alarms, GNode, GEdge, Graph, RANK, worst, uniq, KIND, VLink, View, ROW_RANK, buildView, GROUP_AT, GROUP_MIN, GROUP_SHOW, groupCells } from './topo/model'
 import { measureCtx, measured, textW, cardTag, headNeed, HEAD, SIDE, PAD_Y, CARD_H, CARD_H_DENSE, PORTS_H, ROW_H, ROWS_PAD, GAP_Y, DUMMY_H, DENSE_AT, Box, Seg, Lay, anchorOf, pav } from './topo/geom'
 import { VARIANTS, variantById, type LayoutVariant } from './topo/variants'
+
+// the layout a user picked (saved only on an explicit pick, so a new default reaches everyone else)
+const LAYOUT_KEY = 'topo.layout'
 export type { Tone, GNode, GEdge, Graph } from './topo/model'
 export { buildView } from './topo/model'
 
@@ -131,8 +134,9 @@ export default function Topology() {
   })
   useEffect(() => () => window.clearTimeout(timer.current), [])
   useEffect(() => { localStorage.setItem('topo.expanded', expanded ? '1' : '0') }, [expanded])
-  const [variantId, setVariantId] = useState(() => variantById(localStorage.getItem('topo.variant')).id)
-  useEffect(() => { localStorage.setItem('topo.variant', variantId) }, [variantId])
+  const [variantId, setVariantId] = useState(() => variantById(localStorage.getItem(LAYOUT_KEY)).id)
+  const pickVariant = (id: string) => { setVariantId(id); localStorage.setItem(LAYOUT_KEY, id) }
+  useEffect(() => { localStorage.removeItem('topo.variant') }, [])  // the old key was saved on every visit
   const variant = variantById(variantId)
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 15000); return () => clearInterval(t) }, [])
@@ -152,7 +156,7 @@ export default function Topology() {
         {VARIANTS.length > 1 && !table && (
           <label className="tp-variant" title={variant.blurb}>
             <span>Layout</span>
-            <select value={variantId} onChange={(e) => setVariantId(e.target.value)} aria-label="Diagram layout">
+            <select value={variantId} onChange={(e) => pickVariant(e.target.value)} aria-label="Diagram layout">
               {VARIANTS.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </label>
