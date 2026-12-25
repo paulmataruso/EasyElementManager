@@ -348,13 +348,14 @@ class LinkIndex:
     # -------------------------------------------------- class-path groups (the folded containment tree)
     def _groups(self) -> None:
         G: dict[str, dict] = {}
+        mos = self.mos
 
         def grp(cp: str) -> dict:
             g = G.get(cp)
             if g is None:
                 par = cp.rsplit(",", 1)[0] if "," in cp else None
                 g = G[cp] = {"id": cp, "parent": par, "cls": cp.rsplit(",", 1)[-1], "q": None, "count": 0,
-                             "depth": cp.count(","), "dns": [], "missing": 0}
+                             "depth": cp.count(","), "dns": [], "missing": 0, "dangling": 0}
                 if par:
                     grp(par)
             return g
@@ -365,12 +366,25 @@ class LinkIndex:
             g["dns"].append(dn)
             if not g["q"]:
                 g["q"] = mo.get("q")
-        for i, st in enumerate(self.r_status):          # dangling targets live in ghost groups
+        # Only MOs on the node make groups. A reference (or reservedBy entry) naming a DN that is not
+        # on the node is an issue of the MO holding it: counted on its group, never a group of its own.
+        for i, st in enumerate(self.r_status):
             if st == "dangling":
-                grp(_cpath(self.r_tgt[i]))["missing"] += 1
+                G[_cpath(self.r_src[i])]["dangling"] += 1
         for j, st in enumerate(self.b_status):
             if st == "rb-dangling":
-                grp(_cpath(self.b_by[j]))["missing"] += 1
+                G[_cpath(self.b_owner[j])]["dangling"] += 1
+        # a class path with no MO of its own (only possible with a partial index) is not drawn: its
+        # child groups hang under the nearest group that has MOs
+        for cp in [c for c, g in G.items() if g["count"] == 0]:
+            par = G[cp]["parent"]
+            while par and G[par]["count"] == 0:
+                par = G[par]["parent"]
+            for g in G.values():
+                if g["parent"] == cp:
+                    g["parent"] = par
+        for cp in [c for c, g in G.items() if g["count"] == 0]:
+            del G[cp]
         for g in G.values():
             g["dns"].sort(key=_natkey)
         kids = defaultdict(list)
@@ -384,18 +398,24 @@ class LinkIndex:
             g.update(refsOut=0, refsIn=0, rbOut=0, rbIn=0)
         for s, t in zip(self.r_src, self.r_tgt):
             G[_cpath(s)]["refsOut"] += 1
-            G[_cpath(t)]["refsIn"] += 1
+            if t in mos:
+                G[_cpath(t)]["refsIn"] += 1
         for o, r in zip(self.b_owner, self.b_by):
             G[_cpath(o)]["rbOut"] += 1
-            G[_cpath(r)]["rbIn"] += 1
-        # fine edges between groups
+            if r in mos:
+                G[_cpath(r)]["rbIn"] += 1
+        # fine edges between groups (both ends on the node: a dangling end has no group to point at)
         E: dict[tuple, dict] = {}
         for i, (s, t) in enumerate(zip(self.r_src, self.r_tgt)):
+            if t not in mos:
+                continue
             e = E.setdefault(("ref", _cpath(s), _cpath(t)), {"count": 0, "attrs": Counter(), "status": Counter()})
             e["count"] += 1
             e["attrs"][self.r_attr[i]] += 1
             e["status"][self.r_status[i]] += 1
         for j, (o, r) in enumerate(zip(self.b_owner, self.b_by)):
+            if r not in mos:
+                continue
             e = E.setdefault(("rb", _cpath(o), _cpath(r)), {"count": 0, "attrs": Counter(), "status": Counter()})
             e["count"] += 1
             e["attrs"]["reservedBy"] += 1
@@ -404,7 +424,8 @@ class LinkIndex:
         # subtree totals (MOs, classes, problems) bottom-up
         prob_sets: dict[str, set] = defaultdict(set)
         for dn, ks in self.prob_by_dn.items():
-            prob_sets[_cpath(dn)].update(ks)
+            if dn in mos:
+                prob_sets[_cpath(dn)].update(ks)
         order = sorted(G, key=lambda c: -c.count(","))
         tot = {cp: {"mos": G[cp]["count"], "classes": 1 if G[cp]["count"] else 0, "probs": set(prob_sets.get(cp, ()))} for cp in G}
         for cp in order:
@@ -467,27 +488,32 @@ class LinkIndex:
         out = its references [attr, target, status], rb = its reservedBy entries [reserver, status],
         inn = references to it [attr, source, status]; each capped, with the full count."""
         cap = cap or XL_CAP
-        out = self.out.get(dn, ())
-        rb = self.rb_of.get(dn, ())
+        ok_r, ok_b = ("plain", "reserved"), ("ok",)
+        out = sorted(self.out.get(dn, ()), key=lambda i: self.r_status[i] in ok_r)
+        rb = sorted(self.rb_of.get(dn, ()), key=lambda j: self.b_status[j] in ok_b)
         inn = self.inn.get(dn, ())
         return {"out": [[self.r_attr[i], self.r_tgt[i], self.r_status[i]] for i in out[:cap]], "outN": len(out),
                 "rb": [[self.b_by[j], self.b_status[j]] for j in rb[:cap]], "rbN": len(rb),
                 "inn": [[self.r_attr[i], self.r_src[i], self.r_status[i]] for i in inn[:cap]], "innN": len(inn)}
 
-    def mo_node(self, dn: str, role: str, hop: int | None = None) -> dict:
+    def dangling(self, dn: str) -> int:
+        """References and reservedBy entries of this MO that name a DN not on the node."""
+        return (sum(1 for i in self.out.get(dn, ()) if self.r_status[i] == "dangling")
+                + sum(1 for j in self.rb_of.get(dn, ()) if self.b_status[j] == "rb-dangling"))
+
+    def mo_node(self, dn: str, role: str, hop: int | None = None) -> dict | None:
+        """A card for an MO on the node; None for a DN the node does not have (a graph never draws those:
+        a dangling reference shows as an issue row on the MO that holds it)."""
         mo = self.mos.get(dn)
         c, v = _rdn(dn)
         if not mo:
-            return {"id": dn, "kind": "missing", "dn": dn, "cls": c, "q": None, "label": f"{c}={v}", "role": role, "hop": hop,
-                    "tone": "critical", "status": "Not in index", "depth": dn.count(","), "parent": None,
-                    "counts": {"refsOut": 0, "refsIn": len(self.inn.get(dn, ())), "rbOut": 0, "rbIn": len(self.rb_by.get(dn, ())), "children": 0},
-                    "problems": self.mo_problems(dn), "attrs": [], "mim": "", "xl": self.card_links(dn)}
+            return None
         tone, status = _tone_of(mo.get("a") or {})
         q = mo.get("q") or ""
         return {"id": dn, "kind": "mo", "dn": dn, "cls": c, "q": q, "label": f"{c}={v}", "role": role, "hop": hop,
                 "tone": tone, "status": status, "depth": dn.count(","), "parent": _parent(dn),
                 "counts": self.counts(dn), "problems": self.mo_problems(dn), "attrs": self.key_attrs(dn),
-                "mim": q.split(":", 1)[0] if ":" in q else "", "xl": self.card_links(dn)}
+                "mim": q.split(":", 1)[0] if ":" in q else "", "xl": self.card_links(dn), "dangling": self.dangling(dn)}
 
 
 # ------------------------------------------------------------------ cache (per device)
@@ -599,7 +625,7 @@ def overview(request: Request):
             tone, status = _tone_of(li.mos[single].get("a") or {})
         groups.append({
             "id": cp, "parent": g["parent"], "cls": g["cls"], "q": g["q"], "mim": (g["q"] or "").split(":", 1)[0] if g["q"] else "",
-            "depth": g["depth"], "count": g["count"], "missing": g["missing"], "dn": single,
+            "depth": g["depth"], "count": g["count"], "missing": 0, "dangling": g["dangling"], "dn": single,
             "label": (single.rsplit(",", 1)[-1] if single else g["cls"]),
             "subMos": g["subMos"], "subClasses": g["subClasses"], "kids": len(li.group_kids.get(cp, ())),
             "refsOut": g["refsOut"], "refsIn": g["refsIn"], "rbOut": g["rbOut"], "rbIn": g["rbIn"],
@@ -653,10 +679,13 @@ class _GraphOut:
         self.nodes: dict[str, dict] = {}
         self.links: dict[str, dict] = {}
 
-    def add_mo(self, dn: str, role: str, hop: int | None = None) -> dict:
+    def add_mo(self, dn: str, role: str, hop: int | None = None) -> dict | None:
         n = self.nodes.get(dn)
         if n is None:
-            n = self.nodes[dn] = self.li.mo_node(dn, role, hop)
+            n = self.li.mo_node(dn, role, hop)
+            if n is None:          # not on the node: no card
+                return None
+            self.nodes[dn] = n
         else:
             rank = {"focus": 0, "linked": 1, "child": 2, "ancestor": 3, "context": 4}
             if rank.get(role, 9) < rank.get(n["role"], 9):
@@ -684,19 +713,12 @@ class _GraphOut:
                 lk["problems"].append(problem)
 
     def context(self) -> None:
-        """Every MO gets its ancestors (so the drawing is a containment tree); missing MOs hang
-        under their nearest existing ancestor."""
+        """Every MO gets its ancestors (so the drawing is a containment tree)."""
         for dn in list(self.nodes):
             n = self.nodes[dn]
-            if n["kind"] not in ("mo", "missing"):
+            if n["kind"] != "mo":
                 continue
             p = _parent(dn)
-            if n["kind"] == "missing":
-                while p and p not in self.li.mos:
-                    p = _parent(p)
-                n["parent"] = p
-                n["label"] = dn[len(p) + 1:] if p else dn
-                n["depth"] = (p.count(",") + 1) if p else 0
             while p:
                 if p in self.nodes:
                     break
@@ -750,7 +772,8 @@ def focus(request: Request, dn: str = Query(...), hops: int = Query(1, ge=1, le=
         if alt in li.mos:
             dn = alt
         elif dn in li.inn or dn in li.rb_by:
-            pass          # a missing DN that something references: focus on the ghost
+            n = len(li.inn.get(dn, ())) + len(li.rb_by.get(dn, ()))
+            raise HTTPException(404, f"{dn} is not on the node ({n} dangling reference{'s name' if n != 1 else ' names'} it)")
         else:
             raise HTTPException(404, f"{dn} is not in the MO index")
     ks = _parse_kinds(kinds)
@@ -780,7 +803,9 @@ def focus(request: Request, dn: str = Query(...), hops: int = Query(1, ge=1, le=
                     if not only_problems or j in li.prob_of_rb:
                         buckets[("in", "rb", "reservedBy")].append(li.b_owner[j])
             for (direction, kind, attr), ns in buckets.items():
-                ns = list(dict.fromkeys(ns))
+                ns = [n for n in dict.fromkeys(ns) if n in li.mos]
+                if not ns:
+                    continue
                 if cls:
                     ns = [n for n in ns if _rdn(n)[0] == cls]
                 if len(ns) > PER_BUCKET:
@@ -805,8 +830,8 @@ def focus(request: Request, dn: str = Query(...), hops: int = Query(1, ge=1, le=
                         truncated = True
                         continue
                     hop_of[n] = h
-                    out.add_mo(n, "linked", h)
-                    nxt.append(n)
+                    if out.add_mo(n, "linked", h) is not None:
+                        nxt.append(n)
         frontier = nxt
     # children of the focused MO (one by one, or folded by class)
     kids = li.children.get(dn, [])
@@ -934,9 +959,8 @@ def problems(request: Request, graph: int = Query(1)):
         for p in items:
             if n >= MAX_PROBLEM_GRAPH:
                 break
-            for d in (p["from"], p["to"]):
-                if d not in out.nodes:
-                    out.add_mo(d, "linked", 1)
+            for d in (p["from"], p["to"]):          # a DN not on the node gets no card (the item stays listed)
+                if d not in out.nodes and out.add_mo(d, "linked", 1) is not None:
                     n += 1
         out.context()
         out.induced({"contain", "ref", "rb"}, problems_only=True)

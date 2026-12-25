@@ -51,7 +51,7 @@ export type InstancesResp = { group: string; cls: string; q: string | null; tota
 // ---------------------------------------------------------------- generic diagram model
 export type DRow = { id: string; dn: string; label: string; tone: Tone; status: string; counts: Counts; problems: Probs; more?: number }
 // a link end listed on a card (focus / problems views): "encapsulation → TnPort=TN_C", "reserved by VlanPort=UP.IF1"
-export type XRow = { key: string; kind: 'ref' | 'rb' | 'in' | 'more'; attr: string; dn: string; label: string; tone: Tone; more?: number; members?: string[] }
+export type XRow = { key: string; kind: 'ref' | 'rb' | 'in' | 'more'; attr: string; dn: string; label: string; tone: Tone; more?: number; members?: string[]; gone?: boolean }
 export type DNode = {
   id: string; parent: string | null; depth: number
   kind: 'group' | 'mo' | 'missing' | 'fold' | 'more'
@@ -245,16 +245,16 @@ export function projectOverview(ov: Overview, ix: OvIndex, st: OvState): DGraph 
       rowsTotal = r.total
       if (r.total > ROWS_SHOWN) rows.push({ id: `more:${id}`, dn: '', label: `+${fmtN(r.total - ROWS_SHOWN)} more`, tone: 'neutral', status: '', counts: ZERO, problems: { critical: 0, warning: 0 }, more: r.total - ROWS_SHOWN })
     }
-    const ghost = g.count === 0
+    // every group card stands for MOs the node has (a dangling reference is a problem of the group
+    // holding it, counted in its problem badge; it never makes a card of its own)
     const probs = open ? g.ownProblems : g.problems
     nodes.push({
-      id, parent: g.parent && visible.has(g.parent) ? g.parent : null, depth: g.depth, kind: ghost ? 'missing' : 'group',
-      label: ghost ? g.cls : g.label, tag: g.count > 1 ? `×${fmtN(g.count)}` : undefined,
-      sub: ghost ? `${g.missing} referenced, not in the index`
-        : g.kids && !open ? `${fmtN(g.subMos)} MOs · ${g.subClasses} class${g.subClasses === 1 ? '' : 'es'}`
+      id, parent: g.parent && visible.has(g.parent) ? g.parent : null, depth: g.depth, kind: 'group',
+      label: g.label, tag: g.count > 1 ? `×${fmtN(g.count)}` : undefined,
+      sub: g.kids && !open ? `${fmtN(g.subMos)} MOs · ${g.subClasses} class${g.subClasses === 1 ? '' : 'es'}`
         : g.count > 1 ? `${fmtN(g.count)} instances${g.kids ? ` · ${g.kids} child class${g.kids === 1 ? '' : 'es'}` : ''}`
         : g.kids ? `${g.kids} child class${g.kids === 1 ? '' : 'es'}` : g.mim || g.cls,
-      cls: g.cls, dn: g.dn, q: g.q, mim: g.mim, tone: ghost ? 'critical' : g.tone, status: ghost ? 'Not in index' : g.status, problems: probs,
+      cls: g.cls, dn: g.dn, q: g.q, mim: g.mim, tone: g.tone, status: g.status, problems: probs,
       counts: { refsOut: g.refsOut, refsIn: g.refsIn, rbOut: g.rbOut, rbIn: g.rbIn, children: g.kids },
       count: g.count, subMos: g.subMos, subClasses: g.subClasses, kids: g.kids,
       expandable: g.kids > 0 || g.count > 1, open, rows, rowsTotal, rowsLoading: open && g.count > 1 && r === 'loading',
@@ -288,16 +288,28 @@ function xrowsOf(n: FNode, kinds: Set<LinkKind>, isFocus: boolean): XRow[] | und
   const rows: XRow[] = []
   const showRef = isFocus || !kinds.has('ref'), showRb = isFocus || !kinds.has('rb')
   const all: XRow[] = []
-  if (showRef) for (const [attr, dn, stt] of x.out) all.push({ key: `o|${attr}|${dn}`, kind: 'ref', attr, dn, label: rdnOf(dn), tone: LINK_TONE[stt] || 'neutral' })
-  if (showRb) for (const [dn, stt] of x.rb) all.push({ key: `b|${dn}`, kind: 'rb', attr: 'reservedBy', dn, label: rdnOf(dn), tone: LINK_TONE[stt] || 'neutral' })
+  // an end naming an MO the node does not have is never drawn as a card or line: it is always a row
+  // here, on the MO that holds it, marked as not on the node
+  let gone = 0
+  for (const [attr, dn, stt] of x.out) {
+    const g = stt === 'dangling'
+    if (g) gone++
+    if (showRef || g) all.push({ key: `o|${attr}|${dn}`, kind: 'ref', attr, dn, label: rdnOf(dn), tone: LINK_TONE[stt] || 'neutral', gone: g })
+  }
+  for (const [dn, stt] of x.rb) {
+    const g = stt === 'rb-dangling'
+    if (g) gone++
+    if (showRb || g) all.push({ key: `b|${dn}`, kind: 'rb', attr: 'reservedBy', dn, label: rdnOf(dn), tone: LINK_TONE[stt] || 'neutral', gone: g })
+  }
   if (isFocus) {
     const listed = new Set(all.filter((r) => r.kind === 'rb').map((r) => r.dn))
     for (const [attr, dn, stt] of x.inn) if (!listed.has(dn)) all.push({ key: `i|${attr}|${dn}`, kind: 'in', attr, dn, label: rdnOf(dn), tone: LINK_TONE[stt] || 'neutral' })
   }
   const total = (showRef ? x.outN : 0) + (showRb ? x.rbN : 0) + (isFocus ? Math.max(0, x.innN - all.filter((r) => r.kind === 'rb').length) : 0)
-  const cap = isFocus ? 6 : 2
+    + (!showRef ? all.filter((r) => r.gone && r.kind === 'ref').length : 0) + (!showRb ? all.filter((r) => r.gone && r.kind === 'rb').length : 0)
+  const cap = Math.max(isFocus ? 6 : 2, Math.min(gone, 6))
   // problems first, then the order the node lists them in
-  all.sort((a, b) => (a.tone === 'neutral' ? 1 : 0) - (b.tone === 'neutral' ? 1 : 0))
+  all.sort((a, b) => (a.gone ? 0 : a.tone === 'neutral' ? 2 : 1) - (b.gone ? 0 : b.tone === 'neutral' ? 2 : 1))
   rows.push(...all.slice(0, cap))
   const more = total - rows.length
   if (more > 0) rows.push({ key: 'more', kind: 'more', attr: '', dn: n.dn || '', label: `+${more} more link end${more === 1 ? '' : 's'}`, tone: 'neutral', more, members: Array.from(new Set(all.slice(cap).map((r) => r.dn))) })

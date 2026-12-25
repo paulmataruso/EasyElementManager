@@ -327,6 +327,8 @@
 .mg-lg.k-contain .mg-lg-line { stroke: var(--k-contain); stroke-width: 1.5; }
 .mg-lg.k-rb .mg-lg-line { stroke: var(--k-rb); stroke-dasharray: 6 4; }
 .mg-lg.k-rb .mg-lg-ar { fill: none; stroke: var(--k-rb); stroke-width: 1.5; }
+.mg-lg.k-twin .mg-lg-line { stroke: var(--k-ref); }
+.mg-lg.k-twin .mg-lg-ar.rb { fill: none; stroke: var(--k-rb); stroke-width: 1.5; }
 .mg-lg.p-critical svg { width: 12px; height: 12px; color: var(--critical-ink); }
 .mg-lg.p-warning svg { width: 12px; height: 12px; color: var(--warning); }
 .mg-lg.faint { margin-left: auto; color: var(--ink-4); }
@@ -361,3 +363,7 @@
 @media (prefers-reduced-motion: reduce) {
   .mg-card, .mg-line, .mg-row, .mg-link, .mg-chip { transition: none; }
 }
+.mg-xrow.gone { cursor: default; }
+.mg-xrow.gone:hover { background: none; border-color: transparent; color: inherit; }
+.mg-xrow.gone .mg-xdn { text-decoration: line-through; text-decoration-color: var(--critical); }
+.mg-xgone { flex: none; font-size: 10.5px; color: var(--critical); margin-left: 4px; white-space: nowrap; }

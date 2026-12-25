@@ -1,38 +1,41 @@
-// MO graph layout (pure functions, no React): a top-down tree with straight orthogonal connectors,
-// and an orthogonal router for reference / reservedBy links. Every line is made of horizontal and
-// vertical segments only, with square corners.
+// MO graph layout (pure functions, no React): a top-down containment tree with straight orthogonal
+// connectors; reference and reservedBy links are routed by MoGraphRoute.ts. Every line is made of
+// horizontal and vertical segments only, with square corners.
 //
-// Tree: the root at the top, children below their parent. Each subtree owns a vertical strip
-// (Reingold-Tilford style widths, a parent centred over its children), so connectors of different
-// families can never cross. Wide fan-outs fold their leaf children (children with nothing below
-// them in the current view) into a stack: one or more columns of cards hanging off a spine on their
-// left, like a file tree. A parent switches to a stack when it has more than STACK_ROWS leaves, or
-// when the tree is wider than the room available (greedy: the switch that narrows the tree most first).
-// Expandable / branching children always stay side by side.
+// Everything sits on an 8 px lattice (card positions, sizes, containment lines), so the link router
+// can use the lattice as its lanes: parallel lines are at least 8 px apart and never on top of each
+// other or of a containment line.
 //
-// Links: routed on a sparse grid of channel lines (just outside every card side, plus every port
-// row) with A*: length + bends + crossings with links already routed + crossings with containment
-// lines + sharing a channel. Cards are obstacles, so a link never passes behind a card. After the
-// first pass every link is ripped up and re-routed against all the others (a few passes); each result
-// is drawn and its real crossings counted, and the best one is kept. Runs that would lie on top of
-// another run get their own track (a few px aside), and the ports on a card side are re-ordered so
-// the lines leaving it do not cross each other.
+// Tree: the root at the top, children below their parent. Each subtree owns a strip (Reingold-Tilford
+// style widths, a parent centred over its children), so connectors of different families never
+// cross. A parent lays its children out in one of two ways:
+//   side by side   children next to each other under a bus; its leaf children (nothing below them in
+//                  this view) may fold into a stack: columns of cards on a spine, like a file tree;
+//   one below the other  every child subtree in one column under a spine on the parent's left (an
+//                  indented tree), for parents whose subtrees would make the drawing too wide.
+// The choice is greedy: starting from side by side (stacks for long leaf lists), the switch that
+// brings the drawing closest to the shape of the window is made, until it fits or nothing helps.
+// When links are drawn, the gaps between strips and rows are wider (room for lanes), and sibling
+// order pulls children towards the cards their links reach.
 import { DGraph, DLink, DNode, DRow, XRow } from './MoGraphModel'
+import { P, RBox, RRoute, RStats, routeAll } from './MoGraphRoute'
 
-export const CW = 208            // card width
-export const CW_FOCUS = 280      // the focused MO's card (it lists its link ends)
+export const CW = 208            // card width (a multiple of 16: the card centre is on the lattice)
+export const CW_FOCUS = 288      // the focused MO's card (it lists its link ends)
 export const CARD_H = 76
 export const DENSE_H = 52
 export const ROW_H = 28          // instance row (open multi-instance group)
 export const XROW_H = 24         // link-end row ("encapsulation → TnPort=TN_C")
 export const SEC_PAD = 4
-export const PAD = 32            // canvas margin
-const GX = 24, GX_LINKS = 40     // gap between sibling strips (wider when links are drawn: room for channels)
-const VG = 48, VG_LINKS = 64     // parent bottom -> children top
-const SG = 12                    // gap between stacked cards
-const IND = 24                   // stack indent (the spine runs at +SPINE)
-const SPINE = 12
+export const PAD = 32            // canvas margin (more when links are drawn: room to go around)
+const PAD_LINKS = 96
 const STACK_ROWS = 7             // leaves per stack column before it wraps into another column
+const IND = 32                   // stack / indented column: the cards start here, the spine runs at SPINE
+const SPINE = 16
+
+type Gaps = { gx: number; vg: number; sg: number; vgap: number }
+const GAPS: Gaps = { gx: 32, vg: 64, sg: 16, vgap: 24 }          // containment only
+const GAPS_LINKS: Gaps = { gx: 72, vg: 96, sg: 16, vgap: 40 }    // links drawn: 5-6 lanes between strips, 8 between rows
 
 export type Seg = [number, number, number, number]
 export type Box = {
@@ -40,11 +43,14 @@ export type Box = {
   rowsTop: number; xTop: number; rows: DRow[]; xrows: XRow[]; stacked: boolean
 }
 export type Fam = { id: string; parent: string; kids: string[]; d: string }
-export type Route = { l: DLink; d: string; pts: [number, number][]; mid: [number, number]; horiz: boolean; routed: boolean }
-export type Lay = { boxes: Map<string, Box>; fams: Fam[]; routes: Route[]; width: number; height: number; root: string | null; ms: number }
+export type Route = { l: DLink; d: string; pts: [number, number][]; mid: [number, number]; horiz: boolean; routed: boolean; twin?: DLink }
+export type Lay = { boxes: Map<string, Box>; fams: Fam[]; routes: Route[]; width: number; height: number; root: string | null; ms: number; routeMs: number; iters: number; stats?: RStats }
+export type View = { w: number; h: number }
 
 const KIND_ORDER: Record<string, number> = { group: 0, mo: 0, missing: 1, fold: 2, more: 3 }
 const natural = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })
+const up8 = (v: number) => Math.ceil(v / P) * P
+const snap = (v: number) => Math.round(v / P) * P
 
 function sizes(n: DNode) {
   const head = n.dense ? DENSE_H : CARD_H
@@ -52,13 +58,14 @@ function sizes(n: DNode) {
   const xr = n.xrows?.length || 0
   const rowsH = rows ? SEC_PAD * 2 + rows * ROW_H : 0
   const xH = xr ? SEC_PAD * 2 + xr * XROW_H : 0
-  return { head, rowsH, xH, h: head + rowsH + xH }
+  return { head, rowsH, xH, h: up8(head + rowsH + xH) }
 }
+const tickOf = (head: number) => snap(head / 2)       // where a spine tick meets the card (header middle, on the lattice)
 const colsFor = (n: number) => (n <= STACK_ROWS ? 1 : Math.min(4, Math.ceil(n / STACK_ROWS)))
 
-type Plan = { branch: string[]; cols: string[][]; blockW: number; span: number; stackOnly: boolean }
+type Plan = { vert: boolean; rows?: string[][]; branch: string[]; cols: string[][]; blockW: number; blockH: number; span: number; stackOnly: boolean }
 
-export function layout(g: DGraph, budgetW: number): Lay {
+export function place(g: DGraph, view: View): Placed {
   const t0 = performance.now()
   const byId = new Map(g.nodes.map((n) => [n.id, n]))
   const kids = new Map<string, string[]>()
@@ -76,89 +83,239 @@ export function layout(g: DGraph, budgetW: number): Lay {
   kids.forEach((ks) => ks.sort(order))
   roots.sort((a, b) => byId.get(a)!.depth - byId.get(b)!.depth || natural(a, b))
   const S = new Map(g.nodes.map((n) => [n.id, sizes(n)]))
-  const cross = g.links.filter((l) => l.kind !== 'contain' && l.from !== l.to && byId.has(l.from) && byId.has(l.to))
-  const gx = cross.length ? GX_LINKS : GX
-  const vg = cross.length ? VG_LINKS : VG
+  // A reservedBy that mirrors a drawn reference (B lists A, A refers to B, neither with a problem) rides on
+  // that reference's line instead of being a second line along the same way: it is the same fact seen
+  // from the other end, and two lines per relation would cross every other relation twice.
+  const refOf = new Map<string, DLink>()
+  for (const l of g.links) if (l.kind === 'ref' && !l.critical && !l.warning) refOf.set(`${l.from}\n${l.to}`, l)
+  const twinOf = new Map<string, DLink>()
+  const cross = g.links.filter((l) => {
+    if (l.kind === 'contain' || l.from === l.to || !byId.has(l.from) || !byId.has(l.to)) return false
+    if (l.kind === 'rb' && !l.critical && !l.warning) {
+      const r = refOf.get(`${l.to}\n${l.from}`)
+      if (r && !twinOf.has(r.id)) { twinOf.set(r.id, l); return false }
+    }
+    return true
+  })
+  // every link end gets a port of its own on the card's sides (one per lattice row): a card with many
+  // links grows tall enough for half of them on each side, plus slack
+  {
+    const deg = new Map<string, number>()
+    for (const l of cross) { deg.set(l.from, (deg.get(l.from) || 0) + 1); deg.set(l.to, (deg.get(l.to) || 0) + 1) }
+    deg.forEach((d, id) => {
+      const s0 = S.get(id)!
+      const rows = Math.ceil(d / 2) + 2
+      const need = up8(4 * P + (rows - 1) * P)
+      if (need > s0.h) S.set(id, { ...s0, h: need })
+    })
+  }
+  // links drawn: wider channels, the more links per card the wider (every line needs a lane of its own)
+  const dens = cross.length ? cross.length / Math.sqrt(g.nodes.length) : 0
+  const widen = cross.length ? Math.min(160, Math.ceil((dens * 4) / (2 * P)) * 2 * P) : 0      // 16 px steps: half gaps stay on the lattice
+  const { gx, vg, sg, vgap } = cross.length ? { ...GAPS_LINKS, gx: GAPS_LINKS.gx + widen, vg: GAPS_LINKS.vg + widen, vgap: GAPS_LINKS.vgap + widen } : GAPS
+  const pad = cross.length ? PAD_LINKS : PAD
   const isLeaf = (id: string) => !(kids.get(id)?.length)
   const cw = (id: string) => (byId.get(id)!.role === 'focus' ? CW_FOCUS : CW)
+  const hOf = (id: string) => S.get(id)!.h
 
-  // ---------------------------------------------------------------- widths
-  const stackMode = new Set<string>()
+  // ---------------------------------------------------------------- sizes of every subtree
+  const stackMode = new Set<string>()          // side by side, leaves folded into stack columns
+  const vertMode = new Set<string>()           // children one below the other
+  const wrapMode = new Map<string, number>()   // children in rows of at most this width
+  // rows of a wrapped parent: fill left to right, a new row when the next child would pass the width
+  const fillRows = (ks: string[], W: number, w: (k: string) => number) => {
+    const rows: string[][] = []
+    let row: string[] = [], rw = 0
+    for (const k of ks) {
+      const kw = w(k)
+      if (row.length && rw + gx + kw > W) { rows.push(row); row = []; rw = 0 }
+      rw += (row.length ? gx : 0) + kw
+      row.push(k)
+    }
+    if (row.length) rows.push(row)
+    return rows
+  }
   const plan = new Map<string, Plan>()
   const wOf = new Map<string, number>()
+  const hTree = new Map<string, number>()
   const measure = (id: string): number => {
     const ks = kids.get(id) || []
-    if (!ks.length) { wOf.set(id, cw(id)); return cw(id) }
+    const myH = hOf(id)
+    if (!ks.length) { wOf.set(id, cw(id)); hTree.set(id, myH); return cw(id) }
+    if (vertMode.has(id)) {
+      let w = 0, h = 0
+      ks.forEach((k, i) => { w = Math.max(w, measure(k)); h += (i ? vgap : 0) + hTree.get(k)! })
+      plan.set(id, { vert: true, branch: ks, cols: [], blockW: 0, blockH: 0, span: 0, stackOnly: false })
+      wOf.set(id, Math.max(cw(id), IND + w))
+      hTree.set(id, myH + 2 * P + h)
+      return wOf.get(id)!
+    }
+    if (wrapMode.has(id)) {
+      ks.forEach(measure)
+      const rows = fillRows(ks, wrapMode.get(id)!, (k) => wOf.get(k)!)
+      let w = 0, h = 0
+      for (const r of rows) {
+        w = Math.max(w, r.reduce((a, k, i) => a + (i ? gx : 0) + wOf.get(k)!, 0))
+        h += vg + Math.max(...r.map((k) => hTree.get(k)!))
+      }
+      plan.set(id, { vert: false, rows, branch: ks, cols: [], blockW: 0, blockH: 0, span: 0, stackOnly: false })
+      wOf.set(id, Math.max(cw(id), IND + w))
+      hTree.set(id, myH + h)
+      return wOf.get(id)!
+    }
     const stacked = stackMode.has(id)
     const leaves = stacked ? ks.filter(isLeaf) : []
     const branch = stacked ? ks.filter((k) => !isLeaf(k)) : ks
     const cols: string[][] = []
-    let blockW = 0
+    let blockW = 0, blockH = 0
     if (leaves.length) {
       const c = colsFor(leaves.length)
       const per = Math.ceil(leaves.length / c)
       for (let i = 0; i < c; i++) { const col = leaves.slice(i * per, (i + 1) * per); if (col.length) cols.push(col) }
       blockW = cols.reduce((a, col) => a + IND + Math.max(...col.map(cw)), 0) + (cols.length - 1) * gx
+      blockH = Math.max(...cols.map((col) => col.reduce((a, k, i) => a + (i ? sg : 0) + hOf(k), 0)))
+      for (const k of leaves) { wOf.set(k, cw(k)); hTree.set(k, hOf(k)) }
     }
-    let span = blockW
-    for (const b of branch) { const w = measure(b); span += (span ? gx : 0) + w }
+    let span = blockW, below = blockH
+    for (const b of branch) { const w = measure(b); span += (span ? gx : 0) + w; below = Math.max(below, hTree.get(b)!) }
+    const stackOnly = leaves.length > 0 && branch.length === 0
     const w = Math.max(cw(id), span)
-    plan.set(id, { branch, cols, blockW, span, stackOnly: leaves.length > 0 && branch.length === 0 })
+    plan.set(id, { vert: false, branch, cols, blockW, blockH, span, stackOnly })
     wOf.set(id, w)
+    hTree.set(id, myH + (stackOnly ? (cols.length > 1 ? 4 * P : 2 * P) : vg) + below)
     return w
   }
-  const measureAll = () => { plan.clear(); wOf.clear(); let t = 0; roots.forEach((r, i) => { t += (i ? gx * 2 : 0) + measure(r) }); return t }
-  kids.forEach((ks, id) => { if (ks.filter(isLeaf).length > STACK_ROWS) stackMode.add(id) })
-  const budget = Math.max(600, budgetW - 2 * PAD)
-  let total = measureAll()
-  for (let guard = 0; total > budget && guard < 80; guard++) {
-    let best: string | null = null, bestW = total
-    kids.forEach((ks, id) => {
-      if (stackMode.has(id) || ks.filter(isLeaf).length < 2) return
-      stackMode.add(id)
-      const t = measureAll()
-      stackMode.delete(id)
-      if (t < bestW - 1) { bestW = t; best = id }
-    })
-    if (!best) break
-    stackMode.add(best)
-    total = measureAll()
+  const measureAll = (): [number, number] => {
+    plan.clear(); wOf.clear(); hTree.clear()
+    let w = 0, h = 0
+    roots.forEach((r, i) => { w += (i ? gx * 2 : 0) + measure(r); h = Math.max(h, hTree.get(r)!) })
+    return [w + 2 * pad, h + 2 * pad]
   }
+  kids.forEach((ks, id) => { if (ks.filter(isLeaf).length > STACK_ROWS) stackMode.add(id) })
+  // fit the window: the zoom the drawing needs to be seen whole, vs the zoom it may need
+  const vw = Math.max(320, view.w || 1200), vh = Math.max(320, view.h || 700)
+  const need = ([w, h]: [number, number]) => Math.max(w / vw, h / vh)
+  const enough = cross.length ? 1.3 : 1.15
+  // a column (stack or indented list) makes the links of its cards run along its side, across each
+  // other's ends: columns of linked cards are chosen only when they save clearly more room
+  const CB = 0.05
+  const linkedIds = new Set<string>()
+  for (const l of cross) { linkedIds.add(l.from); linkedIds.add(l.to) }
+  const subL = new Map<string, boolean>()
+  const subLinked = (id: string): boolean => {
+    let v = subL.get(id)
+    if (v === undefined) { v = linkedIds.has(id) || (kids.get(id) || []).some(subLinked); subL.set(id, v) }
+    return v
+  }
+  let cur = need(measureAll())
+  for (let guard = 0; cur > enough && guard < 120; guard++) {
+    let best: { on: () => void } | null = null
+    let bestN = cur
+    const tryIt = (on: () => void, off: () => void, bias: number) => {
+      on()
+      const n = need(measureAll()) * bias
+      off()
+      if (n < bestN - 1e-3) { bestN = n; best = { on } }
+    }
+    kids.forEach((ks, id) => {
+      if (!stackMode.has(id) && !vertMode.has(id) && ks.filter(isLeaf).length >= 2) tryIt(() => stackMode.add(id), () => stackMode.delete(id), 1 + CB * ks.filter((k) => isLeaf(k) && linkedIds.has(k)).length)
+      // the indented column only for parents with child subtrees (a leaf list stacks instead)
+      if (!vertMode.has(id) && !wrapMode.has(id) && ks.length >= 2 && ks.some((k) => !isLeaf(k))) tryIt(() => vertMode.add(id), () => vertMode.delete(id), 1.02 + CB * ks.filter((k) => subLinked(k)).length)
+      // rows: for parents with three or more children, some of them subtrees, a few row counts
+      if (!stackMode.has(id) && ks.length >= 3 && ks.some((k) => !isLeaf(k))) {
+        const total = ks.reduce((a, k, i) => a + (i ? gx : 0) + wOf.get(k)!, 0)
+        const widest = Math.max(...ks.map((k) => wOf.get(k)!))
+        const was = wrapMode.get(id), wasV = vertMode.has(id)
+        for (let r = 2; r <= Math.min(ks.length - 1, 8); r++) {
+          const W = Math.max(widest, Math.ceil(total / r))
+          if (W === was) continue
+          tryIt(() => { vertMode.delete(id); wrapMode.set(id, W) }, () => { if (was === undefined) wrapMode.delete(id); else wrapMode.set(id, was); if (wasV) vertMode.add(id) }, 1.01)
+        }
+      }
+    })
+    const pick = best as { on: () => void } | null
+    if (!pick) break
+    pick.on()
+    cur = need(measureAll())
+  }
+  measureAll()      // the plan of the modes chosen (the last trial may have been undone)
 
-  // ---------------------------------------------------------------- positions
+  // ---------------------------------------------------------------- positions and containment lines
   const pos = new Map<string, { x: number; y: number }>()
   const stacked = new Set<string>()
   const famSegs = new Map<string, Seg[]>()
+  const origin = new Map<string, { x: number; y: number }>()     // the top left corner of every subtree's strip
   const place = (id: string, left: number, top: number) => {
+    origin.set(id, { x: left, y: top })
     const ks = kids.get(id) || []
     const w = wOf.get(id)!
-    const h = S.get(id)!.h
+    const h = hOf(id)
     const myW = cw(id)
-    if (!ks.length) { pos.set(id, { x: left + (w - myW) / 2, y: top }); return }
+    if (!ks.length) { pos.set(id, { x: left + snap((w - myW) / 2), y: top }); return }
     const p = plan.get(id)!
     const bottom = top + h
     const segs: Seg[] = []
+    if (p.vert) {
+      // indented column: the spine leaves the parent's bottom edge near its left corner
+      pos.set(id, { x: left, y: top })
+      const sx = left + SPINE
+      let yy = bottom + 2 * P, last = bottom
+      for (const k of p.branch) {
+        place(k, left + IND, yy)
+        const b = pos.get(k)!
+        const ty = b.y + tickOf(S.get(k)!.head)
+        segs.push([sx, ty, b.x, ty])
+        if (b.x === left + IND) stacked.add(k)
+        last = ty
+        yy += hTree.get(k)! + vgap
+      }
+      segs.push([sx, bottom, sx, last])
+      famSegs.set(id, segs)
+      return
+    }
+    if (p.rows) {
+      // rows: a spine down the left; every row hangs from its own bus, every child from a drop
+      pos.set(id, { x: left, y: top })
+      const sx = left + SPINE
+      let rowTop = bottom + vg, lastBus = bottom
+      for (const row of p.rows) {
+        const busY = rowTop - vg / 2
+        let xx = left + IND, right = sx
+        for (const k of row) {
+          place(k, xx, rowTop)
+          const cx = pos.get(k)!.x + cw(k) / 2
+          segs.push([cx, busY, cx, rowTop])
+          right = Math.max(right, cx)
+          xx += wOf.get(k)! + gx
+        }
+        segs.push([sx, busY, right, busY])
+        lastBus = busY
+        rowTop += vg + Math.max(...row.map((k) => hTree.get(k)!))
+      }
+      segs.push([sx, bottom, sx, lastBus])
+      famSegs.set(id, segs)
+      return
+    }
     const stackCol = (col: string[], x0: number, colTop: number, spineFrom: number) => {
       const sx = x0 + SPINE
       let yy = colTop, last = colTop
       for (const k of col) {
         pos.set(k, { x: x0 + IND, y: yy })
         stacked.add(k)
-        const mid = yy + Math.round(S.get(k)!.head / 2)
-        segs.push([sx, mid, x0 + IND, mid])
-        last = mid
-        yy += S.get(k)!.h + SG
+        const ty = yy + tickOf(S.get(k)!.head)
+        segs.push([sx, ty, x0 + IND, ty])
+        last = ty
+        yy += hOf(k) + sg
       }
       segs.push([sx, spineFrom, sx, last])
       return sx
     }
     const colX = (x0: number) => { const out: number[] = []; let x = x0; for (const col of p.cols) { out.push(x); x += IND + Math.max(...col.map(cw)) + gx } return out }
     if (p.stackOnly) {
-      // a file-tree stack: the spine leaves the parent's bottom edge near its left corner
       pos.set(id, { x: left, y: top })
       const multi = p.cols.length > 1
-      const busY = bottom + 12
-      const colTop = bottom + (multi ? 24 : 16)
+      const busY = bottom + 2 * P
+      const colTop = bottom + (multi ? 4 * P : 2 * P)
       const xs0 = colX(left)
       const spines = p.cols.map((col, ci) => stackCol(col, xs0[ci], colTop, ci === 0 ? bottom : busY))
       if (multi) segs.push([spines[0], busY, spines[spines.length - 1], busY])
@@ -166,8 +323,8 @@ export function layout(g: DGraph, budgetW: number): Lay {
       return
     }
     const childTop = bottom + vg
-    const busY = bottom + Math.round(vg / 2)
-    let sx = left + (w - p.span) / 2
+    const busY = bottom + vg / 2
+    let sx = left + snap((w - p.span) / 2)
     const anchors: number[] = []
     const xs1 = colX(sx)
     p.cols.forEach((col, ci) => anchors.push(stackCol(col, xs1[ci], childTop, busY)))
@@ -181,7 +338,7 @@ export function layout(g: DGraph, budgetW: number): Lay {
       sx += wOf.get(b)! + gx
     }
     const a0 = Math.min(...anchors), a1 = Math.max(...anchors)
-    const x = Math.max(left, Math.min(left + w - myW, (a0 + a1) / 2 - myW / 2))
+    const x = Math.max(left, Math.min(left + w - myW, snap((a0 + a1) / 2 - myW / 2)))
     const cx = x + myW / 2
     pos.set(id, { x, y: top })
     if (anchors.length === 1 && Math.abs(anchors[0] - cx) < 0.5 && !p.cols.length) {
@@ -194,14 +351,19 @@ export function layout(g: DGraph, budgetW: number): Lay {
     famSegs.set(id, segs)
   }
   const placeAll = () => {
-    pos.clear(); stacked.clear(); famSegs.clear()
-    let x = PAD
-    for (const r of roots) { place(r, x, PAD); x += wOf.get(r)! + gx * 2 }
+    pos.clear(); stacked.clear(); famSegs.clear(); origin.clear()
+    let x = pad
+    for (const r of roots) { place(r, x, pad); x += wOf.get(r)! + gx * 2 }
   }
   placeAll()
 
-  // sibling order: pull children towards the cards their links reach (two passes)
-  if (cross.length) {
+  // sibling order: the order that makes the links shortest, so lines stay local and do not cross.
+  // For every parent (top down, a few rounds): the cost of an order is the sum over the links of the
+  // distance between the strips holding their ends (and, for links leaving the parent's subtree, the
+  // distance from the strip to where the other end is now). Up to 7 children: every order; more:
+  // barycentre order, then swaps and moves while they help. Leaves in a stack follow their partners.
+  if (cross.length) orderSiblings()
+  function orderSiblings() {
     const partners = new Map<string, string[]>()
     for (const l of cross) {
       if (!partners.has(l.from)) partners.set(l.from, [])
@@ -209,34 +371,125 @@ export function layout(g: DGraph, budgetW: number): Lay {
       partners.get(l.from)!.push(l.to)
       partners.get(l.to)!.push(l.from)
     }
-    for (let it = 0; it < 2; it++) {
+    const parentOf = new Map<string, string>()
+    kids.forEach((ks, p) => ks.forEach((k) => parentOf.set(k, p)))
+    // the child of `anc` whose subtree holds `id` (null when id is not below anc)
+    const under = (id: string, anc: string): string | null => {
+      let c: string | undefined = id
+      while (c) { const p = parentOf.get(c); if (p === anc) return c; c = p }
+      return null
+    }
+    const linked = new Set(partners.keys())
+    const hasLinks = new Map<string, boolean>()
+    const subHas = (id: string): boolean => {
+      const h = hasLinks.get(id)
+      if (h !== undefined) return h
+      const v = linked.has(id) || (kids.get(id) || []).some(subHas)
+      hasLinks.set(id, v)
+      return v
+    }
+    for (let round = 0; round < 3; round++) {
       const cxOf = (id: string) => pos.get(id)!.x + cw(id) / 2
       const cyOf = (id: string) => pos.get(id)!.y + S.get(id)!.head / 2
-      const memo = new Map<string, { members: Set<string>; sx: number; sy: number; n: number }>()
-      const sub = (id: string) => {
-        const hit = memo.get(id)
-        if (hit) return hit
-        const members = new Set<string>([id])
-        for (const k of kids.get(id) || []) sub(k).members.forEach((m) => members.add(m))
-        let sx = 0, sy = 0, n = 0
-        for (const m of members) for (const q of partners.get(m) || []) if (!members.has(q)) { sx += cxOf(q); sy += cyOf(q); n++ }
-        const r = { members, sx, sy, n }
-        memo.set(id, r)
-        return r
-      }
-      kids.forEach((ks, pid) => {
-        if (ks.length < 2) return
-        const vertical = stackMode.has(pid)
-        const key = new Map<string, number>()
-        for (const k of ks) {
-          const s = sub(k)
-          const tail = (KIND_ORDER[byId.get(k)!.kind] ?? 0) >= 2
-          const own = vertical && isLeaf(k) ? cyOf(k) : cxOf(k)
-          const bary = vertical && isLeaf(k) ? s.sy / (s.n || 1) : s.sx / (s.n || 1)
-          key.set(k, tail ? 1e9 + own : s.n ? 0.7 * bary + 0.3 * own : own)
+      let changed = false
+      // parents top down (by depth)
+      const parents = Array.from(kids.keys()).filter((p) => kids.get(p)!.length > 1 && subHas(p))
+      parents.sort((a, b) => byId.get(a)!.depth - byId.get(b)!.depth)
+      for (const pid of parents) {
+        const ks = kids.get(pid)!
+        const vertical = vertMode.has(pid)
+        const stacked = stackMode.has(pid)
+        // stacked leaves: by the barycentre of their partners (vertical position), quiet ones keep their place
+        if (stacked && !vertical) {
+          const leaves = ks.filter(isLeaf)
+          const key = new Map<string, number>()
+          leaves.forEach((k, i) => {
+            const ps = partners.get(k) || []
+            key.set(k, ps.length ? ps.reduce((a, q) => a + cyOf(q), 0) / ps.length : 1e9 + i)
+          })
+          const sorted = [...leaves].sort((a, b) => key.get(a)! - key.get(b)! || order(a, b))
+          const branch = ks.filter((k) => !isLeaf(k))
+          const next = [...sorted, ...branch]
+          if (next.some((k, i) => k !== ks[i])) { ks.splice(0, ks.length, ...next); changed = true }
+          if (branch.length < 2) continue
         }
-        ks.sort((a, b) => key.get(a)! - key.get(b)! || order(a, b))
-      })
+        const items = stacked && !vertical ? ks.filter((k) => !isLeaf(k)) : ks.slice()
+        const tails = items.filter((k) => (KIND_ORDER[byId.get(k)!.kind] ?? 0) >= 2)
+        const mov = items.filter((k) => !tails.includes(k))
+        if (mov.length < 2) continue
+        const n = mov.length
+        const idx = new Map(mov.map((k, i) => [k, i]))
+        const wrapW = wrapMode.get(pid)
+        const subMembers = (k: string) => { const out: string[] = []; const st = [k]; while (st.length) { const c = st.pop()!; out.push(c); for (const x of kids.get(c) || []) st.push(x) } return out }
+        const members = mov.map(subMembers)
+        // every card's place inside its child's strip (the strip moves as a whole), in 2D
+        const ox = mov.map((k) => origin.get(k)!.x), oy = mov.map((k) => origin.get(k)!.y)
+        const inner: number[][] = []      // [i, dx in i, dy in i, j, dx in j, dy in j]
+        const outer: number[][] = []      // [i, dx, dy, x of the far end, y of the far end]
+        mov.forEach((k, i) => {
+          for (const m of members[i]) for (const q of partners.get(m) || []) {
+            const j = under(q, pid)
+            const dx = cxOf(m) - ox[i], dy = cyOf(m) - oy[i]
+            if (j !== null && idx.has(j)) { const jj = idx.get(j)!; if (jj > i) inner.push([i, dx, dy, jj, cxOf(q) - ox[jj], cyOf(q) - oy[jj]]) }
+            else if (j === null) outer.push([i, dx, dy, cxOf(q), cyOf(q)])
+          }
+        })
+        if (!inner.length && !outer.length) continue
+        const bx = Math.min(...ox), by = Math.min(...oy)
+        const ww = mov.map((k) => wOf.get(k)!), hh = mov.map((k) => hTree.get(k)!)
+        const ax = new Array<number>(n), ay = new Array<number>(n)
+        const cost = (perm: number[]) => {
+          if (vertical) { let y = by; for (const i of perm) { ax[i] = bx; ay[i] = y; y += hh[i] + vgap } }
+          else if (wrapW !== undefined) {
+            let x = bx, y = by, rowH = 0, first = true
+            for (const i of perm) {
+              if (!first && x - bx + ww[i] > wrapW) { x = bx; y += rowH + vg; rowH = 0 }
+              ax[i] = x; ay[i] = y; x += ww[i] + gx; rowH = Math.max(rowH, hh[i]); first = false
+            }
+          } else { let x = bx; for (const i of perm) { ax[i] = x; ay[i] = by; x += ww[i] + gx } }
+          let t = 0
+          for (const e of inner) t += Math.abs(ax[e[0]] + e[1] - ax[e[3]] - e[4]) + Math.abs(ay[e[0]] + e[2] - ay[e[3]] - e[5])
+          for (const e of outer) t += Math.abs(ax[e[0]] + e[1] - e[3]) + Math.abs(ay[e[0]] + e[2] - e[4])
+          return t
+        }
+        const cur = mov.map((_, i) => i)
+        let best = cur.slice(), bestC = cost(cur)
+        if (n <= 7) {
+          const perm = cur.slice()
+          const rec = (k: number) => {
+            if (k === n) { const c = cost(perm); if (c < bestC - 1e-6) { bestC = c; best = perm.slice() } return }
+            for (let i = k; i < n; i++) { [perm[k], perm[i]] = [perm[i], perm[k]]; rec(k + 1); [perm[k], perm[i]] = [perm[i], perm[k]] }
+          }
+          rec(0)
+        } else {
+          // barycentre start, then moves while they help
+          const bary = (i: number) => { let s2 = 0, w = 0; for (const e of outer) if (e[0] === i) { s2 += vertical ? e[4] : e[3]; w++ } return w ? s2 / w : vertical ? oy[i] : ox[i] }
+          const start = cur.slice().sort((a, b) => bary(a) - bary(b))
+          const cs = cost(start)
+          if (cs < bestC) { best = start; bestC = cs }
+          for (let pass = 0; pass < 6; pass++) {
+            let improved = false
+            for (let a2 = 0; a2 < n; a2++) for (let b2 = 0; b2 < n; b2++) {
+              if (a2 === b2) continue
+              const t = best.slice()
+              const [x] = t.splice(a2, 1)
+              t.splice(b2, 0, x)
+              const c = cost(t)
+              if (c < bestC - 1e-6) { bestC = c; best = t; improved = true }
+            }
+            if (!improved) break
+          }
+        }
+        if (best.some((v, i) => v !== i)) {
+          const ordered = best.map((i) => mov[i])
+          const rest = ks.filter((k) => !items.includes(k))
+          ks.splice(0, ks.length, ...rest, ...ordered, ...tails)
+          changed = true
+          measureAll()
+          placeAll()
+        }
+      }
+      if (!changed) break
       measureAll()
       placeAll()
     }
@@ -250,457 +503,80 @@ export function layout(g: DGraph, budgetW: number): Lay {
     if (!p) continue
     const s = S.get(n.id)!
     const b: Box = {
-      id: n.id, n, x: Math.round(p.x), y: Math.round(p.y), w: cw(n.id), h: s.h, headH: s.head, rowsTop: s.head, xTop: s.head + s.rowsH,
+      id: n.id, n, x: p.x, y: p.y, w: cw(n.id), h: s.h, headH: s.head, rowsTop: s.head, xTop: s.head + s.rowsH,
       rows: n.rows || [], xrows: n.xrows || [], stacked: stacked.has(n.id),
     }
     boxes.set(n.id, b)
     maxX = Math.max(maxX, b.x + b.w)
     maxY = Math.max(maxY, b.y + b.h)
   }
-  const R = (v: number) => Math.round(v)
-  const fams: Fam[] = []
   const allSegs: Seg[] = []
-  if (g.links.some((l) => l.kind === 'contain')) {
-    famSegs.forEach((segs, pid) => {
-      const rs = segs.map(([a, b, c, d]) => [R(a), R(b), R(c), R(d)] as Seg)
-      allSegs.push(...rs)
-      const d = rs.map(([a, b, c, dd]) => (a === c ? `M${a},${b}V${dd}` : `M${a},${b}H${c}`)).join('')
+  famSegs.forEach((segs) => allSegs.push(...segs))
+  const width0 = up8(maxX + pad)
+  const height0 = up8(maxY + pad)
+  const tPlace = performance.now()
+  const drawContain = g.links.some((l) => l.kind === 'contain')
+  const root = roots[0] ?? null
+  // the finished drawing, moved by (ex, ey) when links go round its top or left edge
+  const assemble = (ex: number, ey: number, width: number, height: number, routes: Route[], stats: RStats | undefined, routeMs: number): Lay => {
+    const bx = new Map<string, Box>()
+    boxes.forEach((b, id) => bx.set(id, ex || ey ? { ...b, x: b.x + ex, y: b.y + ey } : b))
+    const fams: Fam[] = []
+    if (drawContain) famSegs.forEach((segs, pid) => {
+      const d = segs.map(([a1, b1, c1, d1]) => (a1 === c1 ? `M${a1 + ex},${b1 + ey}V${d1 + ey}` : `M${a1 + ex},${b1 + ey}H${c1 + ex}`)).join('')
       fams.push({ id: `fam:${pid}`, parent: pid, kids: kids.get(pid) || [], d })
     })
+    return { boxes: bx, fams, routes, width, height, root, ms: Math.round(tPlace - t0) + routeMs, routeMs, iters: stats?.iters ?? 0, stats }
   }
-  const width = Math.ceil(maxX + PAD + (cross.length ? 24 : 0))
-  const height = Math.ceil(maxY + PAD + (cross.length ? 24 : 0))
-  const routes = cross.length ? routeLinks(cross, boxes, allSegs, width, height) : []
-  const root = roots[0] ?? null
-  return { boxes, fams, routes, width, height, root, ms: Math.round(performance.now() - t0) }
-}
-
-// ---------------------------------------------------------------- router
-const INF = 6                 // obstacle margin around cards
-const OUT = 14                // first channel line outside a card side
-const BEND = 36, XC = 260, CC = 110, SHARE = 60, ON_CONT = 400, FULL = 4000
-const PASSES = 4               // rip-up-and-re-route passes (the best drawn result is kept)
-const LANES = [0, 9, 18, 27, 36]   // channel lines per card side (px beyond the first one); tracks stay within ±TRACK of a line
-const TRACK = 3               // px between parallel tracks in one channel (offsets 0, ±TRACK; lanes are 9 px apart)
-
-function lowerBound(a: number[], v: number) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m } return lo }
-function dedupe(v: number[], tol: number) {
-  v.sort((a, b) => a - b)
-  const out: number[] = []
-  for (const x of v) if (!out.length || x - out[out.length - 1] > tol) out.push(x)
-  return out
-}
-
-type Run = { dir: 0 | 1; at: number; edges: number[]; slot: number; pin: boolean }   // dir 0 = horizontal (at = row y), 1 = vertical (at = column x)
-
-function routeLinks(cross: DLink[], boxes: Map<string, Box>, contain: Seg[], W: number, H: number): Route[] {
-  // ---- sides and ports
-  type Side = 'L' | 'R'
-  const sides = new Map<string, [Side, Side]>()
-  const ends = new Map<string, { id: string; start: boolean; other: number; kind: string }[]>()
-  const cy = (b: Box) => b.y + b.headH / 2
-  for (const l of cross) {
-    const A = boxes.get(l.from)!, B = boxes.get(l.to)!
-    const s: [Side, Side] = B.x >= A.x + A.w + 8 ? ['R', 'L'] : B.x + B.w <= A.x - 8 ? ['L', 'R'] : ['R', 'R']
-    sides.set(l.id, s)
-    const k1 = `${A.id}\u0000${s[0]}`, k2 = `${B.id}\u0000${s[1]}`
-    if (!ends.has(k1)) ends.set(k1, [])
-    if (!ends.has(k2)) ends.set(k2, [])
-    ends.get(k1)!.push({ id: l.id, start: true, other: cy(B), kind: l.kind })
-    ends.get(k2)!.push({ id: l.id, start: false, other: cy(A), kind: l.kind })
+  if (!cross.length) return { lay: assemble(0, 0, width0, height0, [], undefined, 0), job: null, finish: () => assemble(0, 0, width0, height0, [], undefined, 0) }
+  // containment lines are obstacles for the links even when they are not drawn (the tree keeps its shape).
+  // The links may also leave the drawing: they are routed with a margin M all round, and the canvas then
+  // grows only as far as they go.
+  const M = 20 * P, EDGE = 3 * P
+  const job: RouteJob = {
+    links: cross,
+    boxes: Array.from(boxes, ([id, b]) => [id, { id, x: b.x + M, y: b.y + M, w: b.w, h: b.h, headH: b.headH, stacked: b.stacked }]),
+    contain: (drawContain ? allSegs : []).map(([a1, b1, c1, d1]) => [a1 + M, b1 + M, c1 + M, d1 + M] as Seg),
+    W: width0 + 2 * M, H: height0 + 2 * M,
+    // bigger drawings get more time to take crossings out (the router runs off the main thread in the page)
+    budget: Math.min(2400, 600 + 25 * cross.length),
   }
-  const portY = new Map<string, number>()      // `${linkId}|s` / `${linkId}|e`
-  ends.forEach((es, key) => {
-    const [id, side] = key.split('\u0000') as [string, Side]
-    const b = boxes.get(id)!
-    es.sort((p, q) => p.other - q.other || (p.kind === q.kind ? 0 : p.kind === 'ref' ? -1 : 1))
-    const top = b.y + 12, bot = b.y + b.headH - 12, mid = b.y + Math.round(b.headH / 2)
-    const avoidMid = side === 'L' && b.stacked           // the stack tick enters there
-    const n = es.length
-    es.forEach((e, i) => {
-      let y = n === 1 && !avoidMid ? mid : top + ((i + 0.5) / n) * (bot - top)
-      if (avoidMid && Math.abs(y - mid) < 8) y = y < mid ? mid - 8 : mid + 8
-      portY.set(`${e.id}|${e.start ? 's' : 'e'}`, Math.round(y))
+  const byLink = new Map(cross.map((l) => [l.id, l]))
+  const finish = (res: RouteResult): Lay => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const r of res.routes) for (const [x, y] of r.pts) { x0 = Math.min(x0, x - M); y0 = Math.min(y0, y - M); x1 = Math.max(x1, x - M); y1 = Math.max(y1, y - M) }
+    const ex = Math.max(0, up8(EDGE - x0)), ey = Math.max(0, up8(EDGE - y0))
+    const width = up8(Math.max(width0, x1 + EDGE) + ex)
+    const height = up8(Math.max(height0, y1 + EDGE) + ey)
+    const routes = res.routes.map((r) => {
+      const l = byLink.get(r.l.id) || r.l           // the router may have worked on a copy (a worker)
+      return { ...toRoute(l, r.pts.map(([x, y]) => [x - M + ex, y - M + ey] as [number, number]), r.routed), twin: twinOf.get(l.id) }
     })
-  })
-  // a lone link between facing sides whose header bands overlap: one straight line
-  for (const l of cross) {
-    const [sa, sb] = sides.get(l.id)!
-    if (sa === sb) continue
-    const A = boxes.get(l.from)!, B = boxes.get(l.to)!
-    if ((ends.get(`${A.id}\u0000${sa}`) || []).length !== 1 || (ends.get(`${B.id}\u0000${sb}`) || []).length !== 1) continue
-    const lo = Math.max(A.y, B.y) + 12, hi = Math.min(A.y + A.headH, B.y + B.headH) - 12
-    if (hi >= lo) { const y = Math.round((lo + hi) / 2); portY.set(`${l.id}|s`, y); portY.set(`${l.id}|e`, y) }
+    return assemble(ex, ey, width, height, routes, res.stats, res.stats.ms)
   }
-  // more links between two facing cards: move an end to the other end's row when its side has room there
-  const usedY = new Map<string, number[]>()
-  ends.forEach((es, key) => usedY.set(key, es.map((e) => portY.get(`${e.id}|${e.start ? 's' : 'e'}`)!)))
-  for (const l of cross) {
-    const [sa, sb] = sides.get(l.id)!
-    if (sa === sb) continue
-    const A = boxes.get(l.from)!, B = boxes.get(l.to)!
-    const kA = `${A.id}\u0000${sa}`, kB = `${B.id}\u0000${sb}`
-    const ya = portY.get(`${l.id}|s`)!, yb = portY.get(`${l.id}|e`)!
-    if (ya === yb) continue
-    const can = (key: string, b: Box, own: number, to: number) =>
-      to >= b.y + 12 && to <= b.y + b.headH - 12 && usedY.get(key)!.every((y) => y === own || Math.abs(y - to) >= 6)
-    const move = (key: string, own: number, to: number, end: 's' | 'e') => {
-      const arr = usedY.get(key)!
-      arr[arr.indexOf(own)] = to
-      portY.set(`${l.id}|${end}`, to)
-    }
-    const nA = usedY.get(kA)!.length, nB = usedY.get(kB)!.length
-    if (nA <= nB && can(kA, A, ya, yb)) move(kA, ya, yb, 's')
-    else if (can(kB, B, yb, ya)) move(kB, yb, ya, 'e')
-    else if (can(kA, A, ya, yb)) move(kA, ya, yb, 's')
-  }
+  return { lay: assemble(0, 0, width0, height0, [], undefined, 0), job, finish }
+}
 
-  // ---- channel grid
-  const xr: number[] = [PAD / 2, W - PAD / 2], yr: number[] = [PAD / 2, H - PAD / 2]
-  // several channel lines beside every card side (blocked where another card sits), so routes can
-  // nest instead of sharing one line; a stacked card's left channels run outside its spine
-  for (const b of boxes.values()) {
-    const l0 = b.stacked ? b.x - IND + SPINE - 8 : b.x - OUT
-    for (const d of LANES) { xr.push(l0 - d, b.x + b.w + OUT + d) }
-    for (const d of LANES) { yr.push(b.y - 12 - d, b.y + b.h + 12 + d) }
-  }
-  portY.forEach((y) => yr.push(y))
-  const xs = dedupe(xr, 2), ys = dedupe(yr, 1)
-  const NX = xs.length, NY = ys.length, N = NX * NY
-  const snapY = (y: number) => { const i = lowerBound(ys, y); return i >= NY ? NY - 1 : i > 0 && y - ys[i - 1] < ys[i] - y ? i - 1 : i }
-  const nodeBlk = new Uint8Array(N), hBlk = new Uint8Array(N), vBlk = new Uint8Array(N)
-  for (const b of boxes.values()) {
-    const l = b.x - INF, r = b.x + b.w + INF, t = b.y - INF, bt = b.y + b.h + INF
-    const i0 = lowerBound(xs, l), i1 = lowerBound(xs, r)            // xs[i0..i1-1] in [l, r)
-    const j0 = lowerBound(ys, t), j1 = lowerBound(ys, bt)
-    for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) nodeBlk[i * NY + j] = 1
-    // horizontal edges inside the vertical band that overlap [l, r]
-    for (let j = j0; j < j1; j++) for (let i = Math.max(0, i0 - 1); i < Math.min(NX - 1, i1); i++) if (xs[i] < r && xs[i + 1] > l) hBlk[i * NY + j] = 1
-    for (let i = i0; i < i1; i++) for (let j = Math.max(0, j0 - 1); j < Math.min(NY - 1, j1); j++) if (ys[j] < bt && ys[j + 1] > t) vBlk[i * NY + j] = 1
-  }
-  // containment lines crossed by each grid edge
-  const hCont = new Uint8Array(N), vCont = new Uint8Array(N)
-  const onCont = new Uint8Array(N * 2)        // grid edges lying on a containment line (would overlap it)
-  for (const [x1, y1, x2, y2] of contain) {
-    if (x1 === x2) {
-      for (let i = lowerBound(xs, x1 - 6); i < NX && xs[i] <= x1 + 6; i++) {
-        const a = Math.min(y1, y2), c = Math.max(y1, y2)
-        for (let j = Math.max(0, lowerBound(ys, a) - 1); j < NY - 1 && ys[j] < c; j++) if (ys[j + 1] > a) onCont[(i * NY + j) * 2 + 1] = 1
-      }
-    } else {
-      for (let j = lowerBound(ys, y1 - 6); j < NY && ys[j] <= y1 + 6; j++) {
-        const a = Math.min(x1, x2), c = Math.max(x1, x2)
-        for (let i = Math.max(0, lowerBound(xs, a) - 1); i < NX - 1 && xs[i] < c; i++) if (xs[i + 1] > a) onCont[(i * NY + j) * 2] = 1
-      }
-    }
-  }
-  for (const [x1, y1, x2, y2] of contain) {
-    if (x1 === x2) {
-      const i = lowerBound(xs, x1) - 1
-      if (i < 0 || i >= NX - 1 || xs[i] === x1) continue
-      const a = Math.min(y1, y2), c = Math.max(y1, y2)
-      for (let j = lowerBound(ys, a + 0.01); j < NY && ys[j] < c; j++) hCont[i * NY + j]++
-    } else {
-      const j = lowerBound(ys, y1) - 1
-      if (j < 0 || j >= NY - 1 || ys[j] === y1) continue
-      const a = Math.min(x1, x2), c = Math.max(x1, x2)
-      for (let i = lowerBound(xs, a + 0.01); i < NX && xs[i] < c; i++) vCont[i * NY + j]++
-    }
-  }
-  const hThru = new Uint8Array(N), vThru = new Uint8Array(N), hUsed = new Uint8Array(N), vUsed = new Uint8Array(N)
+/** Everything but the links' routes: the drawing to show at once, the routing job, and how to finish it. */
+export type Placed = { lay: Lay; job: RouteJob | null; finish: (res: RouteResult) => Lay }
+export type RouteJob = { links: DLink[]; boxes: [string, RBox][]; contain: Seg[]; W: number; H: number; budget: number }
+export type RouteResult = { routes: RRoute[]; stats: RStats }
+export const runJob = (j: RouteJob): RouteResult => routeAll(j.links, new Map(j.boxes), j.contain, j.W, j.H, j.budget)
 
-  // ---- A* over (node, direction)
-  const gS = new Float64Array(N * 2), seen = new Int32Array(N * 2), done = new Int32Array(N * 2), prev = new Int32Array(N * 2)
-  let gen = 0
-  const heapF: number[] = [], heapS: number[] = []
-  const push = (f: number, s: number) => {
-    heapF.push(f); heapS.push(s)
-    let i = heapF.length - 1
-    while (i > 0) { const p = (i - 1) >> 1; if (heapF[p] <= heapF[i]) break; [heapF[p], heapF[i]] = [heapF[i], heapF[p]]; [heapS[p], heapS[i]] = [heapS[i], heapS[p]]; i = p }
-  }
-  const pop = () => {
-    const s = heapS[0]
-    const lf = heapF.pop()!, ls = heapS.pop()!
-    if (heapF.length) {
-      heapF[0] = lf; heapS[0] = ls
-      let i = 0
-      for (;;) {
-        const a = 2 * i + 1, b = a + 1
-        let m = i
-        if (a < heapF.length && heapF[a] < heapF[m]) m = a
-        if (b < heapF.length && heapF[b] < heapF[m]) m = b
-        if (m === i) break
-        ;[heapF[m], heapF[i]] = [heapF[i], heapF[m]]; [heapS[m], heapS[i]] = [heapS[i], heapS[m]]; i = m
-      }
-    }
-    return s
-  }
-  const search = (si: number, sj: number, ti: number, tj: number, g0: number): number[] | null => {
-    gen++
-    heapF.length = 0; heapS.length = 0
-    const s0 = (si * NY + sj) * 2       // leave the card horizontally
-    gS[s0] = g0; seen[s0] = gen; prev[s0] = -1
-    push(g0 + Math.abs(xs[ti] - xs[si]) + Math.abs(ys[tj] - ys[sj]), s0)
-    const goal = ti * NY + tj
-    let expansions = 0
-    while (heapF.length) {
-      const s = pop()
-      if (done[s] === gen) continue
-      done[s] = gen
-      const node = s >> 1, dir = s & 1
-      if (node === goal) {
-        if (dir === 0) return trace(s)
-        // must enter the target card horizontally: one more bend
-        const sh = node * 2
-        const cost = gS[s] + BEND
-        if (seen[sh] !== gen || cost < gS[sh]) { gS[sh] = cost; seen[sh] = gen; prev[sh] = s; push(cost, sh) }
-        continue
-      }
-      if (++expansions > 120000) return null
-      const i = (node / NY) | 0, j = node - i * NY
-      const g = gS[s]
-      // 4 neighbours
-      for (let k = 0; k < 4; k++) {
-        let ni = i, nj = j, nd: 0 | 1, edge: number
-        if (k === 0) { if (i + 1 >= NX) continue; ni = i + 1; nd = 0; edge = i * NY + j; if (hBlk[edge]) continue }
-        else if (k === 1) { if (i - 1 < 0) continue; ni = i - 1; nd = 0; edge = ni * NY + j; if (hBlk[edge]) continue }
-        else if (k === 2) { if (j + 1 >= NY) continue; nj = j + 1; nd = 1; edge = i * NY + j; if (vBlk[edge]) continue }
-        else { if (j - 1 < 0) continue; nj = j - 1; nd = 1; edge = i * NY + nj; if (vBlk[edge]) continue }
-        const nn = ni * NY + nj
-        if (nodeBlk[nn] && nn !== goal) continue
-        const len = nd === 0 ? Math.abs(xs[ni] - xs[i]) : Math.abs(ys[nj] - ys[j])
-        let c = g + len + (nd !== dir ? BEND : 0)
-        const used = nd === 0 ? hUsed[edge] : vUsed[edge]
-        c += nd === 0 ? CC * hCont[edge] + XC * vThru[nn] : CC * vCont[edge] + XC * hThru[nn]
-        if (used) c += used >= 3 ? FULL : SHARE * used        // a channel edge holds 3 tracks; never stack lines on top of each other
-        if (onCont[edge * 2 + nd]) c += ON_CONT
-        const ns = nn * 2 + nd
-        if (done[ns] === gen) continue
-        if (seen[ns] !== gen || c < gS[ns]) {
-          gS[ns] = c; seen[ns] = gen; prev[ns] = s
-          push(c + Math.abs(xs[ti] - xs[ni]) + Math.abs(ys[tj] - ys[nj]), ns)
-        }
-      }
-    }
-    return null
-  }
-  const trace = (s: number) => { const out: number[] = []; let c = s; while (c >= 0) { out.push(c >> 1); c = prev[c] } return out.reverse() }
+/** Placement and routing in one go (tests, and pages without workers). */
+export function layout(g: DGraph, view: View): Lay {
+  const p = place(g, view)
+  return p.job ? p.finish(runJob(p.job)) : p.lay
+}
 
-  // ---- route, shortest first
-  type Done = { l: DLink; a: [number, number]; b: [number, number]; runs: Run[] | null; sa: Side; sb: Side }
-  const work: Done[] = cross.map((l) => {
-    const A = boxes.get(l.from)!, B = boxes.get(l.to)!
-    const [sa, sb] = sides.get(l.id)!
-    const a: [number, number] = [sa === 'R' ? A.x + A.w : A.x, portY.get(`${l.id}|s`)!]
-    const b: [number, number] = [sb === 'R' ? B.x + B.w : B.x, portY.get(`${l.id}|e`)!]
-    return { l, a, b, runs: null, sa, sb }
-  })
-  work.sort((p, q) => (Math.abs(p.a[0] - p.b[0]) + Math.abs(p.a[1] - p.b[1])) - (Math.abs(q.a[0] - q.b[0]) + Math.abs(q.a[1] - q.b[1])))
-  // the first channel line outside the card on that side (a stacked card's left line sits beyond its spine)
-  const colNear = (x: number, side: Side) => {
-    if (side === 'R') return Math.min(NX - 1, lowerBound(xs, x + OUT - 0.5))
-    return Math.max(0, lowerBound(xs, x - OUT + 0.5) - 1)
+function toRoute(l: DLink, pts: [number, number][], routed: boolean): Route {
+  let d = `M${pts[0][0]},${pts[0][1]}`
+  let best = -1, mid: [number, number] = pts[0], horiz = true
+  for (let k = 1; k < pts.length; k++) {
+    const [x0, y0] = pts[k - 1], [x1, y1] = pts[k]
+    d += x0 === x1 ? `V${y1}` : `H${x1}`
+    const len = Math.abs(x1 - x0) + Math.abs(y1 - y0)
+    if (len > best) { best = len; mid = [(x0 + x1) / 2, (y0 + y1) / 2]; horiz = y0 === y1 }
   }
-  // route every link, then rip up and re-route each one against all the others (a later link's
-  // crossings are only known once it is routed)
-  const paths = new Map<Done, number[] | null>()
-  const snapA = new Map<Done, [number, number]>()
-  const mark = (path: number[], k: 1 | -1) => {
-    for (let i = 1; i < path.length - 1; i++) {
-      const p = path[i - 1], q = path[i], r = path[i + 1]
-      const hor = (x: number, y: number) => ((x / NY) | 0) !== ((y / NY) | 0)
-      if (hor(p, q) && hor(q, r)) hThru[q] += k
-      else if (!hor(p, q) && !hor(q, r)) vThru[q] += k
-    }
-    for (let i = 1; i < path.length; i++) {
-      const p = path[i - 1], q = path[i]
-      const pi = (p / NY) | 0, pj = p - pi * NY, qi = (q / NY) | 0, qj = q - qi * NY
-      if (pi !== qi) hUsed[Math.min(pi, qi) * NY + pj] += k
-      else vUsed[pi * NY + Math.min(pj, qj)] += k
-    }
-  }
-  const routeOne = (w: Done) => {
-    const s0 = snapA.get(w)
-    if (s0) { w.a[1] = s0[0]; w.b[1] = s0[1] }          // a build may have moved the ports: start from the snapped rows
-    const si = colNear(w.a[0], w.sa), ti = colNear(w.b[0], w.sb)
-    const sj = snapY(w.a[1]), tj = snapY(w.b[1])
-    w.a[1] = ys[sj]; w.b[1] = ys[tj]
-    const path = nodeBlk[si * NY + sj] ? null : search(si, sj, ti, tj, Math.abs(xs[si] - w.a[0]))
-    paths.set(w, path)
-    if (path) mark(path, 1)
-  }
-  // one pass's paths -> drawn routes (runs, tracks, port order, geometry)
-  const build = (): Route[] => {
-    for (const w of work) { const s0 = snapA.get(w); if (s0) { w.a[1] = s0[0]; w.b[1] = s0[1] } w.runs = null }
-    for (const w of work) {
-      const path = paths.get(w)
-      if (!path) continue
-      // grid path -> runs (maximal straight pieces)
-      const runs: Run[] = []
-      for (let k = 1; k < path.length; k++) {
-        const p = path[k - 1], q = path[k]
-        const pi = (p / NY) | 0, pj = p - pi * NY, qi = (q / NY) | 0, qj = q - qi * NY
-        const dir: 0 | 1 = pj === qj ? 0 : 1
-        const edge = dir === 0 ? Math.min(pi, qi) * NY + pj : pi * NY + Math.min(pj, qj)
-        const at = dir === 0 ? ys[pj] : xs[pi]
-        const last = runs[runs.length - 1]
-        if (last && last.dir === dir && last.at === at) last.edges.push(edge)
-        else runs.push({ dir, at, edges: [edge], slot: 0, pin: false })
-      }
-      // the stubs to and from the ports are horizontal and pinned to the port rows
-      const first: Run = { dir: 0, at: w.a[1], edges: [], slot: 0, pin: true }
-      const lastR: Run = { dir: 0, at: w.b[1], edges: [], slot: 0, pin: true }
-      if (runs.length && runs[0].dir === 0 && runs[0].at === first.at) runs[0].pin = true; else runs.unshift(first)
-      if (runs[runs.length - 1].dir === 0 && runs[runs.length - 1].at === lastR.at) runs[runs.length - 1].pin = true; else runs.push(lastR)
-      w.runs = runs
-    }
-    const OFF = [0, TRACK, -TRACK]
-    const atOf = (r: Run) => r.at + (r.pin ? 0 : OFF[r.slot] ?? 0)
-    // ---- port order: on each card side, the ends whose line turns into a channel right away are
-    // re-ordered so their stubs and first verticals never cross each other: lines heading up take the
-    // top rows (the nearest channel topmost), lines heading down the bottom rows (the farthest topmost)
-    // (run once on the channel lines, and again once the tracks are known)
-    type PEnd = { w: Done; start: boolean; dir: number; dist: number }
-    const reorder = () => {
-      const sideEnds = new Map<string, PEnd[]>()
-      for (const w of work) {
-        const R = w.runs
-        if (!R || R.length < 3) continue
-        const n = R.length
-        for (const start of [true, false]) {
-          const v = start ? R[1] : R[n - 2], nxt = start ? R[2] : R[n - 3]
-          if (v.dir !== 1) continue                                     // straight on
-          const y = start ? w.a[1] : w.b[1]
-          const ex = start ? w.a[0] : w.b[0]
-          const box = start ? w.l.from : w.l.to, side = start ? w.sa : w.sb
-          const key = `${box}\u0000${side}`
-          if (!sideEnds.has(key)) sideEnds.set(key, [])
-          const dist = Math.abs(atOf(v) - ex)
-          if (dist > OUT + LANES[LANES.length - 1] + 2 * TRACK + 1) continue   // the stub runs past the card's own channels: keep its row
-          sideEnds.get(key)!.push({ w, start, dir: Math.sign(atOf(nxt) - y), dist })
-        }
-      }
-      sideEnds.forEach((es) => {
-        if (es.length < 2) return
-        const pool = es.map((e) => (e.start ? e.w.a[1] : e.w.b[1])).sort((a, b) => a - b)
-        const ups = es.filter((e) => e.dir < 0).sort((a, b) => a.dist - b.dist)
-        const downs = es.filter((e) => e.dir >= 0).sort((a, b) => b.dist - a.dist)
-        ;[...ups, ...downs].forEach((e, i) => {
-          const y = pool[i]
-          const R = e.w.runs!
-          if (e.start) { e.w.a[1] = y; R[0].at = y } else { e.w.b[1] = y; R[R.length - 1].at = y }
-        })
-      })
-    }
-    reorder()
-
-    // ---- tracks: a run sits on its channel line or one track to either side, wherever no other
-    // run already lies along the same coordinate (neighbouring lines are only a few px apart)
-    const span = (r: Run): [number, number] => {
-      let lo = Infinity, hi = -Infinity
-      for (const e of r.edges) {
-        const i = (e / NY) | 0, j = e - i * NY
-        if (r.dir === 0) { lo = Math.min(lo, xs[i]); hi = Math.max(hi, xs[i + 1]) } else { lo = Math.min(lo, ys[j]); hi = Math.max(hi, ys[j + 1]) }
-      }
-      return [lo, hi]
-    }
-    const taken: [number, number, number][][] = [[], []]           // per direction: [coordinate, from, to]
-    const clash = (dir: 0 | 1, c: number, lo: number, hi: number) => {
-      let n = 0
-      for (const [f, a, b] of taken[dir]) if (Math.abs(f - c) < 2.5 && Math.min(b, hi) - Math.max(a, lo) > 0.5) n++
-      return n
-    }
-    // the runs pinned to a port row keep their row; book them first, then give the others free tracks
-    for (const w of work) for (const r of w.runs || []) if (r.pin && r.edges.length) { r.slot = 0; const [lo, hi] = span(r); taken[r.dir].push([r.at, lo, hi]) }
-    for (const w of work) {
-      const R = w.runs
-      if (!R || R.length < 2) continue
-      const s0 = R[0], s1 = R[R.length - 1]
-      if (!s0.edges.length) { const x = R[1].at; taken[0].push([s0.at, Math.min(w.a[0], x) - TRACK, Math.max(w.a[0], x) + TRACK]) }
-      if (!s1.edges.length) { const x = R[R.length - 2].at; taken[0].push([s1.at, Math.min(w.b[0], x) - TRACK, Math.max(w.b[0], x) + TRACK]) }
-    }
-    for (const w of work) {
-      for (const r of w.runs || []) {
-        if (r.pin || !r.edges.length) continue
-        const [lo, hi] = span(r)
-        let bestS = 0, bestN = Infinity
-        for (let k = 0; k < OFF.length && bestN > 0; k++) { const n = clash(r.dir, r.at + OFF[k], lo, hi); if (n < bestN) { bestN = n; bestS = k } }
-        r.slot = bestS
-        taken[r.dir].push([r.at + OFF[bestS], lo, hi])
-      }
-    }
-    reorder()
-    // ---- geometry
-    const out: Route[] = []
-    for (const w of work) {
-      let pts: [number, number][]
-      if (w.runs) {
-        const at = atOf
-        pts = [[w.a[0], w.a[1]]]
-        for (let k = 1; k < w.runs.length; k++) {
-          const p = w.runs[k - 1], q = w.runs[k]
-          if (p.dir === q.dir) continue
-          pts.push(p.dir === 0 ? [at(q), at(p)] : [at(p), at(q)])
-        }
-        pts.push([w.b[0], w.b[1]])
-      } else {
-        // no free path: a plain three-piece elbow (still horizontal and vertical only)
-        const xm = w.sa === w.sb ? Math.max(w.a[0], w.b[0]) + OUT : Math.round((w.a[0] + w.b[0]) / 2)
-        pts = [[w.a[0], w.a[1]], [xm, w.a[1]], [xm, w.b[1]], [w.b[0], w.b[1]]]
-      }
-      pts = pts.map(([x, y]) => [Math.round(x), Math.round(y)] as [number, number])
-      // safety net: never a slanted piece (a corner goes in where both coordinates change)
-      for (let k = 1; k < pts.length; k++) if (pts[k][0] !== pts[k - 1][0] && pts[k][1] !== pts[k - 1][1]) pts.splice(k, 0, [pts[k - 1][0], pts[k][1]])
-      // drop zero-length and collinear points
-      const clean: [number, number][] = []
-      for (const p of pts) {
-        const n = clean.length
-        if (n && clean[n - 1][0] === p[0] && clean[n - 1][1] === p[1]) continue
-        if (n >= 2) {
-          const a = clean[n - 2], b = clean[n - 1]
-          if ((a[0] === b[0] && b[0] === p[0]) || (a[1] === b[1] && b[1] === p[1])) { clean[n - 1] = p; continue }
-        }
-        clean.push(p)
-      }
-      let d = `M${clean[0][0]},${clean[0][1]}`
-      let best = -1, mid: [number, number] = clean[0], horiz = true
-      for (let k = 1; k < clean.length; k++) {
-        const [x0, y0] = clean[k - 1], [x1, y1] = clean[k]
-        d += x0 === x1 ? `V${y1}` : `H${x1}`
-        const len = Math.abs(x1 - x0) + Math.abs(y1 - y0)
-        if (len > best) { best = len; mid = [(x0 + x1) / 2, (y0 + y1) / 2]; horiz = y0 === y1 }
-      }
-      out.push({ l: w.l, d, pts: clean, mid, horiz, routed: !!w.runs })
-    }
-    return out
-  }
-  for (const w of work) routeOne(w)
-  for (const w of work) snapA.set(w, [w.a[1], w.b[1]])
-  // drawn crossings of a result (with each other and with containment): the cost model above only
-  // sees crossings at grid nodes, so every pass is measured and the best one kept
-  const contH = contain.filter((c) => c[1] === c[3]), contV = contain.filter((c) => c[0] === c[2])
-  const crossings = (rs: Route[]) => {
-    const H: [number, number, number, number][] = [], V: [number, number, number, number][] = []   // [fixed, a, b, owner]
-    rs.forEach((r, o) => { for (let k = 1; k < r.pts.length; k++) { const [x0, y0] = r.pts[k - 1], [x1, y1] = r.pts[k]; if (y0 === y1) H.push([y0, Math.min(x0, x1), Math.max(x0, x1), o]); else V.push([x0, Math.min(y0, y1), Math.max(y0, y1), o]) } })
-    for (const c of contH) H.push([c[1], Math.min(c[0], c[2]), Math.max(c[0], c[2]), -1])
-    for (const c of contV) V.push([c[0], Math.min(c[1], c[3]), Math.max(c[1], c[3]), -1])
-    let n = 0
-    for (const h of H) for (const v of V) {
-      if (h[3] === v[3] || (h[3] < 0 && v[3] < 0)) continue
-      if (v[0] > h[1] + 0.5 && v[0] < h[2] - 0.5 && h[0] > v[1] + 0.5 && h[0] < v[2] - 0.5) n++
-    }
-    return n
-  }
-  let best = build(), bestN = crossings(best)
-  for (let pass = 0; pass < PASSES && work.length > 1 && bestN > 0; pass++) {
-    for (const w of work) {
-      const old = paths.get(w)
-      if (!old) continue
-      mark(old, -1)
-      routeOne(w)
-    }
-    const rs = build(), n = crossings(rs)
-    if (n < bestN) { best = rs; bestN = n }
-  }
-  return best
+  return { l, d, pts, mid, horiz, routed }
 }

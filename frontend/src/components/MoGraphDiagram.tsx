@@ -18,7 +18,8 @@ import { StatusChip } from './ui'
 import {
   DGraph, DNode, DRow, KIND_WORD, LinkKind, STATUS_WORD, Tone, XRow, fmtN, iconKey, linkStatusWord, shortDn,
 } from './MoGraphModel'
-import { Box, Lay, ROW_H, SEC_PAD, XROW_H, layout } from './MoGraphLayout'
+import { Box, Lay, Placed, ROW_H, SEC_PAD, XROW_H, place } from './MoGraphLayout'
+import { route } from './MoGraphRouter'
 import '../styles/mograph.css'
 
 // ---------------------------------------------------------------- icons (MO graph only)
@@ -123,11 +124,20 @@ export default function MoGraphDiagram({ g, act, height }: { g: DGraph; act: Act
     ro.observe(el)
     return () => { ro.disconnect(); cancelAnimationFrame(raf) }
   }, [])
-  // room for the tree: a little wider than the window (the first view fits it), in 50 px steps
-  // (more room when links are drawn: they need channels between the cards)
-  const drawsLinks = g.links.some((l) => l.kind !== 'contain')
-  const budget = size.w ? Math.max(900, Math.round((size.w * (drawsLinks ? 1.3 : 1.15)) / 50) * 50) : 0
-  const lay = useMemo(() => (budget ? layout(g, budget) : null), [g, budget])
+  // the tree is shaped to the window (in 50 px steps, so small resizes do not re-lay it)
+  const vw = size.w ? Math.round(size.w / 50) * 50 : 0
+  const vh = height === 'auto' ? 700 : size.h ? Math.round(size.h / 50) * 50 : 0   // an auto-height canvas follows the drawing, not the other way round
+  // cards and containment at once; the links' routes come from a worker and are drawn when ready
+  const placed = useMemo(() => (vw ? place(g, { w: vw, h: vh }) : null), [g, vw, vh])
+  const [routed, setRouted] = useState<{ p: Placed; lay: Lay } | null>(null)
+  useEffect(() => {
+    if (!placed?.job) return
+    let live = true
+    route(placed.job).then((res) => { if (live) setRouted({ p: placed, lay: placed.finish(res) }) }, () => {})
+    return () => { live = false }
+  }, [placed])
+  const routing = !!placed?.job && routed?.p !== placed
+  const lay = !placed ? null : placed.job ? (routed?.p === placed ? routed.lay : placed.lay) : placed.lay
 
   // ------------------------------------------------ tooltip (one state for the whole diagram)
   const [tip, setTipState] = useState<TipT | null>(null)
@@ -386,7 +396,7 @@ export default function MoGraphDiagram({ g, act, height }: { g: DGraph; act: Act
     if (!lay) return null
     return (
       <>
-        <svg className="mg-edges" width={lay.width} height={lay.height} aria-hidden="true" data-route-ms={lay.ms}>
+        <svg className="mg-edges" width={lay.width} height={lay.height} aria-hidden="true" data-route-ms={lay.ms} data-place-ms={lay.ms - lay.routeMs} data-links-ms={lay.routeMs}>
           <defs>
             {(['ref', 'rb', 'warning', 'critical'] as const).map((k) => (
               <marker key={k} id={`mg-ar-${k}`} className={`mg-ar mg-ar-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
@@ -402,11 +412,13 @@ export default function MoGraphDiagram({ g, act, height }: { g: DGraph; act: Act
           {lay.routes.map((r) => {
             const l = r.l
             const tone = l.critical ? 'critical' : l.warning ? 'warning' : 'neutral'
+            const lit = hl && (hl.links.has(l.id) || (r.twin && hl.links.has(r.twin.id)))
+            // a reference with its mirrored reservedBy: one line, the reservedBy's open purple arrow at the reserver
             return (
-              <g key={l.id} className={`mg-link k-${l.kind} p-${tone} ${hl ? (hl.links.has(l.id) ? 'on' : 'dim') : ''}`} data-link={l.id} data-tip={`l:${l.id}`} data-routed={r.routed ? 'grid' : 'elbow'}>
+              <g key={l.id} className={`mg-link k-${l.kind} p-${tone} ${r.twin ? 'twin' : ''} ${hl ? (lit ? 'on' : 'dim') : ''}`} data-link={l.id} data-twin={r.twin?.id} data-tip={`l:${l.id}`} data-routed={r.routed ? 'grid' : 'elbow'}>
                 <path className="mg-hitline" d={r.d} />
-                <path className="mg-line" d={r.d} markerEnd={`url(#mg-ar-${tone !== 'neutral' ? tone : l.kind})`} />
-                <rect className="mg-port" x={r.pts[0][0] - 2.5} y={r.pts[0][1] - 2.5} width={5} height={5} />
+                <path className="mg-line" d={r.d} markerEnd={`url(#mg-ar-${tone !== 'neutral' ? tone : l.kind})`} markerStart={r.twin ? 'url(#mg-ar-rb)' : undefined} />
+                {!r.twin && <rect className="mg-port" x={r.pts[0][0] - 2.5} y={r.pts[0][1] - 2.5} width={5} height={5} />}
               </g>
             )
           })}
@@ -430,7 +442,7 @@ export default function MoGraphDiagram({ g, act, height }: { g: DGraph; act: Act
     : undefined
   return (
     <div className="mg-diagram">
-      <div className="mg-viewport" ref={vp} tabIndex={0} role="group" style={autoH ? { height: autoH } : undefined}
+      <div className="mg-viewport" ref={vp} tabIndex={0} role="group" style={autoH ? { height: autoH } : undefined} data-routing={routing ? 'true' : undefined} aria-busy={routing || undefined}
         aria-label="MO graph canvas. Drag to pan, wheel to zoom, plus and minus keys zoom, 0 resets to 100%, F fits the graph."
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
         onPointerLeave={() => { lastPt.current = null; closeTip() }} onClickCapture={onClickCapture} onDoubleClick={onDoubleClick} onKeyDown={onCanvasKey}>
@@ -586,6 +598,19 @@ function XRowBtn({ r, n, act }: { r: XRow; n: DNode; act: Actions }) {
     )
   }
   const word = r.kind === 'ref' ? `${r.attr} → ${r.label}` : r.kind === 'rb' ? `reserved by ${r.label}` : `referenced by ${r.label} (${r.attr})`
+  if (r.gone) {
+    // names an MO the node does not have: an issue of this card, nothing to focus on
+    return (
+      <div className={`mg-xrow k-${r.kind} t-${r.tone} gone`} style={{ height: XROW_H }} role="note" title={`${r.dn} is not on the node`}
+        aria-label={`${word}: not on the node`}>
+        <span className={`mg-sw k-${r.kind === 'rb' ? 'rb' : 'ref'}`} />
+        {r.kind === 'ref' && <><span className="mg-xattr">{r.attr}</span><span className="mg-xar">→</span></>}
+        {r.kind === 'rb' && <span className="mg-xattr">reserved by</span>}
+        <span className="mg-xdn">{r.label}</span><span className="mg-xgone">not on node</span>
+        <span className={`mg-xprob t-${r.tone}`}><I.alertOct /></span>
+      </div>
+    )
+  }
   return (
     <button type="button" className={`mg-xrow k-${r.kind} t-${r.tone}`} style={{ height: XROW_H }} tabIndex={-1} aria-label={`${word}. Focus on ${r.label}`}
       onClick={(e) => { e.stopPropagation(); act.focus(r.dn) }}>
@@ -604,6 +629,7 @@ function Tip({ g, lay, tip }: { g: DGraph; lay: Lay; tip: TipT }) {
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const TW = 320
   const link = tip.kind === 'l' ? g.links.find((l) => l.id === tip.id) || null : null
+  const twin = link ? lay.routes.find((r) => r.l.id === link.id)?.twin : undefined
   const box = tip.kind === 'n' ? lay.boxes.get(tip.id) : tip.kind === 'r' && tip.card ? lay.boxes.get(tip.card) : undefined
   const row = tip.kind === 'r' && box ? box.rows.find((r) => r.id === tip.id) || null : null
   useLayoutEffect(() => {
@@ -636,6 +662,7 @@ function Tip({ g, lay, tip }: { g: DGraph; lay: Lay; tip: TipT }) {
         <div className="mg-tip-k"><span className={`mg-sw k-${link.kind}`} />{KIND_WORD[link.kind]}{link.count > 1 && <span className="mono">{fmtN(link.count)} links</span>}</div>
         <div className="mg-tip-h">{nameOf(link.from)} <span className="muted">→</span> {nameOf(link.to)}</div>
         {link.kind === 'rb' && <div className="mg-tip-sub">{nameOf(link.from)} lists {nameOf(link.to)} in its reservedBy</div>}
+        {twin && <div className="mg-tip-sub"><span className="mg-sw k-rb" /> and {nameOf(twin.from)} lists {nameOf(twin.to)} in its reservedBy{twin.count > 1 ? ` (${fmtN(twin.count)})` : ''}: one line for both</div>}
         {link.kind === 'ref' && link.attrs.length > 0 && (
           <dl className="mg-tip-kv">
             {link.attrs.slice(0, 8).map(([a, c]) => <React.Fragment key={a}><dt className="mono">{a}</dt><dd>{c > 1 || link.count > 1 ? fmtN(c) : ''}</dd></React.Fragment>)}
@@ -734,7 +761,8 @@ function Legend({ g }: { g: DGraph }) {
       <span className="mg-lg k-contain"><svg width="24" height="14" aria-hidden="true"><path d="M2 1V7H22V13" className="mg-lg-line" /></svg>Containment (parent › child)</span>
       {(has('ref') || g.mode !== 'overview') && <span className="mg-lg k-ref"><svg width="28" height="10" aria-hidden="true"><path d="M1 5H21" className="mg-lg-line" /><path d="M20 1L27 5 20 9z" className="mg-lg-ar" /></svg>Reference (attribute → target)</span>}
       {(has('rb') || g.mode !== 'overview') && <span className="mg-lg k-rb"><svg width="28" height="10" aria-hidden="true"><path d="M1 5H21" className="mg-lg-line" /><path d="M21 1.5L27 5 21 8.5" className="mg-lg-ar open" /></svg>reservedBy (reserved MO → reserver)</span>}
-      <span className="mg-lg p-critical"><I.alertOct />Dangling: target not in the index</span>
+      {has('rb') && has('ref') && <span className="mg-lg k-twin"><svg width="34" height="10" aria-hidden="true"><path d="M7 1.5L1 5 7 8.5" className="mg-lg-ar rb" /><path d="M1 5H27" className="mg-lg-line" /><path d="M26 1L33 5 26 9z" className="mg-lg-ar" /></svg>Reference and its matching reservedBy (one line)</span>}
+      <span className="mg-lg p-critical"><I.alertOct />Dangling: names an MO the node does not have (a row on the MO holding it)</span>
       <span className="mg-lg p-warning"><I.alertTri />Inconsistent with reservedBy</span>
       <span className="mg-lg faint">Drag to pan · wheel to zoom · {g.mode === 'overview' ? 'click a group to expand' : 'click a card to focus on it'}</span>
     </div>
