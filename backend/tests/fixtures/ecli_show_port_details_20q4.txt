@@ -1,0 +1,93 @@
+show port details
+Port                  : TN_A
+  Port enabled        : NO
+  Link state          : DOWN
+  Port type           : RJ45
+  Loss of signals     : 0
+  Port Configuration
+    Auto-negotiation  : ON
+    Speed/Duplex      : [1G FULL]
+    Master/Slave      : [N/A]
+  State
+    Speed/Duplex      : 
+    Fault             : 0x00000000
+    Loss of Signal    : NO
+  Capabilities
+    Auto negotiation  : [100M FULL] | [1G FULL]
+    Fixed mode        : [100M FULL] | [1G FULL]
+    Link Speed        : [100M FULL] | [1G FULL]
+    Master/Slave      : [AUTO] | [MASTER] | [SLAVE]
+  SFP module present  : NO
+  MAC address         : 02:00:00:00:00:01
+
+Port                  : TN_B
+  Port enabled        : NO
+  Link state          : DOWN
+  Port type           : SFP
+  Loss of signals     : 0
+  Port Configuration
+    Auto-negotiation  : ON
+    Speed/Duplex      : [1G FULL]
+    Master/Slave      : [N/A]
+  State
+    Speed/Duplex      : 
+    Fault             : 0x00000000
+    Loss of Signal    : NO
+  Capabilities
+    Auto negotiation  : [1G FULL]
+    Fixed mode        : [1G FULL] | [10G FULL]
+    Link Speed        : [1G FULL]
+    Master/Slave      : 
+  SFP module present  : NO
+  MAC address         : 02:00:00:00:00:02
+
+Port                  : TN_C
+  Port enabled        : YES
+  Link state          : UP
+  Port type           : SFP
+  Loss of signals     : 0
+  User Configuration
+    Auto-negotiation  : ON
+    Speed/Duplex      : [1G FULL]
+    Master/Slave      : [AUTO]
+  Port Configuration
+    Auto-negotiation  : ON
+    Speed/Duplex      : [1G FULL]
+    Master/Slave      : [N/A]
+  State
+    Speed/Duplex      : [1G FULL]
+    Fault             : 0x00000000
+    Loss of Signal    : NO
+  Capabilities
+    Auto negotiation  : [1G FULL]
+    Fixed mode        : [1G FULL] | [10G FULL]
+    Link Speed        : [1G FULL]
+    Master/Slave      : 
+  SFP module present  : YES
+    SFP information   : YES
+      Type            : SFP/SFP+
+      Vendor name     : UBIQUITI
+      Vendor OUI      : 00-00-00
+      Speed           : 1000Mb/s
+      Compliance      : [1000BASE_LX]
+      BR Nominal      : 2.1Gb/s
+      Vendor PN       : SFP-GE-LXD
+      Vendor Rev      : A
+      Serial No       : XXXXXXXXXXXX
+      Date Code       : 170621  
+      Ericsson info   : NO
+      Ericsson Rdh    : 
+    SFP diagnostics   : YES
+                      :   Current|           Warnings|             Alarms
+                      :          |      Low|     High|      Low|     High
+                      : ---------+---------+---------+---------+---------
+      Temperature (C) :    43.496|   -5.000|   85.000|  -10.000|   90.000
+      Vcc         (V) :     3.353|    3.100|    3.500|    3.000|    3.600
+      TX Bias    (mA) :    29.374|    4.000|   70.000|    3.000|   75.000
+      TX Power   (mW) :     0.256|    0.112|    0.794|    0.045|    1.259
+                (dBm) :    -5.918|   -9.508|   -1.002|  -13.468|    1.000
+      RX Power   (mW) :     0.596|    0.013|    0.501|    0.005|    1.259
+                (dBm) :    -2.248|  -18.861|   -3.002|  -23.010|    1.000
+  MAC address         : 02:00:00:00:00:03
+
+(Transport=1)>

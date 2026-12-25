@@ -1,0 +1,506 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Browse any raw PM counter (ericsson_pm_*) by group, counter and MO.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [
+        "bbu"
+      ],
+      "targetBlank": false,
+      "title": "EasyElementManager dashboards",
+      "tooltip": "",
+      "type": "dashboards",
+      "url": ""
+    }
+  ],
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Counter values per ROP",
+      "description": "Selected counters, one point per 15-min ROP (mean per ROP when zoomed out).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bbu-prometheus"
+      },
+      "interval": "15m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "avg_over_time({__name__=~\"ericsson_pm_(${counter:pipe})\", device=~\"$device\", group=~\"$group\", mo=~\"$mo\"}[$__interval])",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{counter}} · {{mo}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 4,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": 2700000,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 1,
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "type": "table",
+      "title": "Counter summary (time range)",
+      "description": "Per counter and MO over the dashboard range: latest value, mean per ROP, sum and number of ROPs.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bbu-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (counter, mo) (last_over_time({__name__=~\"ericsson_pm_(${counter:pipe})\", device=~\"$device\", group=~\"$group\", mo=~\"$mo\"}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (counter, mo) (avg_over_time({__name__=~\"ericsson_pm_(${counter:pipe})\", device=~\"$device\", group=~\"$group\", mo=~\"$mo\"}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (counter, mo) (sum_over_time({__name__=~\"ericsson_pm_(${counter:pipe})\", device=~\"$device\", group=~\"$group\", mo=~\"$mo\"}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (counter, mo) (count_over_time({__name__=~\"ericsson_pm_(${counter:pipe})\", device=~\"$device\", group=~\"$group\", mo=~\"$mo\"}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "D"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "includeByName": {},
+            "indexByName": {
+              "counter": 0,
+              "mo": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5
+            },
+            "renameByName": {
+              "counter": "Counter",
+              "mo": "MO",
+              "Value #A": "Latest",
+              "Value #B": "Mean per ROP",
+              "Value #C": "Sum",
+              "Value #D": "ROPs"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ROPs"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": false
+        },
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": false,
+            "displayName": "Counter"
+          }
+        ]
+      },
+      "id": 2,
+      "gridPos": {
+        "h": 10,
+        "w": 15,
+        "x": 0,
+        "y": 10
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Sum over time range",
+      "description": "sum_over_time of each selected counter and MO over the dashboard range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bbu-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (counter, mo) (sum_over_time({__name__=~\"ericsson_pm_(${counter:pipe})\", device=~\"$device\", group=~\"$group\", mo=~\"$mo\"}[$__range]))",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "{{counter}} · {{mo}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "basic",
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "maxVizHeight": 36,
+        "minVizHeight": 16,
+        "minVizWidth": 8,
+        "namePlacement": "top",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true,
+        "sizing": "manual",
+        "text": {
+          "titleSize": 13,
+          "valueSize": 16
+        },
+        "valueMode": "text"
+      },
+      "id": 3,
+      "gridPos": {
+        "h": 10,
+        "w": 9,
+        "x": 15,
+        "y": 10
+      }
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "tags": [
+    "bbu"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "bbu-prometheus"
+        },
+        "definition": "query_result(bbu_device_up)",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Device",
+        "multi": false,
+        "name": "device",
+        "options": [],
+        "query": {
+          "qryType": 3,
+          "query": "query_result(bbu_device_up)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "regex": "/device=\"(?<value>[^\"]+)\".*?device_name=\"(?<text>[^\"]+)\"/",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "bbu-prometheus"
+        },
+        "definition": "label_values({__name__=~\"ericsson_pm_.+\", device=~\"$device\"}, group)",
+        "hide": 0,
+        "includeAll": false,
+        "label": "PM group",
+        "multi": false,
+        "name": "group",
+        "options": [],
+        "query": {
+          "qryType": 5,
+          "query": "label_values({__name__=~\"ericsson_pm_.+\", device=~\"$device\"}, group)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "bbu-prometheus"
+        },
+        "definition": "label_values({__name__=~\"ericsson_pm_.+\", device=~\"$device\", group=~\"$group\"}, counter)",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Counter",
+        "multi": true,
+        "name": "counter",
+        "options": [],
+        "query": {
+          "qryType": 5,
+          "query": "label_values({__name__=~\"ericsson_pm_.+\", device=~\"$device\", group=~\"$group\"}, counter)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "bbu-prometheus"
+        },
+        "definition": "label_values({__name__=~\"ericsson_pm_.+\", device=~\"$device\", group=~\"$group\"}, mo)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "MO",
+        "multi": true,
+        "name": "mo",
+        "options": [],
+        "query": {
+          "qryType": 5,
+          "query": "label_values({__name__=~\"ericsson_pm_.+\", device=~\"$device\", group=~\"$group\"}, mo)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query",
+        "allValue": ".*"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "PM counter explorer",
+  "uid": "bbu-pm-explorer",
+  "version": 1,
+  "weekStart": ""
+}

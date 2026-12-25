@@ -1,0 +1,13 @@
+# GitHub Pages (publish from the /docs folder). index.html is a static page; the Markdown guides
+# are rendered with _layouts/default.html.
+title: EasyElementManager
+description: A web element manager for baseband radio nodes
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+defaults:
+  - scope: { path: "" }
+    values: { layout: default }
+exclude:
+  - brand/social-card.html

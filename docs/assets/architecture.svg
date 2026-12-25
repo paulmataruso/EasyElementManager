@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="arch-t arch-d">
+  <title id="arch-t">EasyElementManager architecture</title>
+  <desc id="arch-d">The operator's browser talks to the EasyElementManager container on port 8090 and to Grafana on port 3000. The manager connects to each baseband node over NETCONF 830, ECLI 2023, COLI 4192, SFTP 2024 and HTTPS 443; the nodes push exports to the manager's embedded SFTP server on port 2222. Prometheus scrapes the manager's metrics endpoint and Grafana queries Prometheus.</desc>
+  <defs>
+    <linearGradient id="arch-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1730"/><stop offset="1" stop-color="#050912"/></linearGradient>
+    <marker id="arch-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#60a5fa"/></marker>
+    <marker id="arch-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#38bdf8"/></marker>
+    <style>
+      text { font-family: "Fira Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #e8eef8; }
+      .h { font-size: 17px; font-weight: 600; }
+      .s { font-size: 13px; fill: #b9c5d8; }
+      .m { font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; fill: #93c5fd; }
+      .cap { font-size: 11.5px; font-weight: 600; letter-spacing: .12em; fill: #8d9cb4; }
+      .box { fill: #0f1729; stroke: rgba(148,172,214,.28); }
+      .key { fill: #12203d; stroke: #3b82f6; stroke-opacity: .7; }
+      .chip { fill: #0a111f; stroke: rgba(148,172,214,.22); }
+      .ln { stroke: #60a5fa; stroke-width: 2; fill: none; marker-end: url(#arch-a); }
+      .ln2 { stroke: #38bdf8; stroke-width: 2; fill: none; marker-end: url(#arch-c); stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+  <rect width="1200" height="560" rx="18" fill="url(#arch-bg)"/>
+
+  <!-- operator -->
+  <rect class="box" x="36" y="128" width="200" height="104" rx="12"/>
+  <text class="cap" x="56" y="156">OPERATOR</text>
+  <text class="h" x="56" y="184">Web browser</text>
+  <text class="s" x="56" y="207">any modern browser</text>
+
+  <!-- host -->
+  <rect x="292" y="40" width="578" height="480" rx="16" fill="rgba(14,22,40,.55)" stroke="rgba(148,172,214,.22)" stroke-dasharray="4 5"/>
+  <text class="cap" x="314" y="68">DOCKER HOST · HOST NETWORKING</text>
+
+  <!-- manager container -->
+  <rect class="key" x="314" y="86" width="546" height="250" rx="12"/>
+  <text class="h" x="336" y="118">EasyElementManager</text>
+  <text class="s" x="336" y="140">one container: web UI, API and every node connection</text>
+  <rect class="chip" x="336" y="160" width="248" height="34" rx="8"/><text class="s" x="350" y="182">React UI · REST + WebSocket API</text>
+  <rect class="chip" x="592" y="160" width="246" height="34" rx="8"/><text class="s" x="606" y="182">NETCONF · SSH · SFTP clients</text>
+  <rect class="chip" x="336" y="202" width="248" height="34" rx="8"/><text class="s" x="350" y="224">embedded SFTP server <tspan class="m">:2222</tspan></text>
+  <rect class="chip" x="592" y="202" width="246" height="34" rx="8"/><text class="s" x="606" y="224">PM collector · Prometheus exporter</text>
+  <rect class="chip" x="336" y="244" width="248" height="34" rx="8"/><text class="s" x="350" y="266"><tspan class="m">./data</tspan> registry, DBs, PM, vault</text>
+  <rect class="chip" x="592" y="244" width="246" height="34" rx="8"/><text class="s" x="606" y="266">moshell (optional host mount)</text>
+  <text class="m" x="336" y="314">web UI + API on :8090</text>
+
+  <!-- grafana / prometheus -->
+  <rect class="box" x="314" y="400" width="250" height="96" rx="12"/>
+  <text class="h" x="336" y="432">Grafana</text>
+  <text class="s" x="336" y="455">5 provisioned dashboards</text>
+  <text class="m" x="336" y="478">:3000</text>
+  <rect class="box" x="610" y="400" width="250" height="96" rx="12"/>
+  <text class="h" x="632" y="432">Prometheus</text>
+  <text class="s" x="632" y="455">TSDB, PM history backfill</text>
+  <text class="m" x="632" y="478">127.0.0.1:9090</text>
+
+  <!-- nodes -->
+  <text class="cap" x="992" y="68">BASEBAND NODES</text>
+  <rect x="992" y="86" width="180" height="250" rx="14" fill="rgba(14,22,40,.6)" stroke="rgba(148,172,214,.28)"/>
+  <rect class="box" x="1006" y="100" width="152" height="66" rx="10"/>
+  <text class="h" x="1022" y="128">RadioNode</text>
+  <text class="s" x="1022" y="150">baseband unit</text>
+  <rect class="box" x="1006" y="176" width="152" height="66" rx="10"/>
+  <text class="h" x="1022" y="204">RadioNode</text>
+  <text class="s" x="1022" y="226">baseband unit</text>
+  <rect class="box" x="1006" y="252" width="152" height="70" rx="10" stroke-dasharray="4 4"/>
+  <text class="s" x="1022" y="292">… any number</text>
+
+  <!-- browser -> manager (8090) -->
+  <path class="ln" d="M236 180H312"/>
+  <text class="m" x="244" y="170">:8090</text>
+  <!-- browser -> grafana (3000): down the left edge, then right -->
+  <path class="ln" d="M136 232V448H312"/>
+  <text class="m" x="148" y="438">:3000</text>
+  <!-- grafana -> prometheus -->
+  <path class="ln" d="M564 448H608"/>
+  <!-- prometheus -> manager /metrics -->
+  <path class="ln" d="M735 400V338"/>
+  <text class="s" x="746" y="368">scrape /metrics</text>
+  <text class="s" x="746" y="386">(bearer token)</text>
+  <!-- manager -> nodes -->
+  <path class="ln" d="M860 125H990"/>
+  <text class="m" x="874" y="116">NETCONF 830</text>
+  <text class="m" x="874" y="146">HTTPS 443</text>
+  <path class="ln" d="M860 213H990"/>
+  <text class="m" x="874" y="204">SSH 2023,4192</text>
+  <text class="m" x="874" y="234">SFTP 2024</text>
+  <!-- nodes -> manager sftp -->
+  <path class="ln2" d="M990 300H862"/>
+  <text class="m" x="874" y="292" style="fill:#7dd3fc">SFTP :2222</text>
+  <text class="s" x="874" y="322">exports, imports</text>
+</svg>

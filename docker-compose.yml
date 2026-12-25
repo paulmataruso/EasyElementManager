@@ -1,0 +1,94 @@
+# EasyElementManager: the manager plus Prometheus and Grafana for the statistics.
+# Configuration lives in .env (see .env.example and docs/CONFIGURATION.md).
+services:
+  easyelementmanager:
+    build: .
+    image: easyelementmanager:latest
+    container_name: easyelementmanager
+    restart: unless-stopped
+    # Host networking: the node must be able to reach this manager's embedded SFTP
+    # server (log/backup/ESI export, software and backup import), and the manager
+    # auto-detects the address the node should call back on.
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./data:/data
+      - ${MOSHELL_DIR:-./moshell}:/opt/moshell
+
+  # ------------------------------------------------------------------ observability
+  # Prometheus scrapes /metrics of the manager (bearer token from data/prometheus/token, written
+  # by the manager) and imports the stored PM history the manager exports for it.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: eem-prometheus
+    restart: unless-stopped
+    network_mode: host
+    init: true
+    entrypoint: ["/bin/sh", "/etc/prometheus/bbu-entrypoint.sh"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-90d}
+      - --web.listen-address=${PROMETHEUS_BIND:-127.0.0.1}:${PROMETHEUS_PORT:-9090}
+      - --web.enable-lifecycle
+      # PM samples are 15 minutes apart: let plain queries bridge one ROP period
+      - --query.lookback-delta=15m
+    environment:
+      BBU_TARGET: 127.0.0.1:${APP_PORT:-8090}
+      PROMETHEUS_PORT: ${PROMETHEUS_PORT:-9090}
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/entrypoint.sh:/etc/prometheus/bbu-entrypoint.sh:ro
+      - ./data/prometheus:/bbu:ro           # token + PM backfill files written by the manager
+      - prometheus-data:/prometheus         # TSDB (named volume: owned by nobody/65534 as the image expects)
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:$${PROMETHEUS_PORT}/-/ready || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  grafana:
+    image: grafana/grafana-oss:11.6.3
+    container_name: eem-grafana
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - prometheus
+    environment:
+      GF_SERVER_HTTP_ADDR: ${GRAFANA_BIND:-}
+      GF_SERVER_HTTP_PORT: ${GRAFANA_PORT:-3000}
+      GF_SERVER_ROOT_URL: ${GRAFANA_URL:-}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      # No default: compose refuses to start until GRAFANA_ADMIN_PASSWORD is set in .env.
+      # Only used when Grafana's database is created; later changes: `grafana cli admin reset-admin-password`.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_DEFAULT_THEME: dark
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/overview.json
+      BBU_PROMETHEUS_URL: http://127.0.0.1:${PROMETHEUS_PORT:-9090}
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana       # named volume: owned by grafana/472 as the image expects
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:$${GF_SERVER_HTTP_PORT}/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+# Explicit volume names, so the data survives a rename of the project directory. Installs that
+# predate the rename keep their volumes by setting EEM_VOLUME_PREFIX in .env (see .env.example).
+volumes:
+  prometheus-data:
+    name: ${EEM_VOLUME_PREFIX:-easyelementmanager}_prometheus-data
+  grafana-data:
+    name: ${EEM_VOLUME_PREFIX:-easyelementmanager}_grafana-data

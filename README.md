@@ -1,0 +1,198 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/eem-lockup-dark.svg">
+    <img src="docs/brand/eem-lockup-light.svg" alt="EasyElementManager" width="460">
+  </picture>
+</p>
+
+<p align="center"><strong>A web element manager for baseband radio nodes: many nodes, one browser tab.</strong></p>
+
+<p align="center">
+  <img alt="Deploy: Docker Compose" src="https://img.shields.io/badge/deploy-docker%20compose-2563eb">
+  <img alt="Backend: Python 3.12 + FastAPI" src="https://img.shields.io/badge/backend-python%203.12%20%C2%B7%20fastapi-2563eb">
+  <img alt="Frontend: React 18 + TypeScript" src="https://img.shields.io/badge/frontend-react%2018%20%C2%B7%20typescript-2563eb">
+  <img alt="Metrics: Prometheus + Grafana" src="https://img.shields.io/badge/metrics-prometheus%20%C2%B7%20grafana-2563eb">
+  <img alt="Tested on Baseband 5216, release 20.Q4" src="https://img.shields.io/badge/tested-baseband%205216%20%C2%B7%2020.Q4-0e7490">
+  <img alt="License: not yet chosen" src="https://img.shields.io/badge/license-not%20yet%20chosen-64748b">
+  <!-- CI badge: once the repository is on GitHub, replace OWNER/REPO and uncomment:
+  <a href="https://github.com/OWNER/REPO/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg"></a>
+  -->
+</p>
+
+EasyElementManager manages RadioNode baseband units (built and tested against a Baseband 5216,
+release 20.Q4) from a browser. It talks to each node over NETCONF, SSH (ECLI and COLI), SFTP and
+HTTPS, signs you in with the node's own accounts, and runs as Docker containers: the manager
+itself, plus Prometheus and Grafana for the statistics.
+
+> [!NOTE]
+> EasyElementManager is an independent project. It is **not affiliated with, endorsed by or
+> supported by Ericsson**. Ericsson, RadioNode, Baseband, moshell and other product names are
+> trademarks of their respective owners and are used here only to describe compatibility.
+> moshell is proprietary software and is not included.
+
+<p align="center">
+  <img src="docs/screenshots/overview.png" alt="Overview: live topology of the active configuration, from core network and transport through the baseband to radios and cells, with status tiles below" width="100%">
+</p>
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Configuration: MO tree and attribute table with types, ranges and model descriptions](docs/screenshots/config.png) **Configuration**: every MO, every attribute, type-aware editors | ![Statistics: LTE KPIs per cell from 15-minute PM ROP files](docs/screenshots/statistics.png) **Statistics**: KPIs and counters from the node's PM ROP files |
+| ![Radio and cells: LTE FDD and TDD cells with state and actions](docs/screenshots/radio.png) **Radio & cells**: LTE and NR cells, carriers, EN-DC, NR wizard | ![Alarms: active alarm list with severity counts](docs/screenshots/alarms.png) **Alarms**: active list, alarm log, live notifications |
+| ![Backups: node backups, off-node vault, policy and safety nets](docs/screenshots/backups.png) **Backups**: node backups, off-node vault, schedules, safety nets | ![Terminals: ECLI session in the browser](docs/screenshots/terminals.png) **Terminals**: moshell, ECLI, COLI and NETCONF in the browser |
+| ![Model coverage: what can be read, created, changed, deleted and run on this node](docs/screenshots/coverage.png) **Model coverage**: counted from the node's own model | ![Grafana overview dashboard](docs/screenshots/grafana.png) **Grafana**: five provisioned dashboards |
+| ![Tasks: guided wizards for common changes, each with a backup first](docs/screenshots/tasks.png) **Tasks**: 40 guided changes (IP, VLAN, port moves, PLMN, EARFCN…), backup first, undoable | ![MO graph: the MO tree as a top-to-bottom diagram](docs/screenshots/mograph.png) **MO graph**: the whole tree with containment, reference and reservedBy links |
+| ![Landing page: device tree and device details](docs/screenshots/landing.png) **Devices**: a folder tree of every managed node | ![Sign-in page for one device](docs/screenshots/login.png) **Sign in** with an account of the node |
+
+## Features
+
+| Area | What it covers |
+|---|---|
+| **Devices** | landing page with a folder tree of every node added to the manager; pick a node by name or IP, then sign in to it |
+| **Overview** | a live diagram of the active configuration (core and peers → transport → baseband → radios → cells, with live state and alarms; click any box to open its MO), plus alarm, cell, hardware, S1, sync, software and climate tiles |
+| **Alarms** | active alarm list, alarm history (node AlarmLog), live alarm notifications |
+| **Statistics** | PM ROP files collected every 15 min: LTE and NR KPIs per cell or node total, counter explorer, latest values, file list, "Open in Grafana" |
+| **Logs & diagnostics** | any node log exported and parsed, read-only COLI diagnostics plus a custom-command box, ESI support bundle |
+| **Radio & cells** | LTE FDD/TDD and NR cells, sector carriers and equipment, eNodeB and gNodeB functions, NR interfaces (NG, X2/Xn), NR mobility, EN-DC, LTE neighbours; an **NR deployment wizard** (SA, NSA/EN-DC or both) that stages a complete gNodeB for review |
+| **Equipment & sync** | FRUs (lock, restart), HW inventory, RI links/ports/SFPs, radio clock, references, GNSS, climate and power |
+| **Transport** | Ethernet, VLAN, routers, IPv4/IPv6 interfaces and addresses, static routes, SCTP, QoS/IPsec/ACL |
+| **Configuration** | the **whole MO tree** (10k+ MOs): browse, search by DN/attribute/value, edit **any writable attribute** with type-aware editors driven by the node's own MOM (enums, ranges, structs, sequences, references, passwords), create any creatable child MO (parents and children in one commit), delete subtrees, run any MO action with typed parameters. Click a value to edit it in place; reference attributes open a **visual MO picker** that works out which classes fit (from the model description, the class's validation rules and how other MOs are set) and previews the link. Pickers and the create dialog also offer hardware the node has but has no MO for yet (for example unconfigured TN ports, found with the node's own `show port details`), and list the MOs a new MO **needs first**, with a button to create each one in the same changeset; a **References** filter lists the settings that point at other MOs, or only the unassigned ones |
+| **Model documentation** | the node's own model text on every MO and setting: a one-line description under each attribute, a hover card with range, unit, default, format, takes-effect, dependencies, disturbances and every enum value, plus the **625 validation rules** of the model shown next to the settings they constrain |
+| **MO graph** | the whole MO tree as a diagram, with containment, reference and reservedBy links and an integrity check that flags dangling references and reservedBy lists that disagree with the references |
+| **Tasks** | 40 wizard-driven changes: IP address, VLAN, routes, move one interface or **all networking to another TN port**, **management / U-plane / C-plane separation**, PLMN, eNB ID, MME, EARFCN, PCI, TAC, bandwidth, power, NTP, sync priority, SNMP and more. Every run checks the node, takes a backup, applies the change in journaled steps (locks and unlocks where the model needs them), verifies it and can be undone; a rehearsal shows the exact XML without sending anything |
+| **Bulk edit** | moshell-style `set`/`lset`, delete and action over many MOs selected by class, DN pattern and attribute filter |
+| **Software** | software versions, upgrade packages (create → prepare → verify → activate → confirm), UP upload |
+| **Backups** | node backups (create, export, delete, restore with failsafe and rollback timer), an off-node **vault** on the manager with sha256 verification, import back to the node, a backup **policy** (schedule, export, rotation; off by default), the node's own scheduler, and a backup of the manager itself |
+| **Licenses** | license manager, features (activate/deactivate), capacities, keys, key-file install |
+| **History** | journal of every edit/action/RPC/CLI command made through the manager, with **undo**; NETCONF notification log; full-configuration snapshots with diff and export (JSON or moshell `.mos`) |
+| **Terminals** | in-browser moshell, ECLI, COLI and raw NETCONF sessions; raw RPC console; batch moshell |
+| **Files** | node file system over SFTP; the manager's transfer area |
+| **Model coverage** | what the manager can read, create, change, delete and run on this node, counted from the node's MOM, plus a round-trip audit that proves the encoder against the running configuration |
+
+### How changes are applied
+
+Configuration edits are **staged** in a changeset (kept in the browser, per device). You can preview
+the exact NETCONF `edit-config` and the moshell equivalent, then commit. A commit is one NETCONF
+transaction with `rollback-on-error`: every change applies or none does. Before committing, the
+manager records the previous values, so every commit can be undone from **History**. Quick
+operations (lock/unlock, feature activation) ask for confirmation and commit immediately; actions
+that can take service down (restart, restore, activate, delete) require typing the action name.
+Passwords are masked in previews and in the journal.
+
+## Quick start
+
+Requirements: a Linux host with Docker Engine and the Compose plugin, IP reachability to the nodes
+(and from the nodes back to this host on port 2222). The full guide is in
+[docs/INSTALL.md](docs/INSTALL.md).
+
+```bash
+git clone <repository-url> easyelementmanager && cd easyelementmanager
+cp .env.example .env
+# required: a Grafana admin password
+sed -i "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=$(openssl rand -base64 24 | tr -d '/+=')|" .env
+# optional: the first node (NODE_*) and your moshell installation (MOSHELL_DIR)
+docker compose up -d --build
+```
+
+Open `http://<this-host>:8090`. The landing page lists the devices; pick one and sign in with an
+**account of that node** (the same one used for moshell or the Element Manager). The node checks the
+password itself; the manager has no password of its own. A session is per device and lasts 12 hours;
+failed sign-ins are rate-limited.
+
+Add more nodes with **Add device** on the landing page (address, display name, folder such as
+`Lab/Rack 1`, and a service account the manager uses for background monitoring). Service passwords
+are stored encrypted in `data/devices.json` (key in `data/.devkey`).
+
+## Architecture
+
+<p align="center"><img src="docs/assets/architecture.svg" alt="Architecture: the browser reaches the manager on 8090 and Grafana on 3000; the manager reaches each node over NETCONF 830, HTTPS 443, SSH 2023 and 4192 and SFTP 2024; nodes push exports to the manager's SFTP server on 2222; Prometheus scrapes the manager and Grafana queries Prometheus" width="100%"></p>
+
+The manager container uses **host networking**. Nodes push log exports, backups and ESI bundles to
+the manager's embedded SFTP server (port `2222`), and pull upgrade packages and backups from it.
+The address the nodes call back on is detected from the route to each node; set `CALLBACK_HOST` if
+that is wrong (for example behind NAT). More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Ports
+
+| Port | Service | Direction |
+|---|---|---|
+| `8090` | web UI and API (`APP_PORT`) | browsers → manager |
+| `2222` | embedded SFTP server (`SFTP_SERVER_PORT`) | nodes → manager |
+| `3000` | Grafana (`GRAFANA_PORT`) | browsers → manager host |
+| `127.0.0.1:9090` | Prometheus (this host only) | Grafana → Prometheus |
+| `830`, `2023`, `4192`, `2024`, `443` | NETCONF, ECLI, COLI, SFTP and HTTPS on each node | manager → nodes |
+
+### Statistics in Grafana
+
+Prometheus scrapes the manager's `/metrics` endpoint (bearer token `METRICS_TOKEN`, or one generated
+into `data/prometheus/token`). PM counters and KPIs carry the real ROP end time; stored PM history
+is exported once and bulk-imported, so Grafana shows the full history from the first start. Live
+state (cells, alarms, links, sync, temperature, backups) is exported as `bbu_*` series.
+
+Grafana (`http://<this-host>:3000`, user `admin`, password `GRAFANA_ADMIN_PASSWORD`) has five
+provisioned dashboards in the **EasyElementManager** folder: Overview, LTE cell KPIs, NR cell KPIs,
+Hardware & power, and PM counter explorer. Dashboards are generated by
+`deploy/grafana/gen_dashboards.py`.
+
+### Data
+
+Everything persists in `./data`:
+
+- `devices.json`, `.devkey`: the device registry and the key for its encrypted passwords
+- `devices/<device>/`: per device: `app.db` (journal, events, PM counters, log index), `snapshots/`, `pm/` (mirrored ROP files), backup vault
+- `transfer/<device>/`: the SFTP transfer area per device (logs, backups, esi, upgrade, uploads, misc)
+- `mom/`: each node's MOM, downloaded from the node and cached per software version
+- `prometheus/`: the scrape token and PM history files for Prometheus
+- `settings.json`: manager-wide settings saved from the UI (these override `.env`)
+
+Prometheus and Grafana keep their own data in the named volumes
+`<EEM_VOLUME_PREFIX>_prometheus-data` and `<EEM_VOLUME_PREFIX>_grafana-data`.
+Data from the single-node version is migrated automatically on first start.
+
+### moshell (optional)
+
+The moshell terminal and batch runner use **your own** moshell installation, mounted at
+`/opt/moshell` (`MOSHELL_DIR`). moshell is proprietary and never bundled with this project. The
+image includes Java 17, Perl and expect. Everything else in the manager works without moshell.
+
+## Security notes
+
+- Anyone who can reach port 8090 sees the device list, but managing a device needs a valid account
+  on that node. **The UI has full write access to live base stations.**
+- The web server speaks plain HTTP. Put it behind a TLS reverse proxy if it is reachable from
+  outside a lab network (`--proxy-headers` is enabled).
+- The SFTP server only accepts its own generated account and is jailed to the transfer area.
+- Grafana refuses to start without `GRAFANA_ADMIN_PASSWORD`; anonymous access and sign-up are off.
+  Prometheus listens on loopback only.
+- `data/` holds the device registry, the key that decrypts the stored service passwords, and
+  session secrets: protect it and its backups.
+
+See [docs/SECURITY.md](docs/SECURITY.md) for reporting vulnerabilities and hardening advice.
+
+## Documentation
+
+- [Installation guide](docs/INSTALL.md): prerequisites, setup, first login, upgrades, backup, troubleshooting
+- [Configuration reference](docs/CONFIGURATION.md): every `.env` variable
+- [Architecture](docs/ARCHITECTURE.md): components, data flows, storage, code layout
+- [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security policy](docs/SECURITY.md)
+- Product page: [`docs/index.html`](docs/index.html) (publish with GitHub Pages from the `/docs` folder)
+
+## Development
+
+```bash
+# backend (Python 3.12)
+cd backend && pip install -r requirements.txt
+DATA_DIR=./data uvicorn app.main:app --port 8090
+# frontend (Node 22), proxies /api and /ws to :8090
+cd frontend && npm install && npm run dev
+```
+
+`BBU_LIGHT=1` starts the backend without PM collection, notifications, the startup full read and
+automatic snapshots (one NETCONF session, index from the latest snapshot): useful for a second,
+development instance next to a running one. See [CONTRIBUTING.md](CONTRIBUTING.md) for the code
+layout, checks and the screenshot and brand tooling in `tools/`.
+
+## License
+
+License: not yet chosen. Until a license is added, all rights are reserved by the authors.

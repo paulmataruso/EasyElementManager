@@ -1,0 +1,808 @@
+"""The node context: model + NETCONF + MO index + write path.
+
+Everything in here is blocking and is meant to be called from worker threads
+(FastAPI runs plain `def` endpoints in a threadpool).
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import logging
+import re
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from lxml import etree
+
+from . import db
+from .config import DATA_DIR, Settings
+from .mom import MomManager, MomModel
+from .netconf import (Codec, NetconfError, NetconfPool, localname, normalize_dn, pretty, split_dn)
+
+log = logging.getLogger("node")
+
+PROGRESS_ATTRS = ("progressReport", "reportProgress", "progress", "asyncActionProgress")
+
+
+class EventHub:
+    """Fan-out of node events to websocket subscribers (thread-safe publish)."""
+
+    def __init__(self) -> None:
+        self.loop = None
+        self.queues: set = set()
+        self.lock = threading.Lock()
+
+    def subscribe(self):
+        import asyncio
+        q: asyncio.Queue = asyncio.Queue(maxsize=1000)
+        with self.lock:
+            self.queues.add(q)
+        return q
+
+    def unsubscribe(self, q) -> None:
+        with self.lock:
+            self.queues.discard(q)
+
+    def publish(self, event: dict) -> None:
+        if self.loop is None:
+            return
+        with self.lock:
+            qs = list(self.queues)
+        for q in qs:
+            try:
+                self.loop.call_soon_threadsafe(_safe_put, q, event)
+            except RuntimeError:
+                pass
+
+
+def _safe_put(q, item):
+    try:
+        q.put_nowait(item)
+    except Exception:
+        pass
+
+
+class MoIndex:
+    """In-memory copy of every MO (DN -> class + attributes) from a full NETCONF get."""
+
+    def __init__(self) -> None:
+        self.mos: dict[str, dict] = {}
+        self.children: dict[str, list[str]] = {}
+        self.ts: float | None = None
+        self.duration: float | None = None
+        self.paths: set[str] = set()
+        self.lock = threading.RLock()
+
+    def load(self, mos: dict[str, dict], ts: float) -> None:
+        children: dict[str, list[str]] = {}
+        for dn in mos:
+            p = parent_dn(dn)
+            if p:
+                children.setdefault(p, []).append(dn)
+        for v in children.values():
+            v.sort(key=_dn_sort_key)
+        paths = {class_path(dn) for dn in mos}
+        with self.lock:
+            self.mos = mos
+            self.children = children
+            self.paths = paths
+            self.ts = ts
+
+    def upsert(self, dn: str, q: str | None, attrs: dict | None, merge: bool = True) -> None:
+        with self.lock:
+            cur = self.mos.get(dn)
+            if cur is None:
+                self.mos[dn] = {"q": q, "a": dict(attrs or {})}
+                self.paths.add(class_path(dn))
+                p = parent_dn(dn)
+                if p:
+                    lst = self.children.setdefault(p, [])
+                    if dn not in lst:
+                        lst.append(dn)
+                        lst.sort(key=_dn_sort_key)
+            else:
+                if q:
+                    cur["q"] = q
+                if attrs is not None:
+                    if merge:
+                        cur["a"].update(attrs)
+                    else:
+                        cur["a"] = dict(attrs)
+
+    def remove(self, dn: str) -> None:
+        with self.lock:
+            doomed = [d for d in self.mos if d == dn or d.startswith(dn + ",")]
+            for d in doomed:
+                self.mos.pop(d, None)
+                self.children.pop(d, None)
+            p = parent_dn(dn)
+            if p and p in self.children:
+                self.children[p] = [d for d in self.children[p] if d != dn]
+
+
+def class_path(dn: str) -> str:
+    return ",".join(c for c, _ in split_dn(dn))
+
+
+def parent_dn(dn: str) -> str | None:
+    rdns = split_dn(dn)
+    if len(rdns) <= 1:
+        return None
+    return ",".join(f"{c}={v}" for c, v in rdns[:-1])
+
+
+def _dn_sort_key(dn: str):
+    last = dn.rsplit(",", 1)[-1]
+    c, _, v = last.partition("=")
+    return (c, [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", v)])
+
+
+class Node:
+    def __init__(self, settings: Settings, hub: EventHub, data_dir: Path | None = None,
+                 bind=None) -> None:
+        self.settings = settings
+        self.hub = hub
+        self.data_dir = Path(data_dir) if data_dir else DATA_DIR
+        # bind(): selects this device's database / transfer folder in a new thread
+        self.bind = bind or (lambda: None)
+        self.mom_mgr = MomManager(DATA_DIR)
+        self.mom: MomModel | None = None
+        self.codec: Codec | None = None
+        self.pool: NetconfPool | None = None
+        self.index = MoIndex()
+        self.index_status = "idle"
+        self.index_error: str | None = None
+        self._index_lock = threading.Lock()
+        self.ready = threading.Event()
+        self.init_error: str | None = None
+        self._no_instance: dict[str, set[str]] = {}
+        self.snap_dir = self.data_dir / "snapshots"
+        self.snap_dir.mkdir(parents=True, exist_ok=True)
+
+    # ------------------------------------------------------------ lifecycle
+    def start(self) -> None:
+        threading.Thread(target=self._init, name="node-init", daemon=True).start()
+
+    def _init(self) -> None:
+        self.bind()
+        n = self.settings.node
+        try:
+            self.pool = NetconfPool(n.host, n.netconf_port, n.username, n.password,
+                                    size=self.settings.netconf_pool_size, timeout=120)
+            self.mom = self.mom_mgr.load(n.host, n.https_port, n.username, n.password)
+            self.codec = Codec(self.mom)
+            self.init_error = None
+            self.ready.set()
+            log.info("node context ready")
+            # load the latest snapshot for an instant tree, then refresh in the background
+            latest = self.list_snapshots()[:1]
+            if latest:
+                try:
+                    snap = self.load_snapshot(latest[0]["id"])
+                    self.index.load(snap["mos"], snap["ts"])
+                    self.index_status = "loaded from snapshot"
+                except Exception as e:
+                    log.warning("cannot load snapshot: %s", e)
+            import os
+            if os.environ.get("BBU_LIGHT") == "1" and self.index.mos:
+                return  # dev/test mode: keep the snapshot, no full MO dump at startup
+            self.refresh_index(reason="startup")
+        except Exception as e:
+            log.exception("node init failed")
+            self.init_error = str(e)
+
+    def stop(self) -> None:
+        if self.pool:
+            self.pool.close()
+
+    def require(self) -> None:
+        if not self.ready.wait(timeout=90):
+            raise NetconfError(self.init_error or "node context not ready yet (loading model)")
+
+    # ------------------------------------------------------------ index & snapshots
+    def refresh_index(self, reason: str = "manual") -> dict:
+        self.require()
+        if not self._index_lock.acquire(blocking=False):
+            return {"status": "already running"}
+        try:
+            self.index_status = "fetching full MO dump"
+            t0 = time.time()
+            data = self._full_get()
+            self.index_status = "parsing"
+            me = self.codec.find_mo(data, "ManagedElement=1")
+            mos: dict[str, dict] = {}
+            if me is not None:
+                for dn, q, el in self.codec.walk_mos(me, self.mom.ROOT, "ManagedElement=1"):
+                    mos[dn] = {"q": q, "a": self.codec.decode_mo(el, q)["attributes"]}
+            ts = time.time()
+            self.index.load(mos, ts)
+            self.index.duration = ts - t0
+            self.index_status = "ready"
+            self.index_error = None
+            sid = self.save_snapshot(mos, ts, reason)
+            self.hub.publish({"type": "index", "ts": ts, "count": len(mos), "snapshot": sid})
+            return {"status": "ok", "count": len(mos), "seconds": round(ts - t0, 1), "snapshot": sid}
+        except Exception as e:
+            self.index_status = "error"
+            self.index_error = str(e)
+            log.exception("index refresh failed")
+            raise
+        finally:
+            self._index_lock.release()
+
+    def _full_get(self):
+        def fn(m):
+            r = m.get()
+            return r.data_ele
+        return self.pool.call(fn, timeout=900)
+
+    def save_snapshot(self, mos: dict, ts: float, reason: str) -> str:
+        sid = time.strftime("%Y%m%dT%H%M%S", time.gmtime(ts))
+        path = self.snap_dir / f"{sid}.json.gz"
+        body = {"id": sid, "ts": ts, "reason": reason, "host": self.settings.node.host,
+                "mom": self.mom.version if self.mom else None, "count": len(mos), "mos": mos}
+        path.write_bytes(gzip.compress(json.dumps(body, separators=(",", ":")).encode(), compresslevel=6))
+        meta = {"id": sid, "ts": ts, "reason": reason, "count": len(mos), "size": path.stat().st_size}
+        (self.snap_dir / f"{sid}.meta.json").write_text(json.dumps(meta))
+        # housekeeping
+        snaps = self.list_snapshots()
+        keep = max(5, int(self.settings.snapshot_keep))
+        for s in snaps[keep:]:
+            if s.get("pinned"):
+                continue
+            for suffix in (".json.gz", ".meta.json"):
+                try:
+                    (self.snap_dir / f"{s['id']}{suffix}").unlink()
+                except FileNotFoundError:
+                    pass
+        return sid
+
+    def list_snapshots(self) -> list[dict]:
+        out = []
+        for p in self.snap_dir.glob("*.meta.json"):
+            try:
+                out.append(json.loads(p.read_text()))
+            except Exception:
+                pass
+        out.sort(key=lambda x: x["ts"], reverse=True)
+        return out
+
+    def load_snapshot(self, sid: str) -> dict:
+        if not re.fullmatch(r"[0-9T]+", sid):
+            raise ValueError("bad snapshot id")
+        return json.loads(gzip.decompress((self.snap_dir / f"{sid}.json.gz").read_bytes()))
+
+    def pin_snapshot(self, sid: str, pinned: bool, label: str | None = None) -> None:
+        p = self.snap_dir / f"{sid}.meta.json"
+        meta = json.loads(p.read_text())
+        meta["pinned"] = pinned
+        if label is not None:
+            meta["label"] = label
+        p.write_text(json.dumps(meta))
+
+    def diff_snapshots(self, a: str, b: str, config_only: bool = True) -> dict:
+        sa = self.load_snapshot(a)["mos"] if a != "live" else self.index.mos
+        sb = self.load_snapshot(b)["mos"] if b != "live" else self.index.mos
+        added = sorted(set(sb) - set(sa), key=_dn_sort_key)
+        removed = sorted(set(sa) - set(sb), key=_dn_sort_key)
+        changed = []
+        for dn in sorted(set(sa) & set(sb)):
+            q = sb[dn]["q"]
+            aa, bb = sa[dn]["a"], sb[dn]["a"]
+            diffs = []
+            for k in sorted(set(aa) | set(bb)):
+                if aa.get(k) == bb.get(k):
+                    continue
+                if config_only and self.mom:
+                    ad = self.mom.attr(q, k)
+                    if ad is None or ad.get("readOnly"):
+                        continue
+                diffs.append({"attr": k, "old": aa.get(k), "new": bb.get(k)})
+            if diffs:
+                changed.append({"dn": dn, "class": self.mom.simple(q) if (self.mom and q) else None, "changes": diffs})
+        return {"a": a, "b": b, "added": added, "removed": removed, "changed": changed}
+
+    # ------------------------------------------------------------ reads
+    def get_mo(self, dn: str, attrs: list[str] | None = None, children: bool = True) -> dict:
+        self.require()
+        dn = normalize_dn(dn)
+        q = self.codec.class_of(dn)
+        if q is None:
+            raise NetconfError(f"Unknown class path in {dn}")
+        exclude: set[str] = set(self._no_instance.get(q, ()))
+        for _ in range(25):
+            try:
+                data = self.pool.get(self.codec.mo_filter(dn, attrs=attrs, with_children=children,
+                                                          exclude_children=exclude))
+                break
+            except NetconfError as e:
+                # COM rejects filters naming some child classes that have no instance:
+                # "MO: <dn>,<Class> is not available (no instance)". Retry without it.
+                m = re.search(r"MO:\s*(\S+?) is not available", str(e))
+                if not m:
+                    raise
+                bad = m.group(1).rsplit(",", 1)[-1].split("=")[0]
+                if bad in exclude or not children:
+                    raise
+                exclude.add(bad)
+                self._no_instance.setdefault(q, set()).add(bad)
+        else:
+            raise NetconfError(f"cannot read {dn}")
+        el = self.codec.find_mo(data, dn)
+        if el is None:
+            raise NetconfError(f"MO not found: {dn}", {"tag": "not-found"})
+        mo = self.codec.decode_mo(el, q)
+        # keep the index fresh
+        self.index.upsert(dn, q, mo["attributes"])
+        for ch in mo["children"]:
+            cdn = f"{dn},{ch['class']}={ch['id']}"
+            if cdn not in self.index.mos:
+                self.index.upsert(cdn, ch["q"], {})
+        c = self.mom.cls(q)
+        return {
+            "dn": dn,
+            "class": c["name"] if c else None,
+            "q": q,
+            "mim": c["mim"] if c else None,
+            "attributes": mo["attributes"],
+            "children": sorted(mo["children"], key=lambda x: (x["class"], _dn_sort_key(f"{x['class']}={x['id']}"))),
+            "ts": time.time(),
+        }
+
+    def children_of(self, dn: str) -> list[dict]:
+        """Children from the index (fast); fall back to a live read."""
+        dn = normalize_dn(dn)
+        kids = self.index.children.get(dn)
+        if kids is None and dn not in self.index.mos:
+            mo = self.get_mo(dn)
+            kids = [f"{dn},{c['class']}={c['id']}" for c in mo["children"]]
+        return [self._tree_kid(k) for k in kids or []]
+
+    def _tree_kid(self, k: str) -> dict:
+        q = (self.index.mos.get(k) or {}).get("q")
+        last = k.rsplit(",", 1)[-1]
+        c, _, v = last.partition("=")
+        # hasChildren means children exist on the node (the index knows); only an MO the index has not seen
+        # yet falls back to "its class may contain children", so it can still be opened and read live
+        indexed = k in self.index.mos
+        return {"dn": k, "class": c, "id": v, "q": q,
+                "hasChildren": bool(self.index.children.get(k)) if indexed else bool(self.mom.child_classes(q) if q else False),
+                "nchildren": len(self.index.children.get(k) or []),
+                "state": _state_of((self.index.mos.get(k) or {}).get("a") or {})}
+
+    def subtree_of(self, dn: str, limit: int = 20000) -> dict:
+        """Every parent's children under dn, from the index, for "expand all" in the MO tree (one request)."""
+        dn = normalize_dn(dn)
+        out: dict[str, list[dict]] = {}
+        stack, n = [dn], 0
+        while stack and n < limit:
+            p = stack.pop()
+            kids = self.index.children.get(p) or []
+            if not kids:
+                continue
+            out[p] = [self._tree_kid(k) for k in kids]
+            n += len(kids)
+            stack.extend(kids)
+        return {"dn": dn, "kids": out, "count": n, "truncated": bool(stack), "ts": self.index.ts}
+
+    def instances(self, cls_name: str) -> list[str]:
+        """All DNs of a (simple or qualified) class from the index."""
+        if ":" in cls_name:
+            return [dn for dn, v in self.index.mos.items() if v["q"] == cls_name]
+        return [dn for dn, v in self.index.mos.items() if (v["q"] or "").split(":")[-1] == cls_name
+                or dn.rsplit(",", 1)[-1].split("=")[0] == cls_name]
+
+    def class_paths(self, cls_name: str) -> list[str]:
+        paths = set()
+        for dn in self.instances(cls_name):
+            paths.add(",".join(c for c, _ in split_dn(dn)))
+        return sorted(paths)
+
+    def table(self, cls_name: str, attrs: list[str] | None, live: bool = True) -> list[dict]:
+        """All instances of a class with the given attributes (moshell 'hget')."""
+        self.require()
+        paths = self.class_paths(cls_name)
+        if not paths:
+            # class not in index (index not ready): derive path from model
+            paths = self._model_paths(cls_name)
+        rows = []
+        if live and paths:
+            res = self.multi_get([(p, attrs) for p in paths])
+            for lst in res.values():
+                for r in lst:
+                    rows.append({"dn": r["dn"], "q": (self.index.mos.get(r["dn"]) or {}).get("q"),
+                                 "attributes": r["attributes"]})
+        else:
+            for dn in self.instances(cls_name):
+                a = self.index.mos[dn]["a"]
+                rows.append({"dn": dn, "q": self.index.mos[dn]["q"],
+                             "attributes": {k: a.get(k) for k in attrs} if attrs else a})
+        rows.sort(key=lambda r: _dn_sort_key(r["dn"]))
+        return rows
+
+    def _model_paths(self, cls_name: str, limit: int = 4) -> list[str]:
+        """Class paths (by simple names) from ManagedElement to a class, from the model."""
+        out: list[str] = []
+        target = cls_name.split(":")[-1]
+        qualified = cls_name if ":" in cls_name else None   # "GNBCUCP:EUtranFreqRelation" != Lrat's
+        root = self.mom.ROOT
+
+        def rec(q, path, seen):
+            if len(out) >= limit or len(path) > 12:
+                return
+            for rel in self.mom.child_classes(q):
+                if rel["class"] in seen:
+                    continue
+                np = path + [rel["name"]]
+                if rel["name"] == target and (qualified is None or rel["class"] == qualified):
+                    out.append(",".join(np))
+                else:
+                    rec(rel["class"], np, seen | {rel["class"]})
+
+        rec(root, ["ManagedElement"], {root})
+        return out
+
+    def multi_get(self, specs: list[tuple[str, list[str] | None]]) -> dict[str, list[dict]]:
+        """Read several class paths in one RPC. Returns {path: [{dn, attributes}]}.
+
+        Paths are simple class names separated by commas, relative to ManagedElement
+        (e.g. 'ENodeBFunction,EUtranCellFDD'). Paths that are not in the model, or that
+        have no instance according to the MO index, are answered with [] without
+        asking the node (COM rejects filters on some classes without instances).
+        """
+        self.require()
+        out: dict[str, list[dict]] = {}
+        todo: list[tuple[str, list[str] | None]] = []
+        index_ready = self.index.ts is not None and bool(self.index.paths)
+        for path, attrs in specs:
+            norm = path if path.startswith("ManagedElement") else "ManagedElement," + path
+            norm = norm.rstrip(",")
+            rdns = [(c, "x") for c in norm.split(",")]
+            qs = self.mom.resolve_dn(rdns)
+            if any(q is None for q in qs):
+                out[path] = []
+                continue
+            if index_ready and norm not in self.index.paths:
+                out[path] = []
+                continue
+            if attrs:
+                # drop attribute names the class does not define (the filter would be rejected)
+                c = self.mom.cls(qs[-1]) or {}
+                known = {a["name"] for a in c.get("attributes", [])}
+                attrs = [a for a in attrs if a in known] or [c.get("key") or attrs[0]]
+            todo.append((path, attrs))
+        for _ in range(10):
+            if not todo:
+                break
+            try:
+                data = self.pool.get(self.codec.multi_class_filter(todo))
+            except NetconfError as e:
+                m = re.search(r"MO:\s*(\S+?) is not available", str(e))
+                if not m:
+                    raise
+                bad = class_path(m.group(1)) if "=" in m.group(1) else m.group(1)
+                badcls = m.group(1).rsplit(",", 1)[-1].split("=")[0]
+                keep = []
+                for p, a in todo:
+                    norm = p if p.startswith("ManagedElement") else "ManagedElement," + p
+                    if norm == bad or norm.endswith("," + badcls) or ("," + badcls + ",") in norm:
+                        out[p] = []
+                    else:
+                        keep.append((p, a))
+                if len(keep) == len(todo):
+                    raise
+                todo = keep
+                continue
+            for p, _ in todo:
+                rows = []
+                for dn, q, el in self.codec.iter_class(data, p):
+                    mo = self.codec.decode_mo(el, q)
+                    self.index.upsert(dn, q, mo["attributes"])
+                    rows.append({"dn": dn, "attributes": mo["attributes"]})
+                rows.sort(key=lambda r: _dn_sort_key(r["dn"]))
+                out[p] = rows
+            break
+        return out
+
+    def search(self, text: str, mode: str = "dn", limit: int = 500) -> list[dict]:
+        text = text.strip()
+        if not text:
+            return []
+        try:
+            rx = re.compile(text, re.I)
+        except re.error:
+            rx = re.compile(re.escape(text), re.I)
+        out = []
+        with self.index.lock:
+            items = list(self.index.mos.items())
+        for dn, v in items:
+            if mode == "dn":
+                if rx.search(dn):
+                    out.append({"dn": dn, "q": v["q"]})
+            elif mode == "attr":
+                for k, val in v["a"].items():
+                    if rx.search(k):
+                        out.append({"dn": dn, "q": v["q"], "attr": k, "value": val})
+            elif mode == "value":
+                for k, val in v["a"].items():
+                    if val is not None and rx.search(json.dumps(val) if not isinstance(val, str) else val):
+                        out.append({"dn": dn, "q": v["q"], "attr": k, "value": val})
+            if len(out) >= limit:
+                break
+        return out
+
+    # ------------------------------------------------------------ writes
+    def validate_changes(self, changes: list[dict]) -> list[dict]:
+        """Normalise and sanity check a changeset; raises NetconfError on problems."""
+        out = []
+        for i, ch in enumerate(changes):
+            op = ch.get("op")
+            if op not in ("set", "create", "delete"):
+                raise NetconfError(f"change #{i + 1}: unknown op {op!r}")
+            dn = normalize_dn(ch["dn"])
+            q = self.codec.class_of(dn)
+            if q is None:
+                raise NetconfError(f"change #{i + 1}: cannot resolve class path of {dn}")
+            c = self.mom.cls(q)
+            attrs = dict(ch.get("attrs") or {})
+            for name in list(attrs):
+                a = self.mom.attr(q, name)
+                if a is None:
+                    raise NetconfError(f"change #{i + 1}: {c['name']} has no attribute '{name}'")
+                if a.get("key"):
+                    attrs.pop(name)
+                    continue
+                if a.get("readOnly"):
+                    raise NetconfError(f"change #{i + 1}: {c['name']}.{name} is read-only")
+                if op == "set" and a.get("restricted"):
+                    raise NetconfError(f"change #{i + 1}: {c['name']}.{name} is restricted "
+                                       f"(can only be given when the MO is created)")
+            if op == "create":
+                for a in c["attributes"]:
+                    if a.get("mandatory") and not a.get("key") and not a.get("readOnly") \
+                            and attrs.get(a["name"]) in (None, "", []) and "default" not in a["type"]:
+                        raise NetconfError(f"change #{i + 1}: mandatory attribute {c['name']}.{a['name']} missing")
+            if op == "set" and not attrs:
+                raise NetconfError(f"change #{i + 1}: no attributes to set on {dn}")
+            out.append({"op": op, "dn": dn, "attrs": attrs, "q": q})
+        return out
+
+    def _masked(self, ch: list[dict]) -> list[dict]:
+        """Copy of validated changes with secret values replaced, for previews and the journal."""
+        out = []
+        for c in ch:
+            attrs = c.get("attrs")
+            if attrs:
+                na = {}
+                for k, v in attrs.items():
+                    t = ((self.mom.attr(c.get("q"), k) or {}).get("type") or {})
+                    secret = t.get("kind") == "password" or (t.get("kind") == "string" and re.search(r"pass(word|wd|phrase)$", k, re.I))
+                    if secret and v not in (None, ""):
+                        na[k] = {"password": "********", "cleartext": True} if t.get("kind") == "password" else "********"
+                    else:
+                        na[k] = v
+                c = {**c, "attrs": na}
+            out.append(c)
+        return out
+
+    def preview(self, changes: list[dict]) -> dict:
+        self.require()
+        ch = self._masked(self.validate_changes(changes))
+        cfg = self.codec.edit_config([{k: v for k, v in c.items() if k != "q"} for c in ch])
+        return {"xml": pretty(cfg), "moshell": [to_moshell(c) for c in ch]}
+
+    def apply_changes(self, changes: list[dict], user: str | None, comment: str | None = None,
+                      undo_of: int | None = None) -> dict:
+        self.require()
+        ch = self.validate_changes(changes)
+        # capture previous state for undo/audit
+        before: list[dict] = []
+        for c in ch:
+            if c["op"] == "set":
+                try:
+                    cur = self.get_mo(c["dn"], attrs=list(c["attrs"]), children=False)["attributes"]
+                except NetconfError:
+                    cur = {}
+                before.append({"dn": c["dn"], "attrs": {k: cur.get(k) for k in c["attrs"]}})
+            elif c["op"] == "delete":
+                try:
+                    cur = self.get_mo(c["dn"])["attributes"]
+                except NetconfError:
+                    cur = {}
+                sub = [d for d in self.index.mos if d.startswith(c["dn"] + ",")]
+                before.append({"dn": c["dn"], "attrs": cur, "subtree": sub[:500]})
+            else:
+                before.append({"dn": c["dn"], "attrs": None})
+        cfg = self.codec.edit_config([{k: v for k, v in c.items() if k != "q"} for c in ch])
+        # the journal never stores secrets: XML, request and summary use masked values
+        masked = self._masked(ch)
+        xml = pretty(self.codec.edit_config([{k: v for k, v in c.items() if k != "q"} for c in masked]))
+        summary = "; ".join(_summ(c) for c in masked)
+        if len(summary) > 400:
+            summary = summary[:400] + "…"
+        req = [{k: v for k, v in c.items() if k != "q"} for c in masked]
+        try:
+            reply = self.pool.edit_config(cfg, timeout=600)
+        except NetconfError as e:
+            jid = db.journal_add("edit", summary, user=user, request=req, before=before, xml=xml,
+                                 ok=False, error=str(e), comment=comment, undo_of=undo_of)
+            self.hub.publish({"type": "journal", "id": jid, "ok": False})
+            raise NetconfError(str(e), {**e.details, "journal": jid}) from e
+        # refresh affected MOs in the index
+        for c in ch:
+            try:
+                if c["op"] == "delete":
+                    self.index.remove(c["dn"])
+                else:
+                    self.get_mo(c["dn"])
+            except Exception:
+                pass
+        jid = db.journal_add("edit", summary, user=user, request=req, before=before, xml=xml,
+                             result=reply, ok=True, comment=comment, undo_of=undo_of)
+        self.hub.publish({"type": "journal", "id": jid, "ok": True, "summary": summary})
+        return {"ok": True, "journal": jid, "xml": xml, "reply": reply}
+
+    def undo(self, jid: int, user: str | None) -> dict:
+        j = db.one("SELECT * FROM journal WHERE id=?", (jid,))
+        if not j or j["kind"] != "edit" or not j["ok"]:
+            raise NetconfError("only successful configuration edits can be undone")
+        req = json.loads(j["request"] or "[]")
+        before = json.loads(j["before"] or "[]")
+        rev: list[dict] = []
+        for c, b in reversed(list(zip(req, before))):
+            if c["op"] == "set":
+                rev.append({"op": "set", "dn": c["dn"], "attrs": b["attrs"]})
+            elif c["op"] == "create":
+                rev.append({"op": "delete", "dn": c["dn"]})
+            elif c["op"] == "delete":
+                q = self.codec.class_of(c["dn"])
+                attrs = {}
+                for k, v in (b.get("attrs") or {}).items():
+                    a = self.mom.attr(q, k)
+                    if a and not a.get("readOnly") and not a.get("key") and v not in (None, []):
+                        attrs[k] = v
+                rev.append({"op": "create", "dn": c["dn"], "attrs": attrs})
+        return self.apply_changes(rev, user, comment=f"undo of change #{jid}", undo_of=jid)
+
+    # ------------------------------------------------------------ actions
+    def action(self, dn: str, action: str, params: dict | None, user: str | None) -> dict:
+        self.require()
+        dn = normalize_dn(dn)
+        q = self.codec.class_of(dn)
+        c = self.mom.cls(q)
+        if not c or not any(a["name"] == action for a in c["actions"]):
+            raise NetconfError(f"{c['name'] if c else dn} has no action '{action}'")
+        el = self.codec.action(dn, action, params)
+        xml = pretty(el)
+        safe_params = {k: ("********" if "pass" in k.lower() else v) for k, v in (params or {}).items()}
+        summary = f"action {dn.split(',', 1)[-1] if ',' in dn else dn}.{action}({', '.join(f'{k}={v}' for k, v in safe_params.items())})"
+        xml_logged = re.sub(r"(<[^>]*[Pp]ass[^>]*>)[^<]*(</)", r"\1********\2", xml)
+        try:
+            reply = self.pool.dispatch(el, timeout=900)
+        except NetconfError as e:
+            jid = db.journal_add("action", summary, user=user, request={"dn": dn, "action": action, "params": safe_params},
+                                 xml=xml_logged, ok=False, error=str(e))
+            raise NetconfError(str(e), {**e.details, "journal": jid}) from e
+        result = self._parse_action_reply(reply, dn, action, q)
+        jid = db.journal_add("action", summary, user=user, request={"dn": dn, "action": action, "params": safe_params},
+                             xml=xml_logged, result=reply, ok=True)
+        self.hub.publish({"type": "journal", "id": jid, "ok": True, "summary": summary})
+        return {"ok": True, "journal": jid, "result": result, "reply": reply}
+
+    def _parse_action_reply(self, reply: str, dn: str, action: str, q: str | None):
+        try:
+            root = etree.fromstring(reply.encode() if isinstance(reply, str) else reply)
+        except Exception:
+            return reply
+        for el in root.iter():
+            if isinstance(el.tag, str) and localname(el) == action:
+                c = self.mom.cls(q)
+                adef = next((x for x in (c or {}).get("actions", []) if x["name"] == action), None)
+                rt = (adef or {}).get("returns") or {"kind": "string"}
+                out = {}
+                for ch in el:
+                    if not isinstance(ch.tag, str):
+                        continue
+                    n = localname(ch)
+                    if n == "returnValue":
+                        t = rt.get("of", rt) if rt.get("kind") == "sequence" else rt
+                        v = self.codec.decode_value(ch, t)
+                        if rt.get("kind") == "sequence":
+                            out.setdefault("returnValue", []).append(v)
+                        else:
+                            out["returnValue"] = v
+                    else:
+                        out[n] = self.codec.decode_value(ch, {"kind": "string"})
+                return out
+        if root.find(".//{*}ok") is not None:
+            return {"ok": True}
+        return reply
+
+    def progress(self, dn: str) -> dict:
+        """Read async-action progress attributes of an MO."""
+        dn = normalize_dn(dn)
+        q = self.codec.class_of(dn)
+        names = [a["name"] for a in (self.mom.cls(q) or {}).get("attributes", []) if a["name"] in PROGRESS_ATTRS]
+        if not names:
+            return {"dn": dn, "progress": None}
+        mo = self.get_mo(dn, attrs=names, children=False)
+        return {"dn": dn, "progress": {k: mo["attributes"].get(k) for k in names}}
+
+    def wait_progress(self, dn: str, action_id: int | None = None, timeout: float = 300, poll: float = 2.0,
+                      action_name: str | None = None) -> dict:
+        """Poll the progress report of an MO until the action finishes."""
+        t0 = time.time()
+        last = None
+        while time.time() - t0 < timeout:
+            p = self.progress(dn)["progress"] or {}
+            reports = []
+            for v in p.values():
+                if isinstance(v, list):
+                    reports.extend(x for x in v if isinstance(x, dict))
+                elif isinstance(v, dict):
+                    reports.append(v)
+            match = None
+            for r in reports:
+                if action_id is not None and str(r.get("actionId")) == str(action_id):
+                    match = r
+                elif action_id is None and (action_name is None or r.get("actionName") == action_name):
+                    match = r
+            if match:
+                last = match
+                if str(match.get("state", "")).upper() in ("FINISHED", "CANCELLED"):
+                    return match
+            time.sleep(poll)
+        raise NetconfError(f"timed out waiting for action progress on {dn}", {"last": last})
+
+
+def _state_of(a: dict) -> dict:
+    s = {}
+    for k in ("administrativeState", "operationalState", "availabilityStatus"):
+        if k in a and a[k] not in (None, []):
+            s[k] = a[k]
+    return s
+
+
+def _summ(c: dict) -> str:
+    short = c["dn"].replace("ManagedElement=1,", "")
+    if c["op"] == "set":
+        return f"set {short} " + ", ".join(f"{k}={_short(v)}" for k, v in c["attrs"].items())
+    if c["op"] == "create":
+        return f"create {short}"
+    return f"delete {short}"
+
+
+def _short(v) -> str:
+    s = json.dumps(v) if not isinstance(v, str) else v
+    return s if len(s) < 60 else s[:57] + "…"
+
+
+def to_moshell(c: dict) -> str:
+    """Equivalent moshell command, for operator reference."""
+    short = c["dn"].replace("ManagedElement=1,", "")
+    if c["op"] == "delete":
+        return f"del {short}"
+    if c["op"] == "create":
+        parts = []
+        for k, v in c["attrs"].items():
+            if v is None or v == [] or v == "":
+                continue  # left out of the create, as in the NETCONF payload
+            parts.append(f"{k}={_mos_val(v)}")
+        return f"cr {short}" + (" " + " ".join(parts) if parts else "")
+    return "\n".join(f"set {short} {k} {_mos_val(v)}" for k, v in c["attrs"].items())
+
+
+def _mos_val(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, list):
+        if v and isinstance(v[0], dict):
+            return ";".join(",".join(f"{k}={_mos_val(x)}" for k, x in d.items()) for d in v)
+        return " ".join(_mos_val(x) for x in v)
+    if isinstance(v, dict):
+        return ",".join(f"{k}={_mos_val(x)}" for k, x in v.items())
+    return str(v)

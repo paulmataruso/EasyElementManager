@@ -1,0 +1,9 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+ncclient==0.6.16
+paramiko==3.5.0
+asyncssh==2.19.0
+lxml==5.3.0
+httpx==0.28.1
+itsdangerous==2.2.0
+python-multipart==0.0.20

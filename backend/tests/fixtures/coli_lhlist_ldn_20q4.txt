@@ -1,0 +1,6 @@
+==========================================================================================================================================================================================
+LDN                                                                   LINKHANDLER          HWTYPE                  PRODUCT ID             REV          SERIAL              PRODUCTION DATE
+==========================================================================================================================================================================================
+ManagedElement=1,Equipment=1,FieldReplaceableUnit=IRU-S2              BXP_2049             IRU 2242                KRC 161 444/2          R2D          XXXXXXXXXX          20190812       
+ManagedElement=1,Equipment=1,FieldReplaceableUnit=Radio-S1-1          BXP_2048             Radio 2208 B48          KRC 161 711/1          R1A          XXXXXXXXXX          20180110       
+ManagedElement=1,Equipment=1,FieldReplaceableUnit=1                                        Baseband 5216           KDU137925/31           R5A          XXXXXXXXXX          20180626       

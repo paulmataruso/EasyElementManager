@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EasyElementManager: a web element manager for baseband radio nodes</title>
+  <meta name="description" content="EasyElementManager manages RadioNode baseband units from a browser: the whole MO tree with staged changesets, live topology, alarms, PM statistics with Prometheus and Grafana, backups and in-browser terminals. Self-hosted with Docker.">
+  <meta name="theme-color" content="#050912">
+  <meta property="og:title" content="EasyElementManager">
+  <meta property="og:description" content="A web element manager for baseband radio nodes: many nodes, one browser tab.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="brand/social-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="brand/eem-mark-512.png">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="EasyElementManager, back to top"><img src="brand/eem-lockup-dark.svg" alt="EasyElementManager" width="276" height="30"></a>
+    <nav aria-label="Page">
+      <ul>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#screenshots">Screenshots</a></li>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#docs">Docs</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ============================================================ hero -->
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">Self-hosted · NETCONF · Docker</p>
+        <h1 id="hero-title">Every baseband, <em>one browser tab.</em></h1>
+        <p class="lede">EasyElementManager is a web element manager for RadioNode baseband units. Browse and edit the
+          whole managed-object tree, stage changes and commit them as one transaction, follow alarms and PM KPIs,
+          and open ECLI, COLI or moshell next to it, for as many nodes as you run.</p>
+        <div class="cta">
+          <a class="btn primary" href="#install">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+            Install with Docker</a>
+          <a class="btn" href="INSTALL.html">Read the installation guide</a>
+        </div>
+        <ul class="facts">
+          <li>Sign in with the node's own accounts</li>
+          <li>10k+ MOs, every writable attribute</li>
+          <li>Tested on Baseband 5216, release 20.Q4</li>
+        </ul>
+      </div>
+      <figure class="window" style="margin:0">
+        <div class="faceplate" aria-hidden="true">
+          <span>EEM</span><span class="vent"></span>
+          <span class="led"><i></i>Link <b>connected</b></span>
+          <span class="led live hide-sm"><i></i>Events <b>live</b></span>
+        </div>
+        <img src="screenshots/overview.png" width="1600" height="1000"
+             alt="The Overview page: a live topology diagram of the node's active configuration, from core network and transport through the baseband to radios and cells, with status tiles below and the navigation sidebar on the left.">
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================ features -->
+  <section id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">What it does</p>
+        <h2 id="features-title">The whole node, not a subset</h2>
+        <p>The configuration views, editors and forms are generated from each node's own model (MOM), so every class
+          the node supports is reachable, alongside purpose-built pages for the everyday work.</p>
+      </div>
+      <ul class="features">
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="13" y="10" width="8" height="5" rx="1.5"/><rect x="13" y="17" width="8" height="4" rx="1.5"/><path d="M6 9v10h7M6 12.5h7"/></svg></span>
+          <h3>Every MO, editable</h3>
+          <p>Browse and search 10k+ managed objects by DN, attribute or value. Type-aware editors for enums, ranges,
+            structs, sequences and references; create children, delete subtrees, run any action.</p>
+        </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 12h8M4 18h6"/><path d="m15 15 2.5 2.5L22 13"/></svg></span>
+          <h3>Staged changesets with undo</h3>
+          <p>Preview the exact NETCONF edit-config and its moshell equivalent, commit as one transaction with
+            rollback-on-error, and undo any commit from History.</p>
+        </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="5" height="5" rx="1"/><rect x="10" y="9.5" width="5" height="5" rx="1"/><rect x="17" y="15" width="5" height="5" rx="1"/><path d="M7 6.5h1.5a1.5 1.5 0 0 1 1.5 1.5v4M15 12h1.5a1.5 1.5 0 0 1 1.5 1.5V15"/></svg></span>
+          <h3>Live topology</h3>
+          <p>Core and peers, transport, baseband, radios and cells in one diagram with live state and alarms.
+            Hover to trace a path, click any box to open its MO.</p>
+        </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></svg></span>
+          <h3>PM statistics and Grafana</h3>
+          <p>15-minute ROP files become LTE and NR KPIs per cell, a counter explorer, and a Prometheus exporter
+            with full history backfill feeding five provisioned Grafana dashboards.</p>
+        </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v6c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-6M4 11.5v6c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-6"/></svg></span>
+          <h3>Backups with an off-node vault</h3>
+          <p>Create, export and restore node backups with failsafe and rollback timer, keep verified copies in a
+            vault on the manager, and schedule them with a rotation policy.</p>
+        </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m6.5 9 3 3-3 3M12 15h5"/></svg></span>
+          <h3>Terminals in the browser</h3>
+          <p>ECLI, COLI and raw NETCONF sessions, a NETCONF RPC console, and moshell and batch moshell if you
+            mount your own installation.</p>
+        </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20v-6"/><path d="M8.5 10.5a5 5 0 0 1 7 0M5.6 7.6a9 9 0 0 1 12.8 0"/><circle cx="12" cy="13.5" r="1.3"/></svg></span>
+          <h3>Radio, cells and an NR wizard</h3>
+          <p>LTE and NR cells, carriers, EN-DC, NR interfaces and mobility, plus a wizard that stages a complete
+            gNodeB (SA, NSA or both) for review.</p>
+        </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6.5v5c0 4.6 3.4 8.4 8 9.5 4.6-1.1 8-4.9 8-9.5v-5z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <h3>Model coverage, proven</h3>
+          <p>Counts what can be read, created, changed, deleted and run on each node, and a round-trip audit
+            checks the encoder against the running configuration.</p>
+        </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8"/></svg></span>
+          <h3>Many devices, their own accounts</h3>
+          <p>A folder tree of every node. Each one is signed in to with that node's accounts, so the node's
+            roles decide what each operator may do.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============================================================ how changes are applied -->
+  <section aria-labelledby="changes-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Safe by construction</p>
+        <h2 id="changes-title">How a change reaches the node</h2>
+      </div>
+      <ol class="steps">
+        <li class="panel"><h3>Stage</h3><p>Edits, creates, deletes and actions collect in a per-device changeset in your browser. Nothing is sent yet.</p></li>
+        <li class="panel"><h3>Preview</h3><p>See the exact NETCONF edit-config and the moshell equivalent. Passwords stay masked.</p></li>
+        <li class="panel"><h3>Commit</h3><p>One NETCONF transaction with rollback-on-error: every change applies, or none does.</p></li>
+        <li class="panel"><h3>Undo</h3><p>Previous values are recorded first, so History can revert any commit. Service-affecting actions ask you to type their name.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ============================================================ screenshots -->
+  <section id="screenshots" aria-labelledby="shots-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Screenshots</p>
+        <h2 id="shots-title">A look through the window</h2>
+        <p>Captured from a running instance managing a Baseband 5216. Select a screenshot to open it at full size.</p>
+      </div>
+      <ul class="gallery">
+        <li><figure>
+          <a class="shot" href="screenshots/config.png"><img src="screenshots/config.png" width="1600" height="1000" loading="lazy" alt="Configuration page: MO tree on the left, an LTE cell's attributes with values, types, ranges and model descriptions on the right."></a>
+          <figcaption><b>Configuration.</b> The MO tree and every attribute, with the model's types and documentation.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/statistics.png"><img src="screenshots/statistics.png" width="1600" height="1000" loading="lazy" alt="Statistics page: charts of cell availability and setup success rates per cell over 24 hours."></a>
+          <figcaption><b>Statistics.</b> KPIs per cell or node total from the node's PM files.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/radio.png"><img src="screenshots/radio.png" width="1600" height="1000" loading="lazy" alt="Radio and cells page: LTE FDD and TDD cell tables with administrative and operational state and lock or unlock actions."></a>
+          <figcaption><b>Radio &amp; cells.</b> Cells with state, carriers, EN-DC and the NR deployment wizard.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/alarms.png"><img src="screenshots/alarms.png" width="1600" height="1000" loading="lazy" alt="Alarms page: severity counters and the active alarm list with source, cause and timestamps."></a>
+          <figcaption><b>Alarms.</b> Active alarms, the node's alarm log and live notifications.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/backups.png"><img src="screenshots/backups.png" width="1600" height="1000" loading="lazy" alt="Backups overview: newest node backup, vault, policy, node storage and safety-net tiles above health checks."></a>
+          <figcaption><b>Backups.</b> Node backups, the off-node vault, schedules and safety nets.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/terminals.png"><img src="screenshots/terminals.png" width="1600" height="1000" loading="lazy" alt="Terminals page with an ECLI session open in the browser."></a>
+          <figcaption><b>Terminals.</b> ECLI, COLI, NETCONF and moshell sessions in the browser.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/coverage.png"><img src="screenshots/coverage.png" width="1600" height="1000" loading="lazy" alt="Model coverage page: counts of classes, creatable classes, attributes and actions, and a bar of attributes by access type."></a>
+          <figcaption><b>Model coverage.</b> What this manager can do on this node, counted from its model.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/grafana.png"><img src="screenshots/grafana.png" width="1600" height="1000" loading="lazy" alt="Grafana overview dashboard: device status, alarm counts, KPI sparklines and the device inventory table."></a>
+          <figcaption><b>Grafana.</b> Five provisioned dashboards over the full PM history.</figcaption>
+        </figure></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============================================================ install -->
+  <section id="install" aria-labelledby="install-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Install</p>
+        <h2 id="install-title">Running in a few minutes</h2>
+        <p>Three containers on one Linux host: the manager, Prometheus and Grafana. The
+          <a href="INSTALL.html">installation guide</a> covers upgrades, backups and troubleshooting.</p>
+      </div>
+      <div class="install">
+        <ol class="code-steps">
+          <li>
+            <h3>Get the code</h3>
+            <div class="code"><pre tabindex="0"><code><span class="p">$ </span>git clone &lt;repository-url&gt; easyelementmanager
+<span class="p">$ </span>cd easyelementmanager</code></pre></div>
+          </li>
+          <li>
+            <h3>Configure</h3>
+            <div class="code"><pre tabindex="0"><code><span class="p">$ </span>cp .env.example .env
+<span class="c"># required: a Grafana admin password</span>
+<span class="p">$ </span>PW=$(openssl rand -base64 24 | tr -d '/+=')
+<span class="p">$ </span>sed -i "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=$PW|" .env
+<span class="c"># optional: MOSHELL_DIR=/path/to/your/moshell, a first node (NODE_*)</span></code></pre></div>
+          </li>
+          <li>
+            <h3>Start</h3>
+            <div class="code"><pre tabindex="0"><code><span class="p">$ </span>docker compose up -d --build
+<span class="p">$ </span>curl -fsS http://127.0.0.1:8090/healthz</code></pre></div>
+          </li>
+          <li>
+            <h3>Sign in</h3>
+            <p class="muted">Open <code>http://&lt;host&gt;:8090</code>, add a device by address, and sign in with an
+              account of that node. Grafana is on port <code>3000</code>.</p>
+          </li>
+        </ol>
+        <div class="panel req">
+          <h3>Requirements</h3>
+          <ul>
+            <li>Linux host with Docker Engine 24+ and the Compose plugin (host networking)</li>
+            <li>The manager reaches each node on its management ports; the nodes reach the manager on <code>2222</code></li>
+            <li>A node account per operator, plus a service account per node for monitoring</li>
+            <li>moshell is optional and never bundled: mount your own installation</li>
+          </ul>
+          <table>
+            <caption class="sr-only">Network ports</caption>
+            <thead><tr><th scope="col">Port</th><th scope="col">Used for</th></tr></thead>
+            <tbody>
+              <tr><td><code>8090</code></td><td>web UI and API</td></tr>
+              <tr><td><code>2222</code></td><td>embedded SFTP server (nodes connect)</td></tr>
+              <tr><td><code>3000</code></td><td>Grafana</td></tr>
+              <tr><td><code>9090</code></td><td>Prometheus, loopback only</td></tr>
+              <tr><td><code>830 2023 4192 2024 443</code></td><td>NETCONF, ECLI, COLI, SFTP, HTTPS on each node</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="callout" style="margin-top:24px" role="note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>
+        <p><b>It can change live base stations.</b> Run it on a management network only operators can reach, and
+          put a TLS reverse proxy in front of it beyond a lab. See the <a href="SECURITY.html">security notes</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ docs -->
+  <section id="docs" aria-labelledby="docs-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Documentation</p>
+        <h2 id="docs-title">Read more</h2>
+      </div>
+      <ul class="docs">
+        <li><a class="panel" href="INSTALL.html"><b>Installation guide</b><span>Prerequisites, setup, first login, upgrades, backups, troubleshooting.</span></a></li>
+        <li><a class="panel" href="CONFIGURATION.html"><b>Configuration</b><span>Every <code>.env</code> variable and what lives in <code>data/</code>.</span></a></li>
+        <li><a class="panel" href="ARCHITECTURE.html"><b>Architecture</b><span>Components, protocols, read and write paths, the statistics pipeline.</span></a></li>
+        <li><a class="panel" href="SECURITY.html"><b>Security</b><span>Security model, hardening checklist, reporting vulnerabilities.</span></a></li>
+      </ul>
+      <figure class="panel arch" style="margin-inline:0">
+        <img src="assets/architecture.svg" width="1200" height="560"
+             alt="Architecture: the browser reaches the manager on port 8090 and Grafana on 3000. The manager reaches each node over NETCONF 830, HTTPS 443, SSH 2023 and 4192, and SFTP 2024; nodes push exports to the manager's SFTP server on 2222. Prometheus scrapes the manager's metrics and Grafana queries Prometheus.">
+      </figure>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="row">
+      <img src="brand/eem-lockup-dark.svg" alt="EasyElementManager" width="239" height="26">
+      <span>License: not yet chosen.</span>
+      <span>Fira Sans and Fira Code: SIL Open Font License.</span>
+    </div>
+    <p>EasyElementManager is an independent project and is not affiliated with, endorsed by or supported by Ericsson.
+      Ericsson, RadioNode, Baseband, moshell and other product names are trademarks of their respective owners and are
+      used only to describe compatibility. moshell is proprietary software and is not included.</p>
+  </div>
+</footer>
+</body>
+</html>

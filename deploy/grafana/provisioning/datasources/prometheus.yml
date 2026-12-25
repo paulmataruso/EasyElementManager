@@ -1,0 +1,23 @@
+# Provisioned by EasyElementManager (docker-compose.yml). Fixed uid: the dashboards reference it.
+apiVersion: 1
+
+# Installs from before the rename have the same datasource (same uid) under its old name: drop it first,
+# otherwise provisioning fails with "data source with the same uid already exists".
+deleteDatasources:
+  - name: Prometheus (BBU Manager)
+    orgId: 1
+
+datasources:
+  - name: Prometheus (EasyElementManager)
+    uid: bbu-prometheus
+    type: prometheus
+    access: proxy
+    url: ${BBU_PROMETHEUS_URL}
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 30s            # = scrape interval
+      httpMethod: POST
+      prometheusType: Prometheus
+      prometheusVersion: 3.5.0
+      cacheLevel: Low

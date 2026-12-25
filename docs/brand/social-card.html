@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- Source of docs/brand/social-preview.png (1280x640, GitHub social preview).
+     Rendered by tools/brand/build.mjs. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EasyElementManager social preview</title>
+<style>
+  @font-face { font-family: "Fira Sans"; font-weight: 400; src: url(../assets/fonts/fira-sans-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Fira Sans"; font-weight: 500; src: url(../assets/fonts/fira-sans-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Fira Sans"; font-weight: 600; src: url(../assets/fonts/fira-sans-latin-600-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Fira Code"; font-weight: 500; src: url(../assets/fonts/fira-code-latin-500-normal.woff2) format("woff2"); }
+  html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    position: relative; color: #e8eef8; font-family: "Fira Sans", sans-serif;
+    background:
+      radial-gradient(900px 560px at 0% -10%, rgba(37, 99, 235, .32), transparent 62%),
+      radial-gradient(700px 520px at 100% 0%, rgba(14, 165, 233, .14), transparent 60%),
+      radial-gradient(900px 600px at 60% 130%, rgba(30, 64, 175, .3), transparent 62%),
+      #050912;
+  }
+  body::before { /* chassis vent mesh */
+    content: ""; position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(148, 172, 214, .13) 1px, transparent 1.4px);
+    background-size: 14px 14px;
+    mask-image: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, .35) 55%, transparent 80%);
+  }
+  .copy { position: absolute; left: 72px; top: 76px; width: 560px; }
+  .lockup { height: 64px; display: block; }
+  h1 { margin: 54px 0 0; font-size: 46px; line-height: 1.12; font-weight: 600; letter-spacing: -.01em; }
+  h1 em { font-style: normal; color: #7cb8ff; }
+  p { margin: 22px 0 0; font-size: 21px; line-height: 1.5; color: #b9c5d8; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 34px; }
+  .chip { font: 500 15px "Fira Code", monospace; color: #b9c5d8; padding: 7px 12px; border-radius: 8px;
+          border: 1px solid rgba(148, 172, 214, .22); background: rgba(14, 22, 40, .7); display: flex; align-items: center; gap: 8px; }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 10px #38bdf8; }
+  .shot { position: absolute; left: 690px; top: 70px; width: 820px; height: 512px; border-radius: 16px; overflow: hidden;
+          border: 1px solid rgba(147, 197, 253, .35);
+          box-shadow: 0 0 0 6px rgba(14, 22, 40, .55), 0 40px 90px -20px rgba(0, 0, 0, .9), 0 0 120px -30px rgba(59, 130, 246, .5); }
+  .shot img { width: 1312px; display: block; margin: -116px 0 0 -205px; }
+  .shot::after { content: ""; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255, 255, 255, .07), transparent 40%); }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <img class="lockup" src="eem-lockup-dark.svg" alt="EasyElementManager">
+    <h1>A web element manager for <em>baseband</em> radio nodes</h1>
+    <p>Many nodes, one browser tab: browse and edit the whole MO tree, stage changes, watch alarms and PM KPIs.</p>
+    <div class="chips">
+      <span class="chip"><i></i>NETCONF</span>
+      <span class="chip">ECLI · COLI · moshell</span>
+      <span class="chip">Prometheus + Grafana</span>
+    </div>
+  </div>
+  <div class="shot"><img src="../screenshots/overview.png" alt=""></div>
+</body>
+</html>

@@ -1,0 +1,46 @@
+****** GPS Information *****************************************
+ GPSS Protocol           :  ECP (Ericsson-Personality) (2)
+ Product Designation     :  GPS 03 01
+ Product No.             :  NCD 901 56/1
+ Product Rev.            :  R1C
+ Antenna feedline        :  Normal
+ GPS Time Week           :  2450
+ GPS TOW                 :  455535
+ GPS state               :  
+          Operational with 1PPS and Time message
+
+****** GPS resurvey current state ********************************
+ Not executed in last 24h : OK 
+ GPS SyncRef configured   : OK 
+ GPS version              : OK 
+ Observation point        : OK 
+ Satellite view state     : NOK
+ Resurvey pending state   : IDLE
+
+****** GPSS re-survey supervision ********************************
+ GPSS resurvey state           : DISABLED
+ Number of resurveys executed  : 0
+
+****** GPS resurvey miscellaneous state **************************
+ autoResurveyReqPending   : False 
+ durationWithPosDelta     : 0 
+ GGA timer                : True 
+ LastResurvey timer       : False 
+ ResurveyRequest timer    : False (start with waiting 0 minute(s))
+ triggerAutomatic         : False 
+
+****** GPS position deviation state ******************************
+ Number of consecutive position deviated : 0 
+ Position deviation defect   : False 
+ receivedWithoutPosDelta     : 0 
+ Number of GPgga time out    : 0 
+ Number of GPavp time out    : 0 
+***** GPS Status ************************************************
+pp1sAvail         : 0(0:unAvail, 1:Avail)
+status            : 0(0:Locked, 1:FreeRunning, 3:NoSync)
+gpssType          : 2(0:Unknown, 1:GPtps, 2:GPppr, 3:GPppr_pending
+                      4:GPtps_pending, 5:GPtps_sts)
+alarmSuprTimerRef : 0x0
+gpsState          : 7(0:IllegalState, 1:UnInit, 2:SerialPort, 3:WaitForAnyMsg
+                      4:WaitForValidMsg, 5:WaitForOperational, 6:Operational
+                      7:OperationalWithValidTime)

@@ -1,0 +1,33 @@
+# Prometheus for EasyElementManager.
+#
+# Started through entrypoint.sh (see docker-compose.yml). The wrapper writes the scrape targets
+# below (file_sd) with this TSDB's id, so the app can tell a fresh Prometheus from a known one,
+# and imports the PM history backfills the app exports (promtool -> TSDB blocks).
+# Edit freely; apply with `docker compose restart prometheus` (or POST /-/reload).
+
+global:
+  scrape_interval: 30s
+  scrape_timeout: 10s
+  evaluation_interval: 30s
+
+storage:
+  tsdb:
+    # PM counters are 15-minute ROP measurements stamped with the ROP end time. They reach the
+    # app 5-35 min after the period and are replayed one ROP per scrape after an outage, so
+    # accept samples up to 12 h old. Must stay larger than the app's METRICS_REPLAY_HOURS (6).
+    out_of_order_time_window: 12h
+
+scrape_configs:
+  - job_name: bbu-manager          # = BBU_JOB of entrypoint.sh (labels of backfilled history)
+    metrics_path: /metrics
+    honor_timestamps: true          # keep the ROP end time of PM samples
+    authorization:
+      type: Bearer
+      credentials_file: /bbu/token  # data/prometheus/token, written by the app on start
+    sample_limit: 200000
+    file_sd_configs:
+      - files: [/prometheus/bbu/targets/bbu-manager.json]
+
+  - job_name: prometheus
+    file_sd_configs:
+      - files: [/prometheus/bbu/targets/prometheus.json]

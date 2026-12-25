@@ -1,0 +1,363 @@
+/* MO graph (pages/MoGraph.tsx, components/MoGraph*.tsx). Same family as the Live topology
+   (styles/topology.css). Tokens only; every tint is derived with color-mix.
+   Link kinds use categorical slots, not status hues: references --s1 (blue), reservedBy --s7
+   (violet; --s2 orange would read as the reserved warning colour). Problems use the status
+   palette, always with an icon and a label.
+   Rules: sentence-case labels (12px / 500), weights 400-600, spacing on the 4px grid, flat
+   accent-wash selected states, no glows, no looping animation, no opacity entry animation on
+   backdrop-filtered elements (it can stick at its first frame). */
+
+/* tone variables (cards, rows, pips, badges; also inside the portalled tooltip) */
+:where(.mg-page, .mg-tip) .t-good { --tone: var(--good); --tone-ink: var(--good-ink); }
+:where(.mg-page, .mg-tip) .t-warning { --tone: var(--warning); --tone-ink: var(--warning); }
+:where(.mg-page, .mg-tip) .t-critical { --tone: var(--critical); --tone-ink: var(--critical-ink); }
+:where(.mg-page, .mg-tip) .t-neutral { --tone: var(--ink-4); --tone-ink: var(--ink-3); }
+:where(.mg-page, .mg-tip, .mg-sdrop) {
+  --k-contain: color-mix(in oklab, var(--ink) 34%, transparent);
+  --k-ref: var(--s1);
+  --k-rb: var(--s7);
+}
+
+.mg-page .page-head { margin-bottom: 16px; }
+.mg-wrap { margin-bottom: 16px; }
+.mg-head { flex-wrap: wrap; row-gap: 8px; }
+.mg-head .btn-group .btn svg { width: 12px; height: 12px; }
+.mg-sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.mg-loading { padding: 48px 16px; display: grid; place-items: center; }
+.mg-count {
+  display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  font: 600 11px var(--sans); color: var(--tone-ink); background: color-mix(in oklab, var(--tone) 20%, transparent);
+  border: 1px solid color-mix(in oklab, var(--tone) 55%, transparent);
+}
+
+/* integrity summary in the page head */
+.mg-integrity {
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  font: 500 12px var(--sans); color: var(--ink-2);
+  background: color-mix(in oklab, var(--tone) 8%, var(--glass));
+  border: 1px solid color-mix(in oklab, var(--tone) 40%, var(--hairline));
+}
+.mg-integrity svg { width: 16px; height: 16px; color: var(--tone-ink); }
+.mg-integrity b { color: var(--ink); font-weight: 600; }
+.mg-integrity:hover { border-color: color-mix(in oklab, var(--tone) 65%, var(--hairline)); }
+.mg-integrity .muted { font-size: 12px; }
+
+/* search */
+.mg-search { flex: 1 1 300px; min-width: 240px; max-width: 520px; }
+.mg-search input { height: 28px; font-size: 12px; }
+.mg-search svg { top: 8px; }
+.mg-sdrop {
+  position: fixed; z-index: 70; max-height: 420px; overflow: auto; padding: 4px; border-radius: 12px;
+  background: color-mix(in oklab, var(--surface-3) 92%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid var(--hairline-2); box-shadow: var(--shadow-2);
+}
+.mg-sopt { display: flex; align-items: center; gap: 8px; padding: 4px 8px; min-height: 32px; border-radius: 8px; cursor: pointer; min-width: 0; border: 1px solid transparent; }
+.mg-sopt.sel { background: var(--accent-wash); border-color: var(--accent-line); }
+.mg-slabel { font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 48%; }
+.mg-ssub { flex: 1; min-width: 0; font: 11px var(--mono); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-skind { font: 500 12px var(--sans); color: var(--ink-4); }
+.mg-sempty { padding: 8px 8px; font-size: 12px; }
+
+/* filter bar */
+.mg-filters {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 16px;
+  border-bottom: 1px solid var(--hairline); background: color-mix(in oklab, var(--page) 22%, transparent);
+}
+.mg-flabel { font: 500 12px var(--sans); color: var(--ink-3); margin-right: 4px; }
+.mg-fsep { width: 1px; height: 16px; background: var(--hairline); margin: 0 4px; }
+.mg-chip {
+  display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: 14px; cursor: pointer;
+  font: 500 12px var(--sans); color: var(--ink-3); background: transparent; border: 1px solid var(--hairline-2);
+  transition: background 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.mg-chip:hover { color: var(--ink); border-color: color-mix(in oklab, var(--ink) 30%, transparent); }
+.mg-chip.on { color: var(--ink); background: var(--accent-wash); border-color: var(--accent-line); }
+.mg-chip:not(.on) .mg-sw { opacity: 0.4; }
+.mg-chip svg { width: 12px; height: 12px; }
+.mg-chip.k-prob svg { color: var(--warning); }
+.mg-sw { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--k-ref); flex: none; vertical-align: middle; }
+.mg-sw.k-contain { border-top: 2px solid var(--k-contain); width: 12px; }
+.mg-sw.k-ref { border-top-color: var(--k-ref); }
+.mg-sw.k-rb { border-top: 2px dashed var(--k-rb); }
+.mg-cfilter { display: inline-flex; align-items: center; gap: 8px; }
+.mg-cfilter input { width: 192px; }
+.mg-meta { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
+.mg-sync { color: var(--accent-ink); }
+.mg-head .btn-group .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* breadcrumb of the focused MO */
+.mg-crumbs {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 8px 16px; border-bottom: 1px solid var(--hairline);
+  font: 12px var(--mono);
+}
+.mg-crumb { background: none; border: 1px solid transparent; padding: 0 4px; border-radius: 4px; color: var(--accent-ink); font: inherit; line-height: 20px; cursor: pointer; }
+.mg-crumb:hover { background: var(--accent-wash); border-color: var(--accent-line); }
+.mg-crumb.cur { color: var(--ink); cursor: default; font-weight: 600; }
+.mg-crumb.cur:hover { background: none; border-color: transparent; }
+.mg-note { display: inline-flex; align-items: center; gap: 4px; font: 500 12px var(--sans); color: var(--tone-ink); }
+.mg-note svg { width: 12px; height: 12px; }
+
+/* the canvas window: recessed panel, faint dot grid; the inner layer pans and zooms (CSS transform) */
+.mg-diagram {
+  position: relative; padding: 8px 12px 12px;
+  background: var(--surface-1);
+  box-shadow: inset 0 1px 0 var(--hairline);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.mg-problems .mg-diagram { border-radius: var(--radius); border: 1px solid var(--hairline); }
+.mg-viewport {
+  position: relative; width: 100%; height: clamp(440px, calc(100vh - 380px), 1400px); overflow: hidden;
+  cursor: grab; touch-action: none; user-select: none; border-radius: 8px; outline: none;
+  background: radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--ink) 7%, transparent) 1px, transparent 1.5px) 0 0 / 16px 16px;
+}
+.mg-viewport:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.mg-viewport.panning { cursor: grabbing; }
+.mg-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.mg-foot { display: flex; align-items: flex-start; gap: 12px; }
+.mg-foot .mg-legend { flex: 1; min-width: 0; }
+.mg-zoom {
+  flex: none; margin-top: 8px; display: inline-flex; align-items: center; gap: 0; padding: 0;
+  border-radius: 8px; background: color-mix(in oklab, var(--page) 40%, transparent); border: 1px solid var(--hairline);
+}
+.mg-zoom .btn { height: 28px; font: 500 12px var(--sans); color: var(--ink-3); gap: 4px; }
+.mg-zoom .btn.icon { width: 28px; }
+.mg-zoom .mg-zpct { min-width: 52px; justify-content: center; font: 500 12px var(--mono); }
+.mg-zoom svg { width: 14px; height: 14px; }
+
+/* links: horizontal and vertical segments only, square corners */
+.mg-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.mg-link { transition: opacity 0.2s; --edge: var(--k-ref); }
+.mg-link.k-contain { --edge: var(--k-contain); }
+.mg-link.k-rb { --edge: var(--k-rb); }
+.mg-link.p-warning { --edge: var(--warning); }
+.mg-link.p-critical { --edge: var(--critical); }
+.mg-line, .mg-hitline { fill: none; stroke-linecap: butt; stroke-linejoin: miter; }
+.mg-line { stroke: var(--edge); stroke-width: 1.5; stroke-opacity: 0.9; transition: stroke-width 0.2s, stroke-opacity 0.2s; }
+.mg-hitline { stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: help; }
+.mg-link.k-contain .mg-line { stroke-width: 1.25; stroke-opacity: 1; }
+.mg-link.k-rb .mg-line { stroke-dasharray: 6 4; }
+.mg-link.p-warning .mg-line { stroke-dasharray: 6 4; }
+.mg-link.p-critical .mg-line { stroke-dasharray: 2 4; stroke-width: 1.75; }
+.mg-port { fill: var(--surface-1); stroke: var(--edge); stroke-width: 1.25; }
+.mg-ar path { fill: var(--k-ref); }
+.mg-ar-rb path { fill: none; stroke: var(--k-rb); stroke-width: 1.5; stroke-linejoin: miter; }
+.mg-ar-warning path { fill: var(--warning); }
+.mg-ar-critical path { fill: var(--critical); }
+.has-hl .mg-link.dim { opacity: 0.12; }
+.has-hl .mg-link.k-contain.dim { opacity: 0.5; }
+.has-hl .mg-link.on .mg-line { stroke-width: 2.25; stroke-opacity: 1; }
+.has-hl .mg-link.k-contain.on .mg-line { stroke: color-mix(in oklab, var(--ink) 60%, transparent); stroke-width: 1.5; }
+.mg-elabel {
+  position: absolute; transform: translate(-50%, -50%); z-index: 6; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 4px; height: 20px;
+  font: 500 11px/18px var(--mono); padding: 0 8px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--ink-2); background: var(--surface-1);
+  border: 1px solid color-mix(in oklab, var(--k-ref) 45%, transparent);
+  transition: opacity 0.2s;
+}
+.mg-elabel.k-rb { border-color: color-mix(in oklab, var(--k-rb) 50%, transparent); border-style: dashed; }
+.mg-elabel.p-warning { border-color: color-mix(in oklab, var(--warning) 70%, transparent); color: var(--warning); }
+.mg-elabel.p-critical { border-color: color-mix(in oklab, var(--critical) 70%, transparent); color: var(--critical-ink); }
+.mg-elabel svg { width: 12px; height: 12px; flex: none; }
+.mg-elabel.count { font-weight: 600; color: var(--ink); border-radius: 10px; }
+.mg-elabel.dim { opacity: 0.15; }
+
+/* cards: dark glass (no entry animation: an opacity animation on a backdrop-filtered element can stick) */
+.mg-card {
+  position: absolute; left: 0; top: 0; z-index: 2; border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--surface-2) 86%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ink) 11%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--ink) 7%, transparent), var(--shadow-1);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15); backdrop-filter: blur(10px) saturate(1.15);
+  transition: transform 0.35s var(--ease), height 0.25s var(--ease), opacity 0.2s, border-color 0.2s, filter 0.2s;
+}
+.mg-card::before {
+  content: ""; position: absolute; left: -1px; top: 12px; width: 3px; height: 28px; border-radius: 0 2px 2px 0;
+  background: var(--tone);
+}
+.mg-card.t-neutral::before { opacity: 0.5; }
+.mg-card.dense::before { top: 12px; height: 24px; }
+.mg-card:hover, .mg-card.active { border-color: var(--accent-line); z-index: 4; }
+.has-hl .mg-card.dim { opacity: 0.32; filter: saturate(0.4); }
+.mg-card.r-focus { border-color: var(--accent-line); background: color-mix(in oklab, var(--surface-2) 90%, transparent); box-shadow: 0 0 0 1px var(--accent-line), var(--shadow-1); }
+.mg-card.r-focus .mg-ic { color: var(--ink); background: var(--accent-wash); border-color: var(--accent-line); }
+.mg-card.r-context, .mg-card.r-ancestor { background: color-mix(in oklab, var(--surface-2) 64%, transparent); }
+.mg-card.r-context .mg-label { color: var(--ink-2); font-weight: 500; }
+.mg-card.k-fold, .mg-card.k-more {
+  background: color-mix(in oklab, var(--surface-2) 32%, transparent); border: 1px dashed var(--hairline-2); box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.mg-card.k-fold::before, .mg-card.k-more::before { display: none; }
+.mg-card.k-fold .mg-ic, .mg-card.k-more .mg-ic { color: var(--ink-3); background: transparent; border-color: var(--hairline-2); }
+.mg-card.k-fold .mg-label, .mg-card.k-more .mg-label { color: var(--accent-ink); font-weight: 500; }
+.mg-card.k-missing {
+  background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--critical) 7%, transparent) 0 6px, transparent 6px 12px), color-mix(in oklab, var(--surface-2) 50%, transparent);
+  border: 1px dashed color-mix(in oklab, var(--critical) 70%, transparent);
+}
+.mg-card.k-missing .mg-ic { color: var(--critical-ink); background: color-mix(in oklab, var(--critical) 14%, transparent); border-color: color-mix(in oklab, var(--critical) 40%, transparent); }
+.mg-card.k-missing .mg-hit { cursor: default; }
+
+.mg-hit { position: relative; padding: 12px 12px 0 12px; cursor: pointer; border-radius: var(--radius-lg) var(--radius-lg) 0 0; outline: none; }
+.mg-card.dense .mg-hit { padding-top: 8px; }
+.mg-card:not(.has-rows):not(.has-x) .mg-hit { border-radius: var(--radius-lg); }
+.mg-hit:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.mg-l1 { display: flex; align-items: center; gap: 8px; height: 20px; min-width: 0; }
+.mg-ic {
+  width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 4px; color: var(--accent-ink);
+  background: color-mix(in oklab, var(--accent) 12%, transparent); border: 1px solid color-mix(in oklab, var(--accent) 24%, transparent);
+}
+.mg-ic.sm { width: 20px; height: 20px; }
+.mg-label { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-tag {
+  flex: none; font: 500 11px/16px var(--sans); padding: 0 4px; border-radius: 4px; white-space: nowrap;
+  color: var(--ink-2); border: 1px solid var(--hairline-2); background: color-mix(in oklab, var(--ink) 4%, transparent);
+}
+.mg-tag.focus { color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-wash); }
+.mg-sub { margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.mg-l2 { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; min-width: 0; }
+.mg-l2 .mg-sub { margin: 0; flex: 1; min-width: 0; }
+.mg-l3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 0; min-width: 0; height: 16px; }
+.mg-mim { font: 11px var(--mono); color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mg-lc { margin-left: auto; font: 500 11px var(--mono); color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.mg-pip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 11px; font-weight: 500; color: var(--tone-ink); white-space: nowrap; }
+.mg-pip svg { width: 12px; height: 12px; flex: none; }
+.mg-pip-t { overflow: hidden; text-overflow: ellipsis; }
+.mg-pip.sm { max-width: 92px; }
+
+.mg-prob {
+  position: absolute; top: -8px; right: 32px; z-index: 5;
+  display: inline-flex; align-items: center; gap: 4px; height: 16px; padding: 0 4px; border-radius: 8px;
+  font: 600 11px var(--sans); color: var(--tone-ink);
+  background: color-mix(in oklab, var(--tone) 22%, var(--surface-2));
+  border: 1px solid color-mix(in oklab, var(--tone) 70%, transparent);
+}
+.mg-prob svg { width: 12px; height: 12px; }
+
+/* hover actions: focus here / open in Configuration */
+.mg-acts { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; z-index: 5; }
+.mg-card:hover .mg-acts, .mg-card:focus-within .mg-acts, .mg-card.active .mg-acts { opacity: 1; }
+.mg-act {
+  width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; cursor: pointer; padding: 0;
+  color: var(--ink-2); background: var(--surface-3); border: 1px solid var(--hairline-2);
+}
+.mg-act:hover { color: var(--ink); border-color: var(--accent-line); background: var(--accent-wash); }
+.mg-act svg { width: 12px; height: 12px; }
+.mg-card:hover .mg-tag, .mg-card.active .mg-tag, .mg-card:focus-within .mg-tag { visibility: hidden; }
+
+/* tree expander on the card's bottom edge (children hang below) */
+.mg-exp {
+  position: absolute; left: 50%; transform: translateX(-50%); z-index: 5; min-width: 24px; height: 20px; padding: 0 4px; border-radius: 10px; cursor: pointer;
+  font: 500 11px/18px var(--mono); color: var(--accent-ink); text-align: center;
+  background: var(--surface-3); border: 1px solid var(--accent-line);
+}
+.mg-exp:hover { background: var(--accent-wash); color: var(--ink); }
+.mg-exp.open { color: var(--ink-3); border-color: var(--hairline-2); }
+.mg-card.has-rows .mg-exp, .mg-card.has-x .mg-exp { display: none; }
+
+/* instance rows inside an open group card, link-end rows on focus cards */
+.mg-rows, .mg-xrows { position: absolute; left: 0; right: 0; border-top: 1px solid var(--hairline); }
+.mg-row {
+  display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 4px; cursor: pointer; outline: none; position: relative;
+  font-size: 12px; border: 1px solid transparent; transition: background 0.15s, opacity 0.2s;
+}
+.mg-row:hover, .mg-row.active { background: var(--accent-wash); border-color: var(--accent-line); }
+.mg-row:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.mg-row.muted { cursor: default; color: var(--ink-3); }
+.mg-rname { flex: 1; min-width: 0; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.mg-rlc { font: 500 11px var(--mono); color: var(--ink-3); white-space: nowrap; }
+.mg-rprob { display: inline-flex; align-items: center; gap: 4px; font: 600 11px var(--sans); color: var(--tone-ink); }
+.mg-rprob svg { width: 12px; height: 12px; }
+.mg-more {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+  font: 500 12px var(--sans); color: var(--accent-ink); background: none; border: 1px solid transparent; border-radius: 4px; cursor: pointer;
+}
+.mg-more svg { width: 12px; height: 12px; }
+.mg-more:hover { background: var(--accent-wash); border-color: var(--accent-line); }
+.mg-more:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
+.mg-xrow {
+  display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; padding: 0 8px; border-radius: 4px; cursor: pointer;
+  font: 400 12px var(--sans); color: var(--ink-2); background: none; border: 1px solid transparent; text-align: left;
+}
+.mg-xrow:hover { background: var(--accent-wash); border-color: var(--accent-line); color: var(--ink); }
+.mg-xrow .mg-sw { width: 12px; margin-right: 4px; }
+.mg-xattr { color: var(--ink-3); white-space: nowrap; flex: none; max-width: 52%; overflow: hidden; text-overflow: ellipsis; }
+.mg-xar { color: var(--ink-4); flex: none; }
+.mg-xdn { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mg-xprob { margin-left: auto; display: inline-flex; color: var(--tone-ink); flex: none; }
+.mg-xprob svg { width: 12px; height: 12px; }
+.mg-xrow.k-more { font-family: var(--sans); color: var(--accent-ink); justify-content: center; }
+
+/* tooltip card (portalled to body) */
+.mg-tip {
+  position: fixed; z-index: 60; pointer-events: none; padding: 12px 16px 12px; border-radius: 12px;
+  background: color-mix(in oklab, var(--surface-3) 92%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid var(--hairline-2);
+  box-shadow: var(--shadow-2);
+}
+.mg-tip-k { display: flex; align-items: center; gap: 8px; font: 500 12px var(--sans); color: var(--accent-ink); white-space: nowrap; min-width: 0; }
+.mg-tip-k svg { flex: none; }
+.mg-tip-k .mono { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--ink-4); font-weight: 400; }
+.mg-tip-h { margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.mg-tip-sub { font-size: 12px; color: var(--ink-3); margin-top: 4px; }
+.mg-tip-dn { margin-top: 4px; font-size: 11px; color: var(--ink-3); overflow-wrap: anywhere; line-height: 1.45; }
+.mg-tip-chip { margin: 8px 0; }
+.mg-tip-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 0; font-size: 12px; }
+.mg-tip-kv dt { color: var(--ink-3); white-space: nowrap; }
+.mg-tip-kv dt.mono { font-size: 11px; color: var(--ink-2); }
+.mg-tip-kv dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.mg-tip-links { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hairline); display: grid; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.mg-tip-links > div { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-tip-links i { width: 12px; height: 0; border-top: 2px solid var(--k-ref); flex: none; margin-right: 4px; }
+.mg-tip-links .k-rb i { border-top: 2px dashed var(--k-rb); }
+.mg-tip-links .p-warning i { border-top-color: var(--warning); }
+.mg-tip-links .p-critical i { border-top-color: var(--critical); }
+.mg-tip-prob { margin-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--tone-ink); }
+.mg-tip-prob svg { width: 12px; height: 12px; }
+.mg-tip-foot { margin-top: 8px; font-size: 11px; color: var(--ink-4); }
+
+/* legend */
+.mg-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 4px 0; font-size: 12px; color: var(--ink-3); }
+.mg-lg { display: inline-flex; align-items: center; gap: 8px; }
+.mg-lg > svg { flex: none; }
+.mg-lg-line { stroke: var(--k-ref); stroke-width: 2; fill: none; }
+.mg-lg-ar { fill: var(--k-ref); }
+.mg-lg.k-contain .mg-lg-line { stroke: var(--k-contain); stroke-width: 1.5; }
+.mg-lg.k-rb .mg-lg-line { stroke: var(--k-rb); stroke-dasharray: 6 4; }
+.mg-lg.k-rb .mg-lg-ar { fill: none; stroke: var(--k-rb); stroke-width: 1.5; }
+.mg-lg.p-critical svg { width: 12px; height: 12px; color: var(--critical-ink); }
+.mg-lg.p-warning svg { width: 12px; height: 12px; color: var(--warning); }
+.mg-lg.faint { margin-left: auto; color: var(--ink-4); }
+
+/* tables */
+.mg-table { display: grid; gap: 16px; padding: 12px 16px 16px; }
+.mg-table th { text-transform: none; letter-spacing: 0; font: 500 12px var(--sans); }
+.mg-cap { caption-side: top; text-align: left; padding: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.mg-tlabel { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.mg-tic { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; color: var(--accent-ink); background: color-mix(in oklab, var(--accent) 12%, transparent); flex: none; }
+.mg-table td .mg-sw { margin-right: 8px; }
+.mg-missing { color: var(--critical-ink); text-decoration: line-through dotted; text-decoration-color: color-mix(in oklab, var(--critical) 60%, transparent); }
+.mg-allgood { display: flex; align-items: center; gap: 8px; padding: 8px 0; color: var(--good-ink); }
+.mg-allgood svg { width: 16px; height: 16px; }
+
+/* problems view */
+.mg-problems { display: grid; gap: 12px; padding: 16px 16px 4px; }
+.mg-problems .mg-table { padding: 0 0 12px; }
+.mg-psum { display: flex; flex-wrap: wrap; gap: 8px; }
+.mg-pchip {
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  font: 500 12px var(--sans); color: var(--ink-2); background: color-mix(in oklab, var(--tone) 7%, transparent);
+  border: 1px solid color-mix(in oklab, var(--tone) 38%, var(--hairline));
+}
+.mg-pchip svg { width: 16px; height: 16px; color: var(--tone-ink); }
+.mg-pchip b { font: 600 12px var(--sans); color: var(--ink); font-variant-numeric: tabular-nums; }
+.mg-pchip.zero { background: transparent; border-color: var(--hairline); color: var(--ink-3); }
+.mg-pchip.zero b { color: var(--ink-3); }
+.mg-pchip.on { background: var(--accent-wash); border-color: var(--accent-line); }
+.mg-pchip:hover { border-color: color-mix(in oklab, var(--tone) 60%, var(--hairline-2)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-card, .mg-line, .mg-row, .mg-link, .mg-chip { transition: none; }
+}

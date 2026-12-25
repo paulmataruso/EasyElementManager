@@ -1,0 +1,52 @@
+/* Model documentation: hover cards, inline excerpts, rules */
+.doc-anchor { cursor: help; }
+.doc-anchor:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+.doc-pop {
+  position: fixed; z-index: 1000; width: min(480px, calc(100vw - 16px)); max-height: min(70vh, 560px); overflow: auto;
+  padding: 16px; border-radius: 12px; border: 1px solid var(--hairline-2);
+  background: rgba(12, 19, 35, 0.97); box-shadow: var(--shadow-2);
+  color: var(--ink-2); font-size: 12.5px; line-height: 1.5; text-align: left; white-space: normal; cursor: auto;
+}
+.doc-card-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.doc-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; font-size: 13px; }
+.doc-type { font-weight: 400; font-size: 11px; color: var(--accent-ink); }
+.doc-chip { font-size: 11px; font-weight: 500; padding: 0 8px; border-radius: 99px; border: 1px solid var(--hairline-2); color: var(--ink-2); background: rgba(148, 172, 214, 0.06); white-space: nowrap; }
+.doc-chip.warning { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 45%, transparent); background: color-mix(in srgb, var(--warning) 10%, transparent); }
+.doc-chip.critical { color: var(--critical-ink); border-color: color-mix(in srgb, var(--critical) 45%, transparent); background: color-mix(in srgb, var(--critical) 10%, transparent); }
+.doc-chip.info { color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-wash); }
+.doc-desc { color: var(--ink-2); }
+.doc-text { display: inline; }
+.doc-p { display: block; white-space: pre-wrap; }
+.doc-p + .doc-p { margin-top: 6px; }
+.doc-none { color: var(--ink-4); }
+.doc-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+.doc-facts dt { color: var(--ink-3); font-size: 11.5px; }
+.doc-facts dd { margin: 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.doc-facts dd.warn { color: var(--warning); }
+.doc-pattern { color: var(--ink-3); font-size: 11px; }
+.doc-sec { border-top: 1px solid var(--hairline); padding-top: 8px; }
+.doc-h { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--ink-3); margin-bottom: 8px; }
+.doc-h svg { width: 13px; height: 13px; }
+.doc-h .mono { color: var(--accent-ink); }
+.doc-sub { color: var(--ink-3); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+.doc-sub svg { width: 13px; height: 13px; }
+.doc-enum { display: grid; grid-template-columns: minmax(90px, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+.doc-enum dt { color: var(--ink); font-size: 11.5px; overflow-wrap: anywhere; }
+.doc-enum dt.on { color: var(--accent-ink); }
+.doc-enum dd { margin: 0; color: var(--ink-2); white-space: pre-wrap; }
+.doc-cur { margin-left: 8px; font: 500 11px/1 var(--sans); color: var(--accent-ink); }
+.doc-rules { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--ink-2); }
+.doc-rules li::marker { color: var(--accent-2); }
+.doc-card-body.compact .doc-enum { max-height: 220px; overflow: auto; }
+
+/* inline excerpts under names (attribute table, create dialog, struct members) */
+.attr-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; font-family: var(--sans, inherit); font-size: 11.5px; line-height: 1.4; color: var(--ink-3); white-space: normal; max-width: 52ch; }
+.attr-desc.none { color: var(--ink-4); }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-ink); cursor: pointer; }
+.linkish:hover { text-decoration: underline; }
+.linkish:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+.rule-mark { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--ink-3); margin-left: 6px; vertical-align: middle; }
+.rule-mark svg { width: 11px; height: 11px; }
+.rule-line { display: flex; gap: 5px; align-items: flex-start; margin-top: 3px; color: var(--ink-3); }
+.rule-line svg { width: 11px; height: 11px; flex: none; margin-top: 3px; color: var(--accent-2); }
+.model-doc { padding: 12px 16px; border: 1px solid var(--hairline); border-radius: var(--radius); background: rgba(3, 7, 15, 0.3); }

@@ -1,0 +1,46 @@
+# ---- secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+sftp_host_*
+.devkey
+.secret
+.sftp
+
+# ---- runtime data (device registry, databases, PM files, backups, MOM cache)
+data/
+backups/
+moshell/
+*.tar.gz
+*.tgz
+*.db
+*.db-journal
+*.sqlite
+
+# ---- build output and dependencies
+node_modules/
+frontend/dist/
+backend/static/
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ---- editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# local tool caches
+.impeccable/
+.claude/

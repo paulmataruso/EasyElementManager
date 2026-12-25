@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.title %}{{ page.title }} · {% endif %}{{ site.title }}</title>
+  <meta name="theme-color" content="#050912">
+  <link rel="icon" href="{{ '/brand/favicon.svg' | relative_url }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="logo" href="{{ '/' | relative_url }}"><img src="{{ '/brand/eem-lockup-dark.svg' | relative_url }}" alt="EasyElementManager home" width="276" height="30"></a>
+    <nav aria-label="Documentation">
+      <ul>
+        <li><a href="{{ '/INSTALL.html' | relative_url }}">Install</a></li>
+        <li><a href="{{ '/CONFIGURATION.html' | relative_url }}">Configuration</a></li>
+        <li><a href="{{ '/ARCHITECTURE.html' | relative_url }}">Architecture</a></li>
+        <li><a href="{{ '/SECURITY.html' | relative_url }}">Security</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main" class="wrap prose">
+{{ content }}
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <p>EasyElementManager is an independent project and is not affiliated with, endorsed by or supported by Ericsson.
+      Product names are trademarks of their respective owners. License: not yet chosen.</p>
+  </div>
+</footer>
+</body>
+</html>

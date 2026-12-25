@@ -1,0 +1,22 @@
+# Only backend/ and frontend/ are copied into the image; keep the build context small and
+# keep secrets and runtime data out of it.
+.git
+.github
+.env
+.env.*
+data
+backups
+moshell
+docs
+tools
+deploy
+**/node_modules
+frontend/dist
+backend/static
+**/__pycache__
+**/*.pyc
+**/*.tsbuildinfo
+*.tar.gz
+*.tgz
+*.pem
+*.key

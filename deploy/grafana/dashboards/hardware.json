@@ -1,0 +1,2329 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "FRUs, power, climate, SFP optics, RI/transport links, sync and Ethernet ports.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [
+        "bbu"
+      ],
+      "targetBlank": false,
+      "title": "EasyElementManager dashboards",
+      "tooltip": "",
+      "type": "dashboards",
+      "url": ""
+    }
+  ],
+  "panels": [
+    {
+      "collapsed": false,
+      "description": "Field replaceable units.",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "panels": [],
+      "title": "Inventory",
+      "type": "row"
+    },
+    {
+      "type": "table",
+      "title": "Field replaceable units",
+      "description": "bbu_fru_info merged with bbu_fru_operational_enabled.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bbu-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (fru, product, product_number, revision, serial) (bbu_fru_info{device=~\"$device\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (fru) (bbu_fru_operational_enabled{device=~\"$device\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "B"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #A": true
+            },
+            "includeByName": {},
+            "indexByName": {
+              "fru": 0,
+              "product": 1,
+              "product_number": 2,
+              "revision": 3,
+              "serial": 4,
+              "Value #B": 5
+            },
+            "renameByName": {
+              "fru": "FRU",
+              "product": "Product",
+              "product_number": "Product number",
+              "revision": "Revision",
+              "serial": "Serial",
+              "Value #B": "Operational state"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Operational state"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "options": {
+                      "1": {
+                        "color": "green",
+                        "index": 0,
+                        "text": "ENABLED"
+                      },
+                      "0": {
+                        "color": "red",
+                        "index": 1,
+                        "text": "DISABLED"
+                      }
+                    },
+                    "type": "value"
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": false
+        },
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": false,
+            "displayName": "FRU"
+          }
+        ]
+      },
+      "id": 2,
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "collapsed": true,
+      "description": "Power consumption, voltage and power failures (PM).",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 10
+      },
+      "id": 3,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Power consumption",
+          "description": "pmPowerConsumption (mean W per ROP) and pmConsumedEnergy x 4 (Wh per 15-min ROP -> W).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(avg by (mo) (avg_over_time(ericsson_pm_pmPowerConsumption{device=~\"$device\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}} · pmPowerConsumption",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(4 * sum by (mo) (avg_over_time(ericsson_pm_pmConsumedEnergy{device=~\"$device\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}} · pmConsumedEnergy x 4",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "watt",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 4,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 11
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Supply voltage",
+          "description": "pmVoltage of each EnergyMeter (V).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(avg by (mo) (avg_over_time(ericsson_pm_pmVoltage{device=~\"$device\", group=\"EnergyMeter\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "volt"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 5,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 11
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "FRU power failures per ROP",
+          "description": "pmPowerFailure per FieldReplaceableUnit per 15-min ROP.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(sum by (mo) (avg_over_time(ericsson_pm_pmPowerFailure{device=~\"$device\", group=\"FieldReplaceableUnit\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 6,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 11
+          }
+        }
+      ],
+      "title": "Power",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "Cabinet temperature, fans and unit temperature level.",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 11
+      },
+      "id": 7,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Cabinet temperature",
+          "description": "Live bbu_cabinet_temperature_celsius and PM pmCabinetTemperature - 1000 (degC).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(avg by (mo) (bbu_cabinet_temperature_celsius{device=~\"$device\"}), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}} · live",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(avg by (mo) (avg_over_time(ericsson_pm_pmCabinetTemperature{device=~\"$device\", group=\"Climate\"}[$__interval])) - 1000, \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}} · PM",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "celsius"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 8,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 12
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Cabinet fan speed",
+          "description": "pmCabinetFanSpeed (% of max speed).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(avg by (mo) (avg_over_time(ericsson_pm_pmCabinetFanSpeed{device=~\"$device\", group=\"Climate\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent",
+              "min": 0,
+              "max": 100
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 9,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 12
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Support unit fan speed",
+          "description": "pmFanSpeed per SupportUnit (raw value, unit per node model).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(avg by (mo) (avg_over_time(ericsson_pm_pmFanSpeed{device=~\"$device\", group=\"SupportUnit\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 10,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 20
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Unit temperature level",
+          "description": "pmUnitTemperatureLevel per FieldReplaceableUnit (level code; max per interval).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(max by (mo) (max_over_time(ericsson_pm_pmUnitTemperatureLevel{device=~\"$device\", group=\"FieldReplaceableUnit\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0,
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 11,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 20
+          }
+        }
+      ],
+      "title": "Climate",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "SFP module and channel readings; empty slots (raw 0) are filtered out.",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "id": 12,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "SFP temperature",
+          "description": "pmSfpTemperature: (value - 1000) / 10 degC.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(((avg by (mo) (avg_over_time(ericsson_pm_pmSfpTemperature{device=~\"$device\", group=\"SfpModule\"}[$__interval])) > 0) - 1000) / 10, \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "celsius"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 13,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 13
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "SFP voltage",
+          "description": "pmSfpVoltage: value / 10000 V.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace((avg by (mo) (avg_over_time(ericsson_pm_pmSfpVoltage{device=~\"$device\", group=\"SfpModule\"}[$__interval])) > 0) / 10000, \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "volt"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 14,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 13
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "SFP RX power",
+          "description": "pmChannelRxPower: (value - 3000) / 100 dBm.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(((avg by (mo) (avg_over_time(ericsson_pm_pmChannelRxPower{device=~\"$device\", group=\"SfpChannel\"}[$__interval])) > 0) - 3000) / 100, \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "dBm"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 15,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 21
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "SFP TX power",
+          "description": "pmChannelTxPower: (value - 3000) / 100 dBm.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(((avg by (mo) (avg_over_time(ericsson_pm_pmChannelTxPower{device=~\"$device\", group=\"SfpChannel\"}[$__interval])) > 0) - 3000) / 100, \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "dBm"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 16,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 21
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "SFP TX bias",
+          "description": "pmChannelTxBias: value / 100 mA.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace((avg by (mo) (avg_over_time(ericsson_pm_pmChannelTxBias{device=~\"$device\", group=\"SfpChannel\"}[$__interval])) > 0) / 100, \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "mamp",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 17,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 21
+          }
+        }
+      ],
+      "title": "SFP optics",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "CPRI/radio interface links to the radio units.",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 13
+      },
+      "id": 18,
+      "panels": [
+        {
+          "type": "stat",
+          "title": "RI link state",
+          "description": "bbu_link_up{kind=\"RiLink\"}: live state per RI link.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "max by (name) (bbu_link_up{device=~\"$device\", kind=\"RiLink\"})",
+              "format": "time_series",
+              "instant": true,
+              "legendFormat": "{{name}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [
+                {
+                  "options": {
+                    "1": {
+                      "color": "green",
+                      "index": 0,
+                      "text": "UP"
+                    },
+                    "0": {
+                      "color": "red",
+                      "index": 1,
+                      "text": "DOWN"
+                    }
+                  },
+                  "type": "value"
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 1
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "percentChangeColorMode": "standard",
+            "reduceOptions": {
+              "calcs": [
+                "last"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showPercentChange": false,
+            "textMode": "value_and_name",
+            "wideLayout": true
+          },
+          "id": 19,
+          "gridPos": {
+            "h": 4,
+            "w": 24,
+            "x": 0,
+            "y": 14
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "RI link delay",
+          "description": "pmLinkDelayHigh / pmLinkDelayLow per RI link (ns).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(avg by (mo, counter) (avg_over_time({__name__=~\"ericsson_pm_(pmLinkDelayHigh|pmLinkDelayLow)\", device=~\"$device\", group=\"RiLink\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}} · {{counter}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ns"
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 20,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 18
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "RI link restarts / stability errors per ROP",
+          "description": "pmLinkRestart / pmLinkStabilityError per RI link per 15-min ROP.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(sum by (mo, counter) (avg_over_time({__name__=~\"ericsson_pm_(pmLinkRestart|pmLinkStabilityError)\", device=~\"$device\", group=\"RiLink\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}} · {{counter}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 21,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 18
+          }
+        }
+      ],
+      "title": "RI links",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "S1/X2/NG/Xn termination points (TermPointTo*).",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "id": 22,
+      "panels": [
+        {
+          "type": "stat",
+          "title": "Transport link state",
+          "description": "bbu_link_up for every non-RI link kind (TermPointToMme, ...ToENB, ...ToGNB, ...).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "max by (kind, name) (bbu_link_up{device=~\"$device\", kind!=\"RiLink\"})",
+              "format": "time_series",
+              "instant": true,
+              "legendFormat": "{{kind}} {{name}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [
+                {
+                  "options": {
+                    "1": {
+                      "color": "green",
+                      "index": 0,
+                      "text": "UP"
+                    },
+                    "0": {
+                      "color": "red",
+                      "index": 1,
+                      "text": "DOWN"
+                    }
+                  },
+                  "type": "value"
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 1
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "percentChangeColorMode": "standard",
+            "reduceOptions": {
+              "calcs": [
+                "last"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showPercentChange": false,
+            "textMode": "value_and_name",
+            "wideLayout": true
+          },
+          "id": 23,
+          "gridPos": {
+            "h": 4,
+            "w": 24,
+            "x": 0,
+            "y": 15
+          }
+        }
+      ],
+      "title": "Transport links",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "Clock lock state and quality.",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 15
+      },
+      "id": 24,
+      "panels": [
+        {
+          "type": "stat",
+          "title": "Sync locked",
+          "description": "bbu_sync_locked per clock source.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "max by (clock) (bbu_sync_locked{device=~\"$device\"})",
+              "format": "time_series",
+              "instant": true,
+              "legendFormat": "{{clock}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [
+                {
+                  "options": {
+                    "1": {
+                      "color": "green",
+                      "index": 0,
+                      "text": "LOCKED"
+                    },
+                    "0": {
+                      "color": "red",
+                      "index": 1,
+                      "text": "UNLOCKED"
+                    }
+                  },
+                  "type": "value"
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 1
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "percentChangeColorMode": "standard",
+            "reduceOptions": {
+              "calcs": [
+                "last"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showPercentChange": false,
+            "textMode": "value_and_name",
+            "wideLayout": true
+          },
+          "id": 25,
+          "gridPos": {
+            "h": 4,
+            "w": 8,
+            "x": 0,
+            "y": 16
+          }
+        },
+        {
+          "type": "table",
+          "title": "Sync state",
+          "description": "bbu_sync_state: current state and quality per clock.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "max by (clock, state, quality) (bbu_sync_state{device=~\"$device\"})",
+              "format": "table",
+              "instant": true,
+              "legendFormat": "__auto",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "Value": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "clock": 0,
+                  "state": 1,
+                  "quality": 2
+                },
+                "renameByName": {
+                  "clock": "Clock",
+                  "state": "State",
+                  "quality": "Quality"
+                }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": false,
+                "displayName": "Clock"
+              }
+            ]
+          },
+          "id": 26,
+          "gridPos": {
+            "h": 4,
+            "w": 16,
+            "x": 8,
+            "y": 16
+          }
+        }
+      ],
+      "title": "Synchronisation",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "Ethernet port traffic and errors (PM).",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "id": 27,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Ethernet throughput",
+          "description": "ifHCInOctets / ifHCOutOctets: bytes per 15-min ROP x 8 / 900 -> mean bit/s.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(8 / 900 * sum by (mo) (avg_over_time(ericsson_pm_ifHCInOctets{device=~\"$device\", group=\"EthernetPort\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}} · in",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(8 / 900 * sum by (mo) (avg_over_time(ericsson_pm_ifHCOutOctets{device=~\"$device\", group=\"EthernetPort\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}} · out",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "bps",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 28,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 17
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Ethernet errors / discards per ROP",
+          "description": "ifInErrors, ifOutErrors, ifInDiscards, ifOutDiscards per 15-min ROP.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "label_replace(sum by (mo, counter) (avg_over_time({__name__=~\"ericsson_pm_(ifInErrors|ifOutErrors|ifInDiscards|ifOutDiscards)\", device=~\"$device\", group=\"EthernetPort\"}[$__interval])), \"mo_short\", \"$1\", \"mo\", \"(?:(?:Equipment|NodeSupport|Transport|SystemFunctions)=1,)?(.+)\")",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{mo_short}} · {{counter}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 29,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 17
+          }
+        }
+      ],
+      "title": "Ethernet",
+      "type": "row"
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "tags": [
+    "bbu"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "bbu-prometheus"
+        },
+        "definition": "query_result(bbu_device_up)",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Device",
+        "multi": false,
+        "name": "device",
+        "options": [],
+        "query": {
+          "qryType": 3,
+          "query": "query_result(bbu_device_up)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "regex": "/device=\"(?<value>[^\"]+)\".*?device_name=\"(?<text>[^\"]+)\"/",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Hardware & power",
+  "uid": "bbu-hardware",
+  "version": 1,
+  "weekStart": ""
+}

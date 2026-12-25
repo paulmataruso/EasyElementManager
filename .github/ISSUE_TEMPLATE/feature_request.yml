@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest an improvement or a new capability
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what makes it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How you would like it to work. moshell or Element Manager equivalents help.
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node product and software release it applies to
+      placeholder: Baseband 5216, 20.Q4
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

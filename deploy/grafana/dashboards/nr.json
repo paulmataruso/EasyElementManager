@@ -1,0 +1,2944 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Per-cell NR KPIs computed from raw GNBDU/GNBCUCP PM counters.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [
+        "bbu"
+      ],
+      "targetBlank": false,
+      "title": "EasyElementManager dashboards",
+      "tooltip": "",
+      "type": "dashboards",
+      "url": ""
+    }
+  ],
+  "panels": [
+    {
+      "type": "text",
+      "title": "About these panels",
+      "description": "Why the NR panels may be empty.",
+      "options": {
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        },
+        "content": "**NR panels fill once a gNodeB (GNBDUFunction / GNBCUCPFunction) is configured** on the node and its first 15-min ROP has been collected; until then they show *No data*. KPIs are computed here from raw counters (`NRCellDU_GNBDU`, `NRCellCU_GNBCUCP`, `GNBCUCPFunction_GNBCUCP`). NR byte/time units are not yet confirmed on this node, so panels marked *(relative)* are for trends only.",
+        "mode": "markdown"
+      },
+      "id": 1,
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "collapsed": false,
+      "description": "Setup success rates per NR cell (NRCellCU counters).",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "id": 2,
+      "panels": [],
+      "title": "Accessibility",
+      "type": "row"
+    },
+    {
+      "type": "timeseries",
+      "title": "RRC setup success rate",
+      "description": "pmRrcConnEstabSucc / (pmRrcConnEstabAtt - pmRrcConnEstabAttReatt) (%).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bbu-prometheus"
+      },
+      "interval": "15m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "100 * sum by (cell) (sum_over_time(ericsson_pm_pmRrcConnEstabSucc{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / ((sum by (cell) (sum_over_time(ericsson_pm_pmRrcConnEstabAtt{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) - sum by (cell) (sum_over_time(ericsson_pm_pmRrcConnEstabAttReatt{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval]))) > 0)",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{cell}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 4,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": 2700000,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 3,
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 5
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "NG signalling setup success rate",
+      "description": "pmNgSigConnEstabSucc / pmNgSigConnEstabAtt (%).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bbu-prometheus"
+      },
+      "interval": "15m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "100 * sum by (cell) (sum_over_time(ericsson_pm_pmNgSigConnEstabSucc{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmNgSigConnEstabAtt{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0)",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{cell}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 4,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": 2700000,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 4,
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 5
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "DRB setup success rate",
+      "description": "pmDrbEstabSucc5qi / pmDrbEstabAtt5qi, all 5QIs (%).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bbu-prometheus"
+      },
+      "interval": "15m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "100 * sum by (cell) (sum_over_time(ericsson_pm_pmDrbEstabSucc5qi{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmDrbEstabAtt5qi{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0)",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{cell}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 4,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": 2700000,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 5,
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 5
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "UE context setup success rate",
+      "description": "pmUeCtxtEstabSucc / pmUeCtxtEstabAtt (%).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bbu-prometheus"
+      },
+      "interval": "15m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "100 * sum by (cell) (sum_over_time(ericsson_pm_pmUeCtxtEstabSucc{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmUeCtxtEstabAtt{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0)",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{cell}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 4,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": 2700000,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 6,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 13
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Accessibility",
+      "description": "RRC x NG signalling x DRB setup success rate (%).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bbu-prometheus"
+      },
+      "interval": "15m",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "100 * (sum by (cell) (sum_over_time(ericsson_pm_pmRrcConnEstabSucc{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / ((sum by (cell) (sum_over_time(ericsson_pm_pmRrcConnEstabAtt{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) - sum by (cell) (sum_over_time(ericsson_pm_pmRrcConnEstabAttReatt{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval]))) > 0)) * (sum by (cell) (sum_over_time(ericsson_pm_pmNgSigConnEstabSucc{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmNgSigConnEstabAtt{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0)) * (sum by (cell) (sum_over_time(ericsson_pm_pmDrbEstabSucc5qi{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmDrbEstabAtt5qi{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0))",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{cell}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "left",
+            "barAlignment": 0,
+            "barWidthFactor": 0.6,
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 4,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "auto",
+            "spanNulls": 2700000,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 7,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 13
+      }
+    },
+    {
+      "collapsed": true,
+      "description": "Abnormal release rates per NR cell (NRCellCU counters).",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 21
+      },
+      "id": 8,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "DRB drop rate",
+          "description": "(pmDrbRelAbnormalGnbAct5qi + pmDrbRelAbnormalAmfAct5qi) / (pmDrbRelNormal5qi + pmDrbRelAbnormalGnb5qi + pmDrbRelAbnormalAmf5qi) (%).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "100 * sum by (cell) (sum_over_time({__name__=~\"ericsson_pm_(pmDrbRelAbnormalGnbAct5qi|pmDrbRelAbnormalAmfAct5qi)\", device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time({__name__=~\"ericsson_pm_(pmDrbRelNormal5qi|pmDrbRelAbnormalGnb5qi|pmDrbRelAbnormalAmf5qi)\", device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 9,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 22
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "UE context drop rate",
+          "description": "(pmUeCtxtRelAbnormalGnb + pmUeCtxtRelAbnormalAmf) / (pmUeCtxtRelNormal + pmUeCtxtRelAbnormalGnb + pmUeCtxtRelAbnormalAmf) (%).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "100 * sum by (cell) (sum_over_time({__name__=~\"ericsson_pm_(pmUeCtxtRelAbnormalGnb|pmUeCtxtRelAbnormalAmf)\", device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time({__name__=~\"ericsson_pm_(pmUeCtxtRelNormal|pmUeCtxtRelAbnormalGnb|pmUeCtxtRelAbnormalAmf)\", device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 10,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 22
+          }
+        }
+      ],
+      "title": "Retainability",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "NR cell availability from DU downtime counters.",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 22
+      },
+      "id": 11,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Cell availability",
+          "description": "100 x (1 - (pmCellDowntimeAuto + pmCellDowntimeMan) / (900 s x ROPs)), NRCellDU (%).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "clamp(100 * (1 - sum by (cell) (sum_over_time({__name__=~\"ericsson_pm_(pmCellDowntimeAuto|pmCellDowntimeMan)\", device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) / (900 * sum by (cell) (count_over_time(ericsson_pm_pmCellDowntimeAuto{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])))), 0, 100)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent",
+              "min": 0,
+              "max": 100
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 12,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 23
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Cell downtime per ROP",
+          "description": "pmCellDowntimeAuto / pmCellDowntimeMan (NRCellDU): seconds of downtime per 15-min ROP.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmCellDowntimeAuto{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · auto",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmCellDowntimeMan{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · manual",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "s",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 13,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 23
+          }
+        }
+      ],
+      "title": "Availability",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "MAC throughput and volume per NR cell (NRCellDU counters).",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "id": 14,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "DL UE throughput (relative)",
+          "description": "(pmMacVolDlDrb - pmMacVolDlDrbLastSlot) x 8 / pmMacTimeDlDrb / 1000. Assumes bytes and ms (-> Mbit/s); units not yet confirmed, compare trends only.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "8 / 1000 * (sum by (cell) (sum_over_time(ericsson_pm_pmMacVolDlDrb{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) - sum by (cell) (sum_over_time(ericsson_pm_pmMacVolDlDrbLastSlot{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))) / (sum by (cell) (sum_over_time(ericsson_pm_pmMacTimeDlDrb{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "Mbits",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 15,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 24
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "UL UE throughput (relative)",
+          "description": "pmMacVolUlResUe x 8 / pmMacTimeUlResUe / 1000. Assumes bytes and ms (-> Mbit/s); units not yet confirmed, compare trends only.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "8 / 1000 * sum by (cell) (sum_over_time(ericsson_pm_pmMacVolUlResUe{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmMacTimeUlResUe{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "Mbits",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 16,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 24
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "DL MAC volume per ROP",
+          "description": "pmMacVolDl per 15-min ROP (assumed bytes).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmMacVolDl{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "decbytes",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 17,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 32
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "UL MAC volume per ROP",
+          "description": "pmMacVolUl per 15-min ROP (assumed bytes).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmMacVolUl{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "decbytes",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 18,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 32
+          }
+        }
+      ],
+      "title": "Integrity",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "Handover and EN-DC success rates per NR cell (NRCellCU counters).",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "id": 19,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Intra-gNB HO success rate",
+          "description": "pmHoExeSuccOutIntraGnb / pmHoExeAttOutIntraGnb (%).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "100 * sum by (cell) (sum_over_time(ericsson_pm_pmHoExeSuccOutIntraGnb{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmHoExeAttOutIntraGnb{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent",
+              "min": 0,
+              "max": 100
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 20,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 25
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Inter-gNB HO success rate",
+          "description": "pmHoExeSuccOutInterGnb / pmHoExeAttOutInterGnb (%).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "100 * sum by (cell) (sum_over_time(ericsson_pm_pmHoExeSuccOutInterGnb{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmHoExeAttOutInterGnb{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent",
+              "min": 0,
+              "max": 100
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 21,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 25
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "NR to LTE HO success rate",
+          "description": "pmHoExeSuccOutEutran / pmHoExeAttOutEutran (%).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "100 * sum by (cell) (sum_over_time(ericsson_pm_pmHoExeSuccOutEutran{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmHoExeAttOutEutran{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent",
+              "min": 0,
+              "max": 100
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 22,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 25
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "EN-DC setup success rate",
+          "description": "pmEndcSetupUeSucc / pmEndcSetupUeAtt (%).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "100 * sum by (cell) (sum_over_time(ericsson_pm_pmEndcSetupUeSucc{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmEndcSetupUeAtt{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent",
+              "min": 0,
+              "max": 100
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 23,
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 33
+          }
+        }
+      ],
+      "title": "Mobility",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "Active UEs per DU cell and node-level RRC connections.",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "id": 24,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Active UEs DL",
+          "description": "pmActiveUeDlSum / pmActiveUeDlSamp (mean) and pmActiveUeDlMax per DU cell.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (sum_over_time(ericsson_pm_pmActiveUeDlSum{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmActiveUeDlSamp{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · mean",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "max by (cell) (max_over_time(ericsson_pm_pmActiveUeDlMax{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · max",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 25,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 26
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Active UEs UL",
+          "description": "pmActiveUeUlSum / pmActiveUeUlSamp (mean) and pmActiveUeUlMax per DU cell.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (sum_over_time(ericsson_pm_pmActiveUeUlSum{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmActiveUeUlSamp{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · mean",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "max by (cell) (max_over_time(ericsson_pm_pmActiveUeUlMax{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · max",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 26,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 26
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "UE contexts allocated",
+          "description": "pmUeCtxtAllocatedSum / Samp (mean) and pmUeCtxtAllocatedMax per DU cell.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (sum_over_time(ericsson_pm_pmUeCtxtAllocatedSum{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) / (sum by (cell) (sum_over_time(ericsson_pm_pmUeCtxtAllocatedSamp{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · mean",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "max by (cell) (max_over_time(ericsson_pm_pmUeCtxtAllocatedMax{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · max",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 27,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 34
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "RRC connected users (node level)",
+          "description": "GNBCUCPFunction=1: pmRrcConnLevelSumSa|EnDc / pmRrcConnLevelSamp (mean) and pmRrcConnLevelMaxSa|EnDc. Node-level, not filtered by the cell selection.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (mo) (sum_over_time(ericsson_pm_pmRrcConnLevelSumSa{device=~\"$device\", group=\"GNBCUCPFunction_GNBCUCP\"}[$__interval])) / (sum by (mo) (sum_over_time(ericsson_pm_pmRrcConnLevelSamp{device=~\"$device\", group=\"GNBCUCPFunction_GNBCUCP\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "SA · mean",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (mo) (sum_over_time(ericsson_pm_pmRrcConnLevelSumEnDc{device=~\"$device\", group=\"GNBCUCPFunction_GNBCUCP\"}[$__interval])) / (sum by (mo) (sum_over_time(ericsson_pm_pmRrcConnLevelSamp{device=~\"$device\", group=\"GNBCUCPFunction_GNBCUCP\"}[$__interval])) > 0)",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "EN-DC · mean",
+              "range": true,
+              "refId": "B"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "max by (mo) (max_over_time(ericsson_pm_pmRrcConnLevelMaxSa{device=~\"$device\", group=\"GNBCUCPFunction_GNBCUCP\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "SA · max",
+              "range": true,
+              "refId": "C"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "max by (mo) (max_over_time(ericsson_pm_pmRrcConnLevelMaxEnDc{device=~\"$device\", group=\"GNBCUCPFunction_GNBCUCP\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "EN-DC · max",
+              "range": true,
+              "refId": "D"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 28,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 34
+          }
+        }
+      ],
+      "title": "Users & load",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "description": "Raw NR counters per ROP.",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "id": 29,
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "RRC attempts / successes per ROP",
+          "description": "pmRrcConnEstabAtt / pmRrcConnEstabSucc (NRCellCU) per 15-min ROP.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmRrcConnEstabAtt{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · attempts",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmRrcConnEstabSucc{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · successes",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 30,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 27
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "DRB attempts / successes per ROP",
+          "description": "pmDrbEstabAtt5qi / pmDrbEstabSucc5qi (NRCellCU) per 15-min ROP.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmDrbEstabAtt5qi{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · attempts",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmDrbEstabSucc5qi{device=~\"$device\", group=\"NRCellCU_GNBCUCP\", cell=~\"NRCellCU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · successes",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 31,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 27
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "HARQ failures per ROP",
+          "description": "pmMacHarqDlFail / pmMacHarqUlFail (NRCellDU) per 15-min ROP.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmMacHarqDlFail{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · DL",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmMacHarqUlFail{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · UL",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 32,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 35
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "RB-symbols available per ROP",
+          "description": "pmMacRBSymAvailDl / pmMacRBSymAvailUl (NRCellDU) per 15-min ROP.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bbu-prometheus"
+          },
+          "interval": "15m",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmMacRBSymAvailDl{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · DL",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "bbu-prometheus"
+              },
+              "editorMode": "code",
+              "expr": "sum by (cell) (avg_over_time(ericsson_pm_pmMacRBSymAvailUl{device=~\"$device\", group=\"NRCellDU_GNBDU\", cell=~\"NRCellDU=$nrcell\"}[$__interval]))",
+              "format": "time_series",
+              "instant": false,
+              "legendFormat": "{{cell}} · UL",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": 2700000,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "lastNotNull",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 33,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 35
+          }
+        }
+      ],
+      "title": "Traffic counters",
+      "type": "row"
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "tags": [
+    "bbu"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "bbu-prometheus"
+        },
+        "definition": "query_result(bbu_device_up)",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Device",
+        "multi": false,
+        "name": "device",
+        "options": [],
+        "query": {
+          "qryType": 3,
+          "query": "query_result(bbu_device_up)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "regex": "/device=\"(?<value>[^\"]+)\".*?device_name=\"(?<text>[^\"]+)\"/",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "bbu-prometheus"
+        },
+        "definition": "label_values(ericsson_pm_pmMacVolDl{device=~\"$device\"}, cell)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "NR cell",
+        "multi": true,
+        "name": "nrcell",
+        "options": [],
+        "query": {
+          "qryType": 5,
+          "query": "label_values(ericsson_pm_pmMacVolDl{device=~\"$device\"}, cell)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "regex": "/(?<text>NRCellDU=(?<value>.+))/",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query",
+        "allValue": ".*"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "NR cell KPIs",
+  "uid": "bbu-nr",
+  "version": 1,
+  "weekStart": ""
+}
