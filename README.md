@@ -13,7 +13,7 @@
   <img alt="Frontend: React 18 + TypeScript" src="https://img.shields.io/badge/frontend-react%2018%20%C2%B7%20typescript-2563eb">
   <img alt="Metrics: Prometheus + Grafana" src="https://img.shields.io/badge/metrics-prometheus%20%C2%B7%20grafana-2563eb">
   <img alt="Tested on Baseband 5216, release 20.Q4" src="https://img.shields.io/badge/tested-baseband%205216%20%C2%B7%2020.Q4-0e7490">
-  <img alt="License: not yet chosen" src="https://img.shields.io/badge/license-not%20yet%20chosen-64748b">
+  <img alt="License: none (all rights reserved)" src="https://img.shields.io/badge/license-none%20%C2%B7%20all%20rights%20reserved-64748b">
   <a href="https://github.com/paulmataruso/EasyElementManager/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/paulmataruso/EasyElementManager/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
@@ -209,7 +209,8 @@ layout, checks and the screenshot and brand tooling in `tools/`.
 
 ## License
 
-License: not yet chosen. Until a license is added, all rights are reserved by the authors.
+No license is granted: all rights are reserved by the author. You may view the source here, but
+copying, modifying or redistributing it requires the author's permission.
 
 EasyElementManager is an independent project, not affiliated with or endorsed by Ericsson.
 Ericsson, RadioNode, Baseband and moshell are trademarks of their respective owners and are named
