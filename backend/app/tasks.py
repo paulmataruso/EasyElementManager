@@ -399,7 +399,8 @@ def hardware_tn(rt) -> list[dict] | None:
                     "eth": eth if eth and (roles.get("EthernetPort") or {}).get("exists") else None,
                     "eth_dn": (nxt or {}).get("dn"), "summary": it.get("summary") or "", "notes": it.get("notes") or [],
                     "state": (st.get("text") or "link unknown", st.get("tone") or "neutral"), "link": st.get("link"),
-                    "source": it.get("source")})
+                    "source": it.get("source"), "caps": (it.get("detail") or {}).get("capabilities") or {},
+                    "sfp": (it.get("detail") or {}).get("sfp"), "type": (it.get("detail") or {}).get("type")})
     return out or None
 
 
@@ -1478,6 +1479,55 @@ class VlanMove(Task):
             _mgmt_cut(c, p, [t], rid(port), f"VLAN {cur.get('vlanId')}")
 
 
+def _mode_name(cli: str) -> str:
+    """Node CLI speed ("1G FULL", "100M FULL") to the model's EthPortOperatingMode name ("1G_FULL")."""
+    return str(cli).strip().upper().replace(" ", "_")
+
+
+def _mode_mbps(mode: str) -> int | None:
+    m = re.match(r"(\d+)([MG])", mode or "")
+    return int(m.group(1)) * (1000 if m.group(2) == "G" else 1) if m else None
+
+
+def _module_mbps(sfp: dict | None) -> tuple[int | None, str]:
+    """Fastest speed of the fitted SFP module and a short name for it, from the node's SFP data."""
+    info = (sfp or {}).get("info") or {}
+    name = " ".join(x for x in (info.get("vendor"), info.get("pn")) if x) or "the fitted module"
+    comp = ", ".join(info.get("compliance") or [])
+    if comp:
+        name += f" ({comp})"
+    best = None
+    for c in info.get("compliance") or []:
+        m = re.match(r"(\d+)(G)?BASE", str(c).upper())
+        if m:
+            v = int(m.group(1)) * (1000 if m.group(2) else 1)
+            best = max(best or 0, v)
+    if best is None:
+        m = re.match(r"\s*([\d.]+)\s*([MG])b/s", str(info.get("speed") or ""))
+        if m:
+            best = int(float(m.group(1)) * (1000 if m.group(2) == "G" else 1))
+    return best, name
+
+
+def _port_hw(c: "Ctx", eth: str) -> dict | None:
+    """The hardware-discovery entry of the TN connector behind an EthernetPort, if discovery is available."""
+    enc = c.a(eth).get("encapsulation")
+    for x in c.hardware() or []:
+        if x.get("eth") == eth or (enc and x.get("tn") == enc):
+            return x
+    return None
+
+
+def _port_modes(x: dict | None) -> tuple[list[str], list[str]]:
+    """(every mode the port supports, the modes it can auto-negotiate), as model enum names."""
+    caps = (x or {}).get("caps") or {}
+    neg = [_mode_name(m) for m in caps.get("autoneg") or []]
+    fixed = [_mode_name(m) for m in caps.get("fixed") or []]
+    allm = list(dict.fromkeys(fixed + neg))
+    allm.sort(key=lambda m: _mode_mbps(m) or 0)
+    return allm, neg
+
+
 @register
 class EthMode(Task):
     id = "eth-mode"
@@ -1496,19 +1546,69 @@ class EthMode(Task):
 
     def fields(self, c, t):
         a, q = c.a(t), c.q(t)
-        return [AF(c, q, "admOperatingMode", "mode", "Operating mode", a.get("admOperatingMode"), current=a.get("admOperatingMode")),
-                AF(c, q, "autoNegEnable", "autoneg", "Auto-negotiation", a.get("autoNegEnable"), current=a.get("autoNegEnable"))]
+        mode = AF(c, q, "admOperatingMode", "mode", "Operating mode", a.get("admOperatingMode"), current=a.get("admOperatingMode"))
+        x = _port_hw(c, t)
+        allm, neg = _port_modes(x)
+        if allm:
+            # only the speeds this connector supports (node CLI "show port details"), each saying how it can run
+            have = {o["value"]: o for o in mode.get("options") or []}
+            mod, mod_name = _module_mbps((x or {}).get("sfp"))
+            sfp_in = bool(((x or {}).get("sfp") or {}).get("present"))
+            opts = []
+            for m in allm:
+                o = dict(have.get(m) or {"value": m, "label": m})
+                o["sub"] = "auto-negotiation or fixed" if m in neg else "fixed speed only: auto-negotiation is switched off"
+                if m not in neg:
+                    o["hint"], o["hint_tone"] = (f"{x.get('label') or rid(t)} runs {m} only as a fixed speed: "
+                                                 "auto-negotiation is switched off, and the switch port must be set to the same fixed speed."), "warn"
+                if (x or {}).get("type") == "SFP" and not sfp_in:
+                    o["hint"], o["hint_tone"] = f"No SFP module is fitted in {x.get('label') or rid(t)}: the port stays down until one is.", "danger"
+                elif mod and (_mode_mbps(m) or 0) > mod:
+                    o["hint"], o["hint_tone"] = (f"The module in {x.get('label') or rid(t)} is {mod_name}, which is "
+                                                 f"{mod // 1000 if mod >= 1000 else mod}{'G' if mod >= 1000 else 'M'} only: at {m} the link "
+                                                 "stays down until a module for that speed is fitted."), "danger"
+                opts.append(o)
+            mode["options"] = opts
+            mode["help"] = (f"{x.get('label') or rid(t)} supports {', '.join(m.split('_')[0] + ' ' + ' '.join(m.split('_')[1:]).lower() for m in allm)} "
+                            f"({x.get('summary') or 'from the node'}).")
+        else:
+            mode["help"] = "The node's port details are not available right now, so every mode in the model is listed."
+        return [mode,
+                AF(c, q, "autoNegEnable", "autoneg", "Auto-negotiation", a.get("autoNegEnable"), current=a.get("autoNegEnable"),
+                   help="Switched off automatically for speeds the port cannot auto-negotiate.")]
 
     def plan(self, c, t, v, p):
         mode = v.str("mode")
         if not mode:
             return
         cur = c.read(t)
-        p.set(t, {"admOperatingMode": mode, "autoNegEnable": v.bool("autoneg", bool(cur.get("autoNegEnable")))}, cur,
-              label=f"Port {rid(t)}")
+        x = _port_hw(c, t)
+        allm, neg = _port_modes(x)
+        label = (x or {}).get("label") or rid(t)
+        autoneg = v.bool("autoneg", bool(cur.get("autoNegEnable")))
+        if allm:
+            if mode not in allm:
+                p.err(f"{label} cannot run at {mode}: it supports {', '.join(allm)}.", "mode")
+                return
+            if autoneg and mode not in neg:
+                autoneg = False
+                p.derive("Auto-negotiation", "off", f"{label} can only run {mode} as a fixed speed "
+                         f"(it auto-negotiates {', '.join(neg) or 'no speed'}), so auto-negotiation is switched off.")
+            sfp = (x or {}).get("sfp") or {}
+            if (x or {}).get("type") == "SFP" and not sfp.get("present"):
+                p.warn(f"No SFP module is fitted in {label}: the port stays down until one for {mode} is fitted.")
+            else:
+                mod, mod_name = _module_mbps(sfp)
+                if mod and (_mode_mbps(mode) or 0) > mod:
+                    p.warn(f"The module in {label} is {mod_name}, which is {mod // 1000 if mod >= 1000 else mod}"
+                           f"{'G' if mod >= 1000 else 'M'} only: at {mode} the link stays down until a module for that "
+                           "speed is fitted and the switch port matches.", level="danger")
+        else:
+            p.note("The node's port details were not available, so this mode was not checked against the hardware.")
+        p.set(t, {"admOperatingMode": mode, "autoNegEnable": autoneg}, cur, label=f"Port {rid(t)}")
         if "MASTER" in mode or "SLAVE" in mode:
             p.warn("MASTER / SLAVE modes are only valid on electrical ports.")
-        p.summary = f"Port {rid(t)} runs at {mode}" + (" with auto-negotiation." if v.bool("autoneg", bool(cur.get("autoNegEnable"))) else " without auto-negotiation.")
+        p.summary = f"Port {rid(t)} runs at {mode}" + (" with auto-negotiation." if autoneg else " without auto-negotiation.")
         p.warn("The port renegotiates: traffic on it stops for a moment. A mode the switch does not support leaves the port down.")
         _mgmt_cut(c, p, [t], rid(t), f"Port {rid(t)}")
 

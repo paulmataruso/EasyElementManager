@@ -22,6 +22,8 @@ type TaskMeta = {
 }
 type Opt = {
   value: any; label: string; sub?: string; state?: { text: string; tone: Tone }; tags?: string[]; disabled?: boolean; why?: string
+  /** shown under the field while this option is selected (e.g. the fitted SFP module cannot run this speed) */
+  hint?: string; hint_tone?: 'warn' | 'danger'
   hide_if?: { key: string; eq?: any }
 }
 type FieldDef = {
@@ -620,6 +622,14 @@ function FieldInput({ f, value, vals, error, adv, onChange }: {
           : f.model_help && !f.group ? <span className="hint tsk-help" title={f.model_help}>{f.model_help}</span> : null}
         {f.notes?.map((n, i) => <span key={i} className="hint tsk-note"><I.info /> {n}</span>)}
       </>}
+      {(() => {
+        const o = f.kind === 'enum' ? opts.find((x) => String(x.value) === String(value)) : undefined
+        return o?.hint ? (
+          <span className={`tsk-opt-hint ${o.hint_tone === 'danger' ? 'danger' : 'warn'}`} role="status">
+            {o.hint_tone === 'danger' ? <I.alertOct /> : <I.alertTri />} {o.hint}
+          </span>
+        ) : null
+      })()}
     </div>
   )
 }

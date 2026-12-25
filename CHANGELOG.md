@@ -6,6 +6,15 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-25
+
+### Changed
+
+- **Ethernet port speed task knows the hardware**: it offers only the speeds the TN connector
+  supports (from the node's port details, e.g. 1G and 10G on an SFP+ port), refuses others,
+  switches auto-negotiation off for speeds the port can only run fixed (10G), and warns as soon
+  as a speed is picked that the fitted SFP module cannot run, or when no module is fitted.
+
 ## [2.1.0] - 2026-12-25
 
 ### Added
