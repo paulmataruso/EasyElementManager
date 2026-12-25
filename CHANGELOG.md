@@ -6,6 +6,29 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-25
+
+### Added
+
+- **Carrier aggregation task**: choose which cells act as PCell and, per PCell, which cells serve
+  as SCell (DL + UL, DL only, Auto with Automatic SCell Management, or not an SCell); an
+  **Advanced settings** section with the node's current CA settings (SCell activation and
+  deactivation, uplink CA, SCell selection, per-cell settings, SCell and frequency priorities),
+  each with the model's range, unit and default; only changed values are written.
+- **Licensed features first, in every task**: tasks list the features they rely on while you fill
+  in the values. A feature that is licensed but off is activated in its own step right after the
+  backup (ticked by default); a feature without a licence is blocked with a link to the Licenses
+  page. A run stops if a licence or feature state changed since the review.
+
+### Changed
+
+- **MO graph**: more spacing; links routed on a grid in a background worker with separate ports,
+  clear of cards, and crossings weighted by colour (a reference never crosses a reservedBy line
+  in practice; reference crossings down 55-83 %); a reference and its matching reservedBy are one
+  line; Expand all no longer freezes the page.
+- **MO graph shows only MOs the node has**: no class groups or cards for MOs that do not exist;
+  dangling references are a struck-through row on the MO that holds them.
+
 ## [2.0.0] - 2026-12-25
 
 First release as **EasyElementManager** (previously "BBU Manager"), a web element manager for

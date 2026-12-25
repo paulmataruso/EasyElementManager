@@ -28,12 +28,20 @@ type FieldDef = {
   key: string; label: string; kind: string; value: any; current?: any; min?: number; max?: number; ranges?: number[][]
   options?: Opt[]; required?: boolean; help?: string; notes?: string[]; doc?: { q: string; attr: string }; unit?: string
   maxlen?: number; placeholder?: string; pattern?: string; group?: string; role?: string; model_help?: string
-  show_if?: ShowIf | ShowIf[]; power?: boolean
+  show_if?: ShowIf | ShowIf[]; power?: boolean; model_default?: any
+  rows?: Opt[]; pairs?: Record<string, PairInfo>
 }
+type PairInfo = { disabled: string | null; now: string | null; rel: string | null; creates: string[] }
+type FeatureRow = {
+  key: string; name: string; why: string; required: boolean; state: string; tone: Tone; action: string; field: string
+  offer: boolean; offer_default?: boolean; activate: boolean; licenses: boolean; usable: boolean
+  licence?: string | null; feature?: string | null; service?: string | null
+}
+type Group = { key: string; title: string; sub?: string | null; advanced?: boolean }
 type ShowIf = { key: string; eq?: any; ne?: any }
 type Form = {
   task: TaskMeta; target: string | null; targets: { label: string; help?: string; options: Opt[] } | null
-  fields: FieldDef[]; groups: { key: string; title: string; sub?: string }[] | null; intro: { label: string; value: string }[]
+  fields: FieldDef[]; groups: Group[] | null; intro: { label: string; value: string }[]
   dry_lock: boolean; mgmt_host?: string; stale?: string[]
 }
 type DiffAttr = { name: string; old: any; new: any }
@@ -45,7 +53,7 @@ type Plan = {
   locks: { dn: string; label: string; from: string; why: string }[]; disruption: Disruption; connection: boolean
   confirm_text: string | null; post: { device_host?: string; verify_host?: string }; layout: any; stale: string[]; signature: string
   derived?: { label: string; value: string; why: string }[]
-  features?: { key: string; name: string; why: string; required: boolean; state: string; tone: Tone; action: string }[]
+  features?: FeatureRow[]
   preview?: { key: string; title: string; kind: string; xml?: string; moshell?: string[]; error?: string }[]
   backup: { name: string; label: string; dry_lock: boolean; room?: any; blocked?: string | null; autodelete?: string | null; busy?: string | null; error?: string }
   confirmed_commit: { supported: boolean; known: boolean; text: string }; order: string[]; mgmt_host: string
@@ -280,6 +288,9 @@ function Wizard({ tid, runId, onClose }: { tid: string; runId: string | null; on
     const t = setTimeout(() => check(vals), 700)
     return () => clearTimeout(t)
   }, [vals, step, touched])
+  useEffect(() => {   // a first, quiet check when the values step opens: lists the licences and features up front
+    if (step === 'values' && form && !touched && !runId) check(vals)
+  }, [form, step])
 
   // ---- follow the job
   useEvents((ev: any) => {
@@ -377,6 +388,7 @@ function Wizard({ tid, runId, onClose }: { tid: string; runId: string | null; on
             )}
             {step === 'values' && form && (
               <ValuesStep form={form} vals={vals} plan={touched ? plan : null} planErr={touched ? planErr : null} checking={planning}
+                features={plan?.features || null} featErrs={plan?.errors || []}
                 onChange={(k, v) => { setVals((cur) => ({ ...cur, [k]: v })); setTouched(true) }}
                 onBack={hasTargets ? () => setStep('target') : undefined} onNext={toReview} />
             )}
@@ -432,21 +444,30 @@ function Choice({ o, on, onPick, compact }: { o: Opt; on: boolean; onPick: () =>
 }
 
 // ======================================================================= step 2: values
-function ValuesStep({ form, vals, plan, planErr, checking, onChange, onBack, onNext }: {
+function ValuesStep({ form, vals, plan, planErr, checking, features, featErrs, onChange, onBack, onNext }: {
   form: Form; vals: Record<string, any>; plan: Plan | null; planErr: string | null; checking: boolean
+  features: FeatureRow[] | null; featErrs: Plan['errors']
   onChange: (k: string, v: any) => void; onBack?: () => void; onNext: () => void
 }) {
   const errs: Record<string, string> = {}
   const general: string[] = []
   for (const e of plan?.errors || []) {
+    if (e.field?.startsWith('feat.') && features?.some((r) => r.field === e.field)) continue
     if (e.field && !errs[e.field]) errs[e.field] = e.text
     else if (!e.field) general.push(e.text)
   }
   const shown = form.fields.filter((f) => visible(f, vals))
   const local = Object.fromEntries(shown.map((f) => [f.key, localError(f, vals[f.key])]))
   const anyLocal = Object.values(local).some(Boolean)
-  const groups = form.groups
-  const renderF = (f: FieldDef) => <FieldInput key={f.key} f={f} value={vals[f.key]} vals={vals} error={local[f.key] || errs[f.key] || null} onChange={(v) => onChange(f.key, v)} />
+  const groups = form.groups?.filter((g) => !g.advanced) || null
+  const adv = form.groups?.filter((g) => g.advanced && shown.some((f) => f.group === g.key)) || []
+  const advKeys = new Set(adv.map((g) => g.key))
+  const advChanged = shown.filter((f) => f.group && advKeys.has(f.group) && String(vals[f.key] ?? '') !== String(f.value ?? '')).length
+  const advErr = shown.some((f) => f.group && advKeys.has(f.group) && (local[f.key] || errs[f.key]))
+  const [advOpen, setAdvOpen] = useState(false)
+  useEffect(() => { if (advErr) setAdvOpen(true) }, [advErr])   // a problem in there opens it; fixing it does not close it
+  const renderF = (f: FieldDef) => <FieldInput key={f.key} f={f} value={vals[f.key]} vals={vals} error={local[f.key] || errs[f.key] || null}
+    adv={!!f.group && advKeys.has(f.group)} onChange={(v) => onChange(f.key, v)} />
   return (
     <div className="stack">
       {form.target && form.targets && (
@@ -458,7 +479,8 @@ function ValuesStep({ form, vals, plan, planErr, checking, onChange, onBack, onN
           <dl className="kv">{form.intro.map((r, i) => <React.Fragment key={i}><dt>{r.label}</dt><dd>{r.value}</dd></React.Fragment>)}</dl>
         </div>
       )}
-      {groups ? (
+      {!!features?.length && <FeaturesPanel rows={features} vals={vals} errs={featErrs} onChange={onChange} />}
+      {groups?.length ? (
         <>
           <div className="tsk-planes">
             {groups.filter((g) => shown.some((f) => f.group === g.key)).map((g) => (
@@ -471,7 +493,23 @@ function ValuesStep({ form, vals, plan, planErr, checking, onChange, onBack, onN
           <div className="tsk-fields">{shown.filter((f) => !f.group).map(renderF)}</div>
         </>
       ) : (
-        <div className="tsk-fields">{shown.map(renderF)}</div>
+        <div className="tsk-fields">{shown.filter((f) => !f.group || !advKeys.has(f.group)).map(renderF)}</div>
+      )}
+      {adv.length > 0 && (
+        <details className="tsk-adv" open={advOpen} onToggle={(e) => setAdvOpen((e.currentTarget as HTMLDetailsElement).open)}>
+          <summary>
+            <I.settings /> <b>Advanced settings</b>
+            <span className="muted small">{advChanged ? `${advChanged} changed` : 'the node\'s current values; only what you change is written'}</span>
+          </summary>
+          <div className="tsk-planes tsk-adv-body">
+            {adv.map((g) => (
+              <section key={g.key} className="tsk-plane" aria-label={g.title}>
+                <div className="tsk-plane-head"><b>{g.title}</b>{g.sub && <span className="muted small">{g.sub}</span>}</div>
+                <div className="tsk-fields">{shown.filter((f) => f.group === g.key).map(renderF)}</div>
+              </section>
+            ))}
+          </div>
+        </details>
       )}
       {planErr && <ErrorBox error={planErr} />}
       {general.map((g, i) => <div key={i} className="callout danger"><I.alertOct style={{ color: 'var(--critical)' }} /><div className="small">{g}</div></div>)}
@@ -488,7 +526,9 @@ function ValuesStep({ form, vals, plan, planErr, checking, onChange, onBack, onN
   )
 }
 
-function FieldInput({ f, value, vals, error, onChange }: { f: FieldDef; value: any; vals: Record<string, any>; error: string | null; onChange: (v: any) => void }) {
+function FieldInput({ f, value, vals, error, adv, onChange }: {
+  f: FieldDef; value: any; vals: Record<string, any>; error: string | null; adv?: boolean; onChange: (v: any) => void
+}) {
   const mom = useMom()
   const id = `tf-${f.key.replace(/[^a-z0-9]/gi, '-')}`
   const cls = f.doc ? mom.cls(f.doc.q) : undefined
@@ -499,13 +539,33 @@ function FieldInput({ f, value, vals, error, onChange }: { f: FieldDef; value: a
   const hint = [rangeHint(f), f.power ? powerHint(value) : null].filter(Boolean).join(' · ')
   const changed = f.current !== undefined && f.current !== null && String(f.current) !== String(value ?? '')
   const opts = (f.options || []).filter((o) => !o.hide_if || vals[o.hide_if.key] !== o.hide_if.eq)
+  // advanced settings: the model's description, its default and a way back to it
+  const md = f.model_default
+  const mdVal = f.kind === 'bool' ? md === true || md === 'true' : md
+  const mdText = md === undefined || md === null || md === '' ? null : f.kind === 'enum' ? (opts.find((o) => String(o.value) === String(md))?.label || String(md)) : String(md)
+  const advFoot = adv ? (
+    <>
+      {f.model_help && <span className="hint tsk-mhelp" title={f.model_help}>{f.model_help}</span>}
+      {mdText !== null && (
+        <span className="hint tsk-mdef">Model default <span className="mono">{mdText}{f.unit && f.kind === 'int' ? ` ${f.unit}` : ''}</span>
+          {String(value ?? '') !== String(mdVal) && <button type="button" className="tsk-linkbtn" onClick={() => onChange(mdVal)}>Reset to model default</button>}
+        </span>
+      )}
+      {f.notes?.map((n, i) => <span key={i} className="hint tsk-note"><I.info /> {n}</span>)}
+    </>
+  ) : null
   let input: React.ReactNode
+  if (f.kind === 'pairs') return <PairsInput f={f} value={value} error={error} label={label} onChange={onChange} />
   if (f.kind === 'bool') {
     return (
-      <div className={`tsk-field wide ${error ? 'bad' : ''}`}>
+      <div className={`tsk-field ${adv ? '' : 'wide'} ${error ? 'bad' : ''}`}>
         <label className="tsk-check"><input id={id} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} /> {label}</label>
         {f.help && <span className="hint">{f.help}</span>}
         {error && <span className="err">{error}</span>}
+        {adv && f.current !== undefined && f.current !== null && (
+          <span className={`tsk-cur ${String(!!f.current) !== String(!!value) ? 'changed' : ''}`}>Now: <span className="mono">{fmt(f.current)}</span></span>
+        )}
+        {advFoot}
       </div>
     )
   }
@@ -555,9 +615,125 @@ function FieldInput({ f, value, vals, error, onChange }: { f: FieldDef; value: a
       {f.current !== undefined && f.current !== null && f.current !== '' && (
         <span className={`tsk-cur ${changed ? 'changed' : ''}`}>Now: <span className="mono">{fmt(f.current)}</span></span>
       )}
-      {f.help ? <span className="hint tsk-help">{f.help}</span>
-        : f.model_help && !f.group ? <span className="hint tsk-help" title={f.model_help}>{f.model_help}</span> : null}
-      {f.notes?.map((n, i) => <span key={i} className="hint tsk-note"><I.info /> {n}</span>)}
+      {adv ? advFoot : <>
+        {f.help ? <span className="hint tsk-help">{f.help}</span>
+          : f.model_help && !f.group ? <span className="hint tsk-help" title={f.model_help}>{f.model_help}</span> : null}
+        {f.notes?.map((n, i) => <span key={i} className="hint tsk-note"><I.info /> {n}</span>)}
+      </>}
+    </div>
+  )
+}
+
+// ---- licences and features the chosen options need: offer to activate a licensed one first
+function FeaturesPanel({ rows, vals, errs, onChange }: {
+  rows: FeatureRow[]; vals: Record<string, any>; errs: Plan['errors']; onChange: (k: string, v: any) => void
+}) {
+  return (
+    <section className="tsk-box tsk-feats" aria-label="Licences and features">
+      <h3>Licences and features</h3>
+      <ul className="tsk-feat-list">
+        {rows.map((r) => {
+          const on = vals[r.field] === undefined ? r.offer_default !== false : !!vals[r.field]
+          const err = errs.find((e) => e.field === r.field)?.text
+          return (
+            <li key={r.key} className="tsk-feat">
+              <div className="tsk-feat-top">
+                <StatusChip tone={r.offer ? (on ? 'info' : 'warning') : r.tone} label={r.offer ? (on ? 'licensed, activated first' : 'licensed, left off') : r.state} />
+                <span className="tsk-feat-name"><b>{r.name}</b> <span className="faint mono">{r.key}</span></span>
+              </div>
+              <div className="muted small">Needed for {r.why}{r.required ? '' : ' (optional)'}.
+                {r.licence !== undefined && <> Licence <span className="mono">{String(r.licence ?? 'unknown').toLowerCase()}</span>,
+                  feature <span className="mono">{String(r.feature ?? 'unknown').toLowerCase()}</span>
+                  {r.service ? <>, service <span className="mono">{String(r.service).toLowerCase()}</span></> : null}.</>}
+              </div>
+              {r.offer && (
+                <label className="tsk-check small">
+                  <input type="checkbox" checked={on} onChange={(e) => onChange(r.field, e.target.checked)} />
+                  <span>Activate {r.name} first <span className="faint">(its own step, right after the backup)</span></span>
+                </label>
+              )}
+              {r.offer && !on && (
+                <div className="small tsk-stline warning"><I.alertTri /><span>The change does not take effect until {r.name} is active. It is still written, because the model accepts it without the feature.</span></div>
+              )}
+              {r.licenses && (
+                <div className="small tsk-stline critical"><I.alertOct /><span>No licence on this node, so it cannot be enabled here. Install the licence key file on the <Link to="/licenses">Licenses page</Link>{r.required ? '; the parts that need it are blocked until then.' : '.'}</span></div>
+              )}
+              {err && !r.licenses && <span className="err small">{err}</span>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+// ---- PCell / SCell choice: one card per cell that can be a PCell, one line per possible SCell
+function pairEffect(info: PairInfo | undefined, mode: string, label: (m: string) => string): string {
+  if (!info) return ''
+  if (mode === 'NOT_ALLOWED') return !info.now ? 'no relation, nothing is created' : info.now === 'NOT_ALLOWED' ? 'no change' : `${label(info.now)} → not an SCell`
+  if (!info.now) return 'creates ' + info.creates.join(' + ').replace('EUtranCellRelation', 'the relation')
+  return info.now === mode ? 'no change' : `${label(info.now)} → ${label(mode)}`
+}
+function PairsInput({ f, value, error, label, onChange }: { f: FieldDef; value: any; error: string | null; label: React.ReactNode; onChange: (v: any) => void }) {
+  const v = value && typeof value === 'object' ? value : { pcells: {}, pairs: {} }
+  const rows = f.rows || []
+  const opts = f.options || []
+  const lab = (m: string) => opts.find((o) => o.value === m)?.label || m
+  const set = (pcells: Record<string, boolean>, pairs: Record<string, string>) => onChange({ pcells, pairs })
+  const valid = Object.entries(f.pairs || {}).filter(([, i]) => !i.disabled).map(([k]) => k)
+  const bulk = (m: string) => set(v.pcells, { ...v.pairs, ...Object.fromEntries(valid.filter((k) => v.pcells[k.split('|')[0]]).map((k) => [k, m])) })
+  return (
+    <div className={`tsk-field wide ${error ? 'bad' : ''}`}>
+      <span className="tsk-flabel">{label}</span>
+      {f.help && <span className="hint">{f.help}</span>}
+      <div className="tsk-pairs-bulk small">
+        <span className="muted">Every possible pair on the ticked PCells:</span>
+        {opts.filter((o) => !o.disabled).map((o) => <button key={o.value} type="button" className="btn sm" onClick={() => bulk(o.value)}>{o.label}</button>)}
+      </div>
+      <div className="tsk-pairs">
+        {rows.map((p) => {
+          const on = !!v.pcells[p.value]
+          const others = rows.filter((s) => s.value !== p.value)
+          return (
+            <section key={p.value} className={`tsk-pcell ${on ? 'on' : ''}`} aria-label={`PCell ${p.label}`}>
+              <label className="tsk-check tsk-pcell-head">
+                <input type="checkbox" checked={on} onChange={(e) => set({ ...v.pcells, [p.value]: e.target.checked }, v.pairs)} />
+                <span className="stack" style={{ gap: 2 }}>
+                  <span><b>{p.label}</b> <span className="muted small">as PCell</span></span>
+                  {p.sub && <span className="faint small">{p.sub}</span>}
+                </span>
+                {p.state && <StatusChip tone={p.state.tone} label={p.state.text} />}
+              </label>
+              {!on && <div className="faint small">Not used as a PCell by this task: its relations stay as they are.</div>}
+              {on && others.map((s) => {
+                const k = `${p.value}|${s.value}`
+                const info = f.pairs?.[k]
+                const mode = v.pairs[k] || 'NOT_ALLOWED'
+                return (
+                  <div key={k} className={`tsk-scell ${info?.disabled ? 'off' : ''}`}>
+                    <div className="tsk-scell-name"><span className="faint small">SCell</span> <b>{s.label}</b> <span className="faint small">{s.sub}</span></div>
+                    {info?.disabled ? (
+                      <div className="small tsk-stline neutral"><I.info /><span>{info.disabled}</span></div>
+                    ) : (
+                      <>
+                        <div className="btn-group tsk-seg" role="radiogroup" aria-label={`${p.label} → ${s.label}`}>
+                          {opts.map((o) => (
+                            <button key={o.value} type="button" role="radio" aria-checked={mode === o.value} disabled={!!o.disabled}
+                              title={o.disabled ? o.why || 'Not available on this node' : o.sub} className={`btn sm ${mode === o.value ? 'on' : ''}`}
+                              onClick={() => set(v.pcells, { ...v.pairs, [k]: o.value })}>{o.label}</button>
+                          ))}
+                        </div>
+                        <div className="faint small">sCellCandidate <span className="mono">{mode}</span> · {pairEffect(info, mode, lab)}{info?.rel ? <> · relation <span className="mono">{info.rel}</span></> : null}</div>
+                      </>
+                    )}
+                  </div>
+                )
+              })}
+            </section>
+          )
+        })}
+      </div>
+      {error && <span className="err">{error}</span>}
     </div>
   )
 }
@@ -599,7 +775,10 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
           <h3>Licences and features it relies on</h3>
           <ul className="tsk-list">
             {plan.features.map((x) => (
-              <li key={x.key}><StatusChip tone={x.tone} label={x.state} /><span><b>{x.name}</b> <span className="faint mono">{x.key}</span> <span className="muted">for {x.why}{x.required ? '' : ' (optional)'}</span></span></li>
+              <li key={x.key}><StatusChip tone={x.tone} label={x.state} /><span><b>{x.name}</b> <span className="faint mono">{x.key}</span> <span className="muted">for {x.why}{x.required ? '' : ' (optional)'}</span>
+                {x.action === 'activate' && x.offer && <span className="small"> Activated in its own step right after the backup, before the main change.</span>}
+                {x.offer && !x.activate && <span className="small"> Left off as you chose: the change does not take effect until it is active.</span>}
+                {x.licenses && <span className="small"> No licence: install it on the <Link to="/licenses">Licenses page</Link>.</span>}</span></li>
             ))}
           </ul>
         </section>

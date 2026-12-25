@@ -67,7 +67,7 @@ SNMP = f"{ME},SystemFunctions=1,SysM=1,Snmp=1"
 CAP_CANDIDATE = "urn:ietf:params:netconf:capability:candidate:1.0"
 CAP_CONFIRMED = "urn:ietf:params:netconf:capability:confirmed-commit:1.1"
 RUNS_KEY = "tasks.runs"
-ORDER = {"lock": 10, "prepare": 20, "check": 30, "main": 40, "action": 45, "fixup": 50, "features": 52, "services": 55,
+ORDER = {"features": 5, "lock": 10, "prepare": 20, "check": 30, "main": 40, "action": 45, "fixup": 50, "services": 55,
          "mgmt": 60, "restore": 80, "cleanup": 85}
 PHASE_TITLES = {"prepare": "Create what the change needs first", "main": "Apply the change", "cleanup": "Clean up",
                 "services": "Point the services at their addresses", "mgmt": "Move management"}
@@ -648,7 +648,8 @@ class Plan:
         self.layout: dict | None = None   # task specific before/after view
         self.memo: dict[str, str] = {}
         self.derived: list[dict] = []     # values the task worked out for the user: {label, value, why}
-        self.features: list[dict] = []    # licensed features the change relies on, with their state
+        self.features: list[dict] = []    # licensed features the change relies on, with their state (need_feature)
+        self.vals: "Vals | None" = None
 
     # -- messages
     def err(self, text: str, field: str | None = None) -> None:
@@ -759,9 +760,14 @@ class Plan:
         return sorted(self.phases, key=lambda x: x["order"])
 
     def signature(self) -> str:
+        """<changes hash>[-<licence/feature state hash>]: the run's pre-check rebuilds the plan and compares both parts."""
         body: list[Any] = [(x["key"], x.get("changes"), x.get("dn"), x.get("action"), x.get("params")) for x in self.ordered()]
         body.append([(d["dn"], [(a["name"], a["old"]) for a in d["attrs"]]) for d in self.diff])
-        return hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:16]
+        sig = hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:16]
+        if self.features:
+            fs = [(f["key"], f.get("licence"), f.get("feature"), f.get("service")) for f in self.features]
+            sig += "-" + hashlib.sha256(json.dumps(fs, default=str).encode()).hexdigest()[:6]
+        return sig
 
     def to_dict(self) -> dict:
         phases = [{k: v for k, v in x.items() if k != "order"} for x in self.ordered()]
@@ -779,6 +785,127 @@ class Plan:
 
 # ======================================================================= task registry
 TASKS: dict[str, "Task"] = {}
+# ======================================================================= licensed features (shared by every task)
+LM = f"{ME},SystemFunctions=1,Lm=1"
+# Features tasks depend on: found by the key the node lists in Lm=1 (FeatureState=<keyId>), else by their description.
+FEAT: dict[str, tuple[str, str, str]] = {
+    "ca": ("CXC4011476", r"^carrier ?aggregation$", "Carrier Aggregation"),
+    "ca_fddtdd": ("CXC4011922", r"carrier aggregation fdd.?tdd", "Carrier Aggregation FDD-TDD"),
+    "ca_3cc": ("CXC4011714", r"three ?dl ?carrier ?aggregation|3cc dl carrier", "3CC DL Carrier Aggregation"),
+    "ca_4cc": ("CXC4011980", r"4cc dl carrier aggregation", "4CC DL Carrier Aggregation Extension"),
+    "ca_5cc": ("CXC4011981", r"5cc dl carrier aggregation", "5CC DL Carrier Aggregation Extension"),
+    "ca_6cc": ("CXC4012345", r"6cc dl carrier aggregation", "6CC DL Carrier Aggregation Extension"),
+    "ca_7cc": ("CXC4012346", r"7cc dl carrier aggregation", "7CC DL Carrier Aggregation Extension"),
+    "ca_ul": ("CXC4011973", r"^uplink carrier aggregation$", "Uplink Carrier Aggregation"),
+    "dyn_scell": ("CXC4011559", r"dynamic scell selection", "Dynamic SCell Selection for Carrier Aggregation"),
+    "csp": ("CXC4012097", r"configurable scell priority", "Configurable SCell Priority"),
+    "gse": ("CXC4012111", r"global scell evaluation", "Global SCell Evaluation for Carrier Aggregation"),
+    "asm": ("CXC4012123", r"automatic scell management", "Automatic SCell Management"),
+    "anr": ("CXC4010620", r"^anr$|automated neighbo", "Automated Neighbor Relations (ANR)"),
+    "endc": ("CXC4012218", r"basic intelligent connectivity", "Basic Intelligent Connectivity (EN-DC)"),
+    "dl256": ("CXC4011969", r"256.?qam downlink", "256-QAM Downlink"),
+    "ul64": ("CXC4011946", r"64.?qam uplink", "64-QAM Uplink"),
+    "ul256": ("CXC4012344", r"^256.?qam uplink$", "256-QAM Uplink"),
+    "nr_ul256": ("", r"256.?qam.*(ul|uplink).*(low|mid)|256qamullowmidband", "256-QAM UL Low/Mid-Band (NR)"),
+}
+
+
+def feature_dn(c: Ctx, key: str) -> str | None:
+    """The FeatureState MO of a FEAT key (or the DN itself when given one)."""
+    if key.startswith(ME + ","):
+        return key if key in c.mos else None
+    kid, rx, _ = FEAT[key]
+    if kid and f"{LM},FeatureState={kid}" in c.mos:
+        return f"{LM},FeatureState={kid}"
+    r = re.compile(rx, re.I)
+    for d in c.of("FeatureState"):
+        if r.search((c.a(d).get("description") or "").strip()):
+            return d
+    return None
+
+
+def feature_state(c: Ctx, key: str, live: bool = False) -> dict:
+    dn = feature_dn(c, key)
+    kid, _, name = FEAT.get(key) or (rid(key), "", rid(key))
+    if not dn:
+        return {"key": key, "keyId": kid or "—", "name": name, "dn": None, "present": False, "licensed": False,
+                "active": False, "operable": False, "text": "not listed on this node", "byname": not kid}
+    a = c.read(dn) if live else c.a(dn)
+    lic, st, svc = a.get("licenseState"), a.get("featureState"), a.get("serviceState")
+    text = ("active" if st == "ACTIVATED" and svc == "OPERABLE" else f"activated, {str(svc).lower()}" if st == "ACTIVATED"
+            else "licensed, deactivated" if lic == "ENABLED" else "no licence")
+    return {"key": key, "keyId": a.get("keyId") or rid(dn), "name": a.get("description") or name, "dn": dn, "present": True,
+            "licensed": lic == "ENABLED", "active": st == "ACTIVATED", "operable": svc == "OPERABLE", "text": text, "a": a,
+            "licenseState": lic, "featureState": st, "serviceState": svc}
+
+
+def feature_line(c: Ctx, keys: list[str]) -> str:
+    return "; ".join(f"{fs['name']} ({fs['keyId']}): {fs['text']}" for fs in (feature_state(c, k) for k in keys))
+
+
+def need_feature(c: Ctx, p: "Plan", key: str, why: str, required: bool = True, field: str | None = None,
+                 default: bool = True) -> dict:
+    """A licensed feature the chosen options rely on (key: a FEAT key or a FeatureState DN).
+
+    Listed in the plan's features (the values step shows them in a "Licences and features" panel, the review too).
+    Licensed but deactivated: activated in a phase of its own right after the backup, unless the user unticks
+    "Activate ... first" (value feat.<keyId>), then a plain warning that the change does not take effect until it is.
+    No licence: it cannot be enabled from here; a required feature (or the field that needs it) blocks the plan.
+    Returns the row; row["usable"] tells whether the feature works once the plan has run."""
+    fs = feature_state(c, key, live=True)
+    name, kid = fs["name"], fs["keyId"]
+    fkey = f"feat.{kid}"
+    row = {"key": kid, "name": name, "why": why, "required": required, "licence": fs.get("licenseState"),
+           "feature": fs.get("featureState"), "service": fs.get("serviceState"), "action": "none", "field": fkey,
+           "offer": False, "activate": False, "licenses": False, "usable": False}
+    prev = next((r for r in p.features if r["key"] == kid), None)
+    if prev:   # several parts need the same feature: one row, the strictest need, all the reasons
+        if why not in prev["why"]:
+            prev["why"] += f"; {why}"
+        prev["required"] = prev["required"] or required
+        if not prev["usable"] and (required or field) and prev["licenses"]:
+            p.err(f"{name} ({kid}) has no licence on this node, so {why} cannot work. It cannot be enabled from here: install "
+                  "the licence key file on the Licenses page first.", field or fkey)
+        return prev
+    level = "danger" if required else "warn"
+    if not fs["present"] and fs.get("byname"):
+        row.update(state="not found by name", tone="warning")
+        p.warn(f"{name}: no feature with that name is in this node's licence list (Lm=1); {why} needs it. Check the "
+               "Licenses page before relying on it.")
+    elif not fs["present"]:
+        row.update(state="not listed on this node", tone="critical" if required else "neutral", licenses=True)
+        if required or field:
+            p.err(f"{name} ({kid}) is not in this node's licence list (Lm=1): {why} cannot work on this node.", field or fkey)
+        else:
+            p.warn(f"{name} ({kid}) is not in this node's licence list (Lm=1): {why} is not available.")
+    elif fs["active"] and fs["operable"]:
+        row.update(state="active", tone="good", usable=True)
+    elif not fs["licensed"]:
+        row.update(state="no licence", tone="critical" if (required or field) else "warning", licenses=True)
+        text = (f"{name} ({kid}) has no licence on this node (licenseState {fs.get('licenseState')}), so {why} cannot work. "
+                "It cannot be enabled from here: install the licence key file on the Licenses page first.")
+        if required or field:
+            p.err(text, field or fkey)
+        else:
+            p.warn(text)
+    elif not fs["active"]:
+        row.update(offer=True)
+        row.update(offer_default=default)
+        if p.vals.bool(fkey, default) if p.vals is not None else default:
+            p.phase("features", "Activate the licensed features first", role="features")
+            p.set(fs["dn"], {"featureState": "ACTIVATED"}, fs["a"], label=f"Feature {name} ({kid})", phase="features")
+            row.update(state="licensed, deactivated: activated first", tone="info", action="activate", activate=True, usable=True)
+        else:
+            row.update(state="licensed, deactivated: left off", tone="warning")
+            p.warn(f"You chose not to activate {name} ({kid}): {why} does not take effect until the feature is active. The "
+                   "configuration is still written (the model accepts it without the feature).", level)
+    else:
+        row.update(state=f"activated, {str(fs.get('serviceState')).lower()}", tone="warning")
+        p.warn(f"{name} ({kid}) is activated but {fs.get('serviceState')}: check its licence and alarms; {why} may not work.", level)
+    p.features.append(row)
+    return row
+
+
 CATEGORIES = ["Network moves", "Transport and IP", "Core network (S1)", "LTE cells", "Neighbours, CA and EN-DC", "NR cells", "System"]
 
 
@@ -2786,10 +2913,20 @@ class Feature(Task):
         if not st:
             return
         a = c.read(t)
+        fs = feature_state(c, t, live=True)
+        name, kid = fs["name"], fs["keyId"]
+        row = {"key": kid, "name": name, "why": "this task", "required": True, "licence": fs.get("licenseState"),
+               "feature": fs.get("featureState"), "service": fs.get("serviceState"), "field": f"feat.{kid}", "offer": False,
+               "activate": False, "licenses": not fs["licensed"], "usable": fs["licensed"],
+               "state": fs["text"], "tone": "good" if fs["active"] and fs["operable"] else "critical" if not fs["licensed"] else "neutral",
+               "action": "activate" if st == "ACTIVATED" and not fs["active"] and fs["licensed"] else "deactivate" if st == "DEACTIVATED" and fs["active"] else "none"}
+        p.features.append(row)
+        if st == "ACTIVATED" and not fs["licensed"]:
+            p.err(f"{name} ({kid}) has no licence on this node (licenseState {fs.get('licenseState')}): it cannot be enabled from "
+                  "here. Install the licence key file on the Licenses page first.", "state")
+            return
         p.set(t, {"featureState": st}, a, label=a.get("description") or rid(t))
         p.summary = f"{a.get('description') or rid(t)} ({a.get('keyId')}) becomes {st.lower()}."
-        if st == "ACTIVATED" and a.get("licenseState") != "ENABLED":
-            p.warn("The licence for this feature is not installed (licenseState DISABLED): it stays inoperable.", "danger")
         if st == "DEACTIVATED":
             p.warn("Deactivating a feature may cause traffic loss (model).")
 
@@ -2863,13 +3000,17 @@ def build_plan(rt, tid: str, target: str | None, values: dict, live: bool = True
         raise ValueError(why)
     target = _check_target(task, c, target)
     p = Plan(task, c, target)
+    p.vals = Vals(values, p)
     try:
-        task.plan(c, target, Vals(values, p), p)
+        task.plan(c, target, p.vals, p)
     except TaskError as e:
         p.err(str(e))
     if not p.errors and not any(ph.get("changes") or ph["kind"] != "edit" for ph in p.phases):
         p.err("Nothing to change: the node already has these values.")
     p.phases = [ph for ph in p.phases if ph["kind"] != "edit" or ph.get("changes")]
+    act = [f"{r['name']} ({r['key']})" for r in p.features if r.get("activate")]
+    if act and p.summary and not p.errors:
+        p.summary = p.summary.rstrip() + f" First activates the licensed feature{'s' if len(act) > 1 else ''} {', '.join(act)}."
     return p, c
 
 
@@ -3293,6 +3434,10 @@ def start_run(rt, tid: str, target: str | None, values: dict, dry: bool, user: s
         if p1.errors:
             raise RuntimeError("the plan is no longer valid: " + "; ".join(e["text"] for e in p1.errors))
         if signature and p1.signature() != signature:
+            if p1.signature().split("-")[0] == signature.split("-")[0]:
+                now = "; ".join(f"{f['name']} ({f['key']}): licence {str(f.get('licence')).lower()}, feature "
+                                f"{str(f.get('feature')).lower()}" for f in p1.features)
+                raise RuntimeError(f"the licence or feature state changed since you reviewed this plan ({now}): review it again")
             raise RuntimeError("the node changed since you reviewed this plan (values or topology differ): review it again")
         st = _pre_checks(rt, job, dry, allow_autodelete, ["the node still has the reviewed values"])
         _take_backup(rt, job, st, plan["backup"]["name"], plan["backup"]["label"], dry, user, rs, run)

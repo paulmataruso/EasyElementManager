@@ -25,35 +25,17 @@ import ipaddress
 import re
 from typing import Any
 
-from .tasks import (ENB, LTE_BANDS, ME, AF, F, Ctx, Plan, Task, Vals, _cells, _fmt, _iface, _ip, _pci, _refs, _same,
-                    _summary, lte_band, opt, parent, rcls, register, rid, short)
+from .tasks import (ENB, FEAT, LTE_BANDS, ME, AF, F, Ctx, Plan, Task, Vals, _cells, _fmt, _iface, _ip, _pci, _refs, _same,
+                    _summary, feature_dn, feature_line, feature_state, lte_band, need_feature, opt, parent, rcls, register,
+                    rid, short)
 
 CAT = "Neighbours, CA and EN-DC"
 EUNET = f"{ENB},EUtraNetwork=1"
-LM = f"{ME},SystemFunctions=1,Lm=1"
 NB_SLOTS = 6      # neighbour cells the X2 neighbour form offers (one card each, the next appears when one is filled)
 NR_SLOTS = 4      # NR cells of an external gNodeB
 OTHER_RAT_RELS = ("UtranFreqRelation", "UtranTDDFreqRelation", "GeranFreqGroupRelation", "GUtranFreqRelation",
                   "Cdma2000FreqBandRelation", "Cdma20001xRttBandRelation")
 
-# Licensed features, found by the key the node lists in Lm=1 (FeatureState=<keyId>), else by their description.
-FEAT: dict[str, tuple[str, str, str]] = {
-    "ca": ("CXC4011476", r"^carrier ?aggregation$", "Carrier Aggregation"),
-    "ca_fddtdd": ("CXC4011922", r"carrier aggregation fdd.?tdd", "Carrier Aggregation FDD-TDD"),
-    "ca_3cc": ("CXC4011714", r"three ?dl ?carrier ?aggregation|3cc dl carrier", "3CC DL Carrier Aggregation"),
-    "ca_4cc": ("CXC4011980", r"4cc dl carrier aggregation", "4CC DL Carrier Aggregation Extension"),
-    "ca_5cc": ("CXC4011981", r"5cc dl carrier aggregation", "5CC DL Carrier Aggregation Extension"),
-    "ca_6cc": ("CXC4012345", r"6cc dl carrier aggregation", "6CC DL Carrier Aggregation Extension"),
-    "ca_7cc": ("CXC4012346", r"7cc dl carrier aggregation", "7CC DL Carrier Aggregation Extension"),
-    "ca_ul": ("CXC4011973", r"^uplink carrier aggregation$", "Uplink Carrier Aggregation"),
-    "asm": ("CXC4012123", r"automatic scell management", "Automatic SCell Management"),
-    "anr": ("CXC4010620", r"^anr$|automated neighbo", "Automated Neighbor Relations (ANR)"),
-    "endc": ("CXC4012218", r"basic intelligent connectivity", "Basic Intelligent Connectivity (EN-DC)"),
-    "dl256": ("CXC4011969", r"256.?qam downlink", "256-QAM Downlink"),
-    "ul64": ("CXC4011946", r"64.?qam uplink", "64-QAM Uplink"),
-    "ul256": ("CXC4012344", r"^256.?qam uplink$", "256-QAM Uplink"),
-    "nr_ul256": ("", r"256.?qam.*(ul|uplink).*(low|mid)|256qamullowmidband", "256-QAM UL Low/Mid-Band (NR)"),
-}
 CC_FEATURE = {3: "ca_3cc", 4: "ca_4cc", 5: "ca_5cc", 6: "ca_6cc", 7: "ca_7cc"}
 
 # NR bands (3GPP TS 38.104 table 5.2-1; FR1 + the common FR2 bands): (band, duplex, DL MHz low, high, UL low, high)
@@ -211,75 +193,6 @@ def gscn(ssb: int) -> int | None:
     if f < 24250:
         return 7499 + (ssb - 600000) // 96
     return 22256 + (ssb - 2016667) // 288
-
-
-# ======================================================================= licensed features
-def feature_dn(c: Ctx, key: str) -> str | None:
-    kid, rx, _ = FEAT[key]
-    if kid and f"{LM},FeatureState={kid}" in c.mos:
-        return f"{LM},FeatureState={kid}"
-    r = re.compile(rx, re.I)
-    for d in c.of("FeatureState"):
-        if r.search((c.a(d).get("description") or "").strip()):
-            return d
-    return None
-
-
-def feature_state(c: Ctx, key: str, live: bool = False) -> dict:
-    dn = feature_dn(c, key)
-    kid, _, name = FEAT[key]
-    if not dn:
-        return {"key": key, "keyId": kid or "—", "name": name, "dn": None, "present": False, "licensed": False,
-                "active": False, "operable": False, "text": "not listed on this node"}
-    a = c.read(dn) if live else c.a(dn)
-    lic, st, svc = a.get("licenseState"), a.get("featureState"), a.get("serviceState")
-    text = ("active" if st == "ACTIVATED" and svc == "OPERABLE" else f"activated, {str(svc).lower()}" if st == "ACTIVATED"
-            else "licensed, deactivated" if lic == "ENABLED" else "no licence")
-    return {"key": key, "keyId": a.get("keyId") or rid(dn), "name": a.get("description") or name, "dn": dn, "present": True,
-            "licensed": lic == "ENABLED", "active": st == "ACTIVATED", "operable": svc == "OPERABLE", "text": text, "a": a,
-            "licenseState": lic, "featureState": st, "serviceState": svc}
-
-
-def feature_line(c: Ctx, keys: list[str]) -> str:
-    return "; ".join(f"{fs['name']} ({fs['keyId']}): {fs['text']}" for fs in (feature_state(c, k) for k in keys))
-
-
-def need_feature(c: Ctx, p: Plan, key: str, why: str, activate: bool = True, required: bool = True) -> dict:
-    """Show a feature's licence and state on the review; activate it (own phase, after the configuration) only when
-    its licence is installed. Never claims a feature works without its licence."""
-    fs = feature_state(c, key, live=True)
-    name, kid = fs["name"], fs["keyId"]
-    row = {"key": kid, "name": name, "why": why, "required": required, "licence": fs.get("licenseState"),
-           "feature": fs.get("featureState"), "service": fs.get("serviceState"), "action": "none"}
-    level = "danger" if required else "warn"
-    if not fs["present"] and not FEAT[key][0]:
-        row.update(state="not found by name", tone="warning")
-        p.warn(f"{name}: no feature with that name is in this node's licence list (Lm=1). {why[0].upper() + why[1:]} needs it: "
-               "check the licence on the Licences page before relying on it.")
-    elif not fs["present"]:
-        row.update(state="not listed on this node", tone="critical" if required else "neutral")
-        p.warn(f"{name} is not in this node's licence list (Lm=1): {why} cannot work on this node.", level)
-    elif fs["active"] and fs["operable"]:
-        row.update(state="active", tone="good")
-    elif not fs["licensed"]:
-        row.update(state="no licence", tone="critical" if required else "warning")
-        p.warn(f"{name} ({kid}) has no licence on this node (licenseState {fs.get('licenseState')}): {why} stays off "
-               "until the licence key is installed. This task does not activate an unlicensed feature.", level)
-    elif not fs["active"]:
-        if activate:
-            p.phase("features", "Activate the licensed features this needs", role="features")
-            p.set(fs["dn"], {"featureState": "ACTIVATED"}, fs["a"], label=f"Feature {name} ({kid})", phase="features")
-            row.update(state="licensed, deactivated: this task activates it", tone="info", action="activate")
-            p.raise_to("service")
-        else:
-            row.update(state="licensed, deactivated: left off", tone="warning")
-            p.warn(f"{name} ({kid}) is licensed but deactivated and you chose not to activate it: {why} stays off.", level)
-    else:
-        row.update(state=f"activated, {str(fs.get('serviceState')).lower()}", tone="warning")
-        p.warn(f"{name} ({kid}) is activated but {fs.get('serviceState')}: check its licence and alarms; {why} may not work.", level)
-    if not any(r["key"] == row["key"] for r in p.features):
-        p.features.append(row)
-    return row
 
 
 # ======================================================================= LTE cells
@@ -500,15 +413,88 @@ class RanTask(Task):
 
 
 # ======================================================================= carrier aggregation
+CAF = f"{ENB},CarrierAggregationFunction=1"
+SCELL_OPTS = [("ALLOWED", "DL + UL"), ("ONLY_ALLOWED_FOR_DL", "DL only"), ("AUTO", "Auto (ASM)"), ("NOT_ALLOWED", "Not an SCell")]
+# Advanced settings: (attribute, section, features the model says it only takes effect with; "a|b" = either one).
+# Attributes that take effect only at node restart (caUsageLimit, caPreemptionThreshold) are left out on purpose.
+CA_ADV = [
+    ("sCellActDeactDataThres", "adv_dl", []), ("sCellActDeactDataThresHyst", "adv_dl", []),
+    ("sCellScheduleSinrThres", "adv_dl", []), ("sCellActProhibitTimer", "adv_dl", []),
+    ("sCellDeactProhibitTimer", "adv_dl", []), ("sCellDeactDelayTimer", "adv_dl", []),
+    ("sCellDeactOutOfCoverageTimer", "adv_dl", []),
+    ("sCellActDeactUlDataThresh", "adv_ul", []), ("sCellActDeactUlDataThreshHyst", "adv_ul", []),
+    ("caPreference", "adv_ul", ["ca_3cc", "ca_ul"]),
+    ("sCellSelectionMode", "adv_sel", ["dyn_scell", "ca_3cc"]),
+    ("dynamicSCellSelectionMethod", "adv_sel", ["dyn_scell", "csp|gse"]),
+    ("fddTddSCellPriority", "adv_sel", ["dyn_scell"]), ("dlOnlySCellPriorityEnabled", "adv_sel", ["dyn_scell"]),
+    ("waitForCaOpportunity", "adv_sel", []), ("waitForBetterSCellRep", "adv_sel", []),
+    ("waitForAdditionalSCellOpportunity", "adv_sel", []), ("endcCaPolicy", "adv_sel", []),
+]
+CELL_ADV = [("noOfChannelSelectionSets", []), ("noOfPucchFormat3PrbPairs", ["ca_3cc"]), ("ulSCellPriority", ["ca_3cc"]),
+            ("sCellHandlingAtVolteCall", [])]
+ADV_GROUPS = [("adv_dl", "SCell activation and deactivation", "CarrierAggregationFunction=1, downlink"),
+              ("adv_ul", "Uplink carrier aggregation", "CarrierAggregationFunction=1"),
+              ("adv_sel", "SCell selection", "CarrierAggregationFunction=1"),
+              ("adv_cell", "Per-cell CA settings", "EUtranCellFDD / EUtranCellTDD"),
+              ("adv_prio", "SCell and frequency priorities", "Need Configurable SCell Priority (model)"),
+              ("adv_apply", "Applying the advanced settings", None)]
+RELOCK = ("cell lock/unlock", "next cell unlock", "object unlocked", "object disabled/enabled")
+
+
+def _rdn(dn: str) -> str:
+    return f"{rcls(dn)}={rid(dn)}"
+
+
+def _ca_pairs(c: Ctx) -> tuple[dict, dict]:
+    """Per LTE cell its facts, and per (PCell, SCell) pair what exists and whether it can be one."""
+    cells = {dn: cinfo(c, dn) for dn in _cells(c)}
+    fddtdd = feature_state(c, "ca_fddtdd")
+    pairs: dict[str, dict] = {}
+    for pdn, P in cells.items():
+        for sdn, S in cells.items():
+            if pdn == sdn:
+                continue
+            k = f"{_rdn(pdn)}|{_rdn(sdn)}"
+            info: dict[str, Any] = {"p": pdn, "s": sdn, "disabled": None, "now": None, "rel": None, "creates": []}
+            if P["earfcn"] == S["earfcn"]:
+                info["disabled"] = f"Same EARFCN {S['earfcn']}: the same carrier cannot be its own SCell."
+            elif P["duplex"] != S["duplex"] and not fddtdd["licensed"]:
+                info["disabled"] = (f"FDD + TDD needs {fddtdd['name']} ({fddtdd['keyId']}), which has no licence here: install it "
+                                    "on the Licenses page.")
+            fq = next((d for d in c.of("EUtranFrequency") if str(c.a(d).get("arfcnValueEUtranDl")) == str(S["earfcn"])), None)
+            fr = next((d for d in c.kids(pdn, "EUtranFreqRelation") if fq and c.a(d).get("eutranFrequencyRef") == fq), None)
+            rel = next((d for d in c.kids(fr, "EUtranCellRelation") if c.a(d).get("neighborCellRef") == sdn), None) if fr else None
+            if rel:
+                info["rel"] = rid(rel)
+                info["now"] = c.a(rel).get("sCellCandidate") or "AUTO"
+            else:
+                info["creates"] = ([f"EUtranFrequency={S['earfcn']}"] if not fq else []) + \
+                    ([f"EUtranFreqRelation={S['earfcn']}"] if not fr else []) + ["EUtranCellRelation"]
+            pairs[k] = info
+    return cells, pairs
+
+
+def _adv_val(v: Vals, f: dict, cur: Any) -> Any:
+    """The submitted value of an advanced field in its model type (None: invalid, the error is on the plan)."""
+    k = f["key"]
+    if f["kind"] == "bool":
+        return v.bool(k, bool(cur) if cur is not None else False)
+    if f["kind"] == "int":
+        return v.int(k, f.get("min"), f.get("max"), ranges=f.get("ranges"), default=cur)
+    if f["kind"] == "enum":
+        return v.choice(k, {o["value"] for o in f.get("options") or []}, default=cur)
+    return v.str(k, required=False, default=cur)
+
+
 @register
 class CarrierAggregation(RanTask):
     id = "carrier-aggregation"
     title = "Set up carrier aggregation"
     category = CAT
-    purpose = ("Let this node's LTE cells serve each other as secondary cells: the frequencies, relations, SCell "
-               "candidates and CA features are worked out for you.")
+    purpose = ("Choose which LTE cells act as primary cell (PCell) and which serve each one as secondary cells (SCell); the "
+               "frequencies, relations and CA features are worked out for you, with the CA settings under Advanced.")
     disruption = "none"
-    keywords = "carrier aggregation ca scell pcell secondary cell 2cc 3cc uplink ca fdd tdd scellcandidate"
+    keywords = "carrier aggregation ca scell pcell secondary cell 2cc 3cc uplink ca fdd tdd scellcandidate scell priority"
     headline = True
 
     def applicable(self, c):
@@ -522,161 +508,341 @@ class CarrierAggregation(RanTask):
         return None
 
     def live(self, c, t):
-        return _cells(c) + [d for d in (feature_dn(c, k) for k in ("ca", "ca_fddtdd", "ca_ul", "asm")) if d]
+        return _cells(c) + [CAF] + [d for d in (feature_dn(c, k) for k in ("ca", "ca_fddtdd", "ca_ul", "asm", "csp")) if d]
 
     def intro(self, c, t):
         rows = []
-        for dn in _cells(c):
-            ci = cinfo(c, dn)
-            rels = []
-            for fr in c.kids(dn, "EUtranFreqRelation"):
-                for cr in c.kids(fr, "EUtranCellRelation"):
-                    tgt = c.a(cr).get("neighborCellRef")
-                    if tgt in c.mos and rcls(tgt) in ("EUtranCellFDD", "EUtranCellTDD"):
-                        rels.append(f"{rcls(tgt)}={rid(tgt)} ({c.a(cr).get('sCellCandidate')})")
-            rows.append({"label": cell_title(ci), "value": cell_sub(ci) + " · SCell relations: " + (", ".join(rels) or "none")})
-        ca = f"{ENB},CarrierAggregationFunction=1"
-        if ca in c.mos:
-            a = c.a(ca)
-            rows.append({"label": "CarrierAggregationFunction=1", "value": f"sCellSelectionMode {a.get('sCellSelectionMode')}, "
-                         f"dynamicSCellSelectionMethod {a.get('dynamicSCellSelectionMethod')}, fddTddSCellPriority "
-                         f"{a.get('fddTddSCellPriority')} (left as they are)"})
-        rows.append({"label": "Features", "value": feature_line(c, ["ca", "ca_fddtdd", "ca_3cc", "ca_ul", "asm"])})
+        cells, pairs = _ca_pairs(c)
+        for dn, ci in cells.items():
+            sc = [f"{_rdn(x['s'])} ({x['now']})" for x in pairs.values() if x["p"] == dn and x["rel"]]
+            rows.append({"label": cell_title(ci), "value": cell_sub(ci) + " · SCell relations: " + (", ".join(sc) or "none")})
+        rows.append({"label": "Features", "value": feature_line(c, ["ca", "ca_fddtdd", "ca_3cc", "ca_ul", "dyn_scell", "csp", "asm"])})
         return rows
 
-    def fields(self, c, t):
+    def groups(self, c, t):
+        return [{"key": key, "title": title, "sub": sub, "advanced": True} for key, title, sub in ADV_GROUPS]
+
+    def _adv_fields(self, c: Ctx) -> list[dict]:
         out = []
+        if CAF in c.mos:
+            a = c.a(CAF)
+            for attr, grp, deps in CA_ADV:
+                ad = c.attr_def("Lrat:CarrierAggregationFunction", attr)
+                if not ad or ad.get("readOnly") or ad.get("restricted") or attr not in a:
+                    continue
+                out.append(AF(c, "Lrat:CarrierAggregationFunction", attr, f"adv.{attr}", attr, a.get(attr), group=grp,
+                              current=a.get(attr), model_default=_model_default(c, "Lrat:CarrierAggregationFunction", attr),
+                              required=False))
         for dn in _cells(c):
-            ci = cinfo(c, dn)
-            out.append(F(ckey("cell", dn), f"Aggregate {cell_title(ci)}", "bool", True, help=cell_sub(ci)))
-        q = "Lrat:EUtranCellRelation"
-        e = c.mom.enum_def(c.attr_def(q, "sCellCandidate").get("type") or {}) or {}
-        asm = feature_state(c, "asm")
-        desc = {m["name"]: _summary(m.get("description"), 220) for m in e.get("members", [])}
-        opts = [opt("ALLOWED", "Downlink and uplink", desc.get("ALLOWED")),
-                opt("ONLY_ALLOWED_FOR_DL", "Downlink only", desc.get("ONLY_ALLOWED_FOR_DL")),
-                opt("AUTO", "Let Automatic SCell Management decide", desc.get("AUTO"),
-                    disabled=None if asm["active"] and asm["operable"] else f"Automatic SCell Management is {asm['text']} here: "
-                    "the model says 'Feature being inoperable is the same as NOT_ALLOWED'.")]
-        out.append(F("scell", "Use the other cells as secondary cells for", "choice", "ALLOWED", options=opts,
-                     doc={"q": q, "attr": "sCellCandidate"},
-                     help="Set on every relation between the chosen cells (EUtranCellRelation.sCellCandidate)."))
-        out.append(F("features", "Activate the CA features that are licensed but switched off", "bool", True,
-                     help="Only features whose licence is installed are activated; the review lists each one with its state."))
-        if any(str(c.a(dn).get("noOfChannelSelectionSets")) == "0" and c.a(dn).get("administrativeState") == "UNLOCKED"
-               for dn in _cells(c)):
-            out.append(F("apply_now", "Lock and unlock cells whose PUCCH resources for CA change, so it takes effect now",
-                         "bool", True, help="noOfChannelSelectionSets takes effect at cell lock/unlock (model)."))
+            ca = c.a(dn)
+            for attr, deps in CELL_ADV:
+                ad = c.attr_def(c.q(dn), attr)
+                if not ad or ad.get("readOnly") or ad.get("restricted") or attr not in ca:
+                    continue
+                out.append(AF(c, c.q(dn), attr, f"cell.{_rdn(dn)}.{attr}", f"{_rdn(dn)} · {attr}", ca.get(attr), group="adv_cell",
+                              current=ca.get(attr), model_default=_model_default(c, c.q(dn), attr), required=False))
+        cells, pairs = _ca_pairs(c)
+        fq_seen = set()
+        for k, x in pairs.items():
+            if x["disabled"]:
+                continue
+            S = cells[x["s"]]
+            rel = None
+            if x["rel"]:
+                rel = next(d for fr in c.kids(x["p"], "EUtranFreqRelation") for d in c.kids(fr, "EUtranCellRelation") if rid(d) == x["rel"]
+                           and c.a(d).get("neighborCellRef") == x["s"])
+            cur = c.a(rel).get("sCellPriority") if rel else None
+            dflt = _model_default(c, "Lrat:EUtranCellRelation", "sCellPriority")
+            out.append(AF(c, "Lrat:EUtranCellRelation", "sCellPriority", f"prio.{k}", f"{_rdn(x['p'])} → {_rdn(x['s'])} · sCellPriority",
+                          cur if cur is not None else dflt, group="adv_prio", current=cur, model_default=dflt, required=False))
+            fk = f"{_rdn(x['p'])}|{S['earfcn']}"
+            if fk in fq_seen:
+                continue
+            fq_seen.add(fk)
+            fr = next((d for d in c.kids(x["p"], "EUtranFreqRelation")
+                       if str(c.a(c.a(d).get("eutranFrequencyRef")).get("arfcnValueEUtranDl")) == str(S["earfcn"])), None)
+            cur = c.a(fr).get("caFreqPriority") if fr else None
+            dflt = _model_default(c, "Lrat:EUtranFreqRelation", "caFreqPriority")
+            out.append(AF(c, "Lrat:EUtranFreqRelation", "caFreqPriority", f"fprio.{fk}",
+                          f"{_rdn(x['p'])} → EARFCN {S['earfcn']} · caFreqPriority", cur if cur is not None else dflt, group="adv_prio",
+                          current=cur, model_default=dflt, required=False))
+        out.append(F("apply_now", "Lock and unlock the cells a changed setting needs, so it takes effect now", "bool", True,
+                     group="adv_apply", help="Only cells that are on the air and whose settings say 'takes effect: cell lock/unlock' "
+                     "(or next unlock) are locked, and each is put back afterwards. Unticked, those settings wait for the next lock/unlock."))
         return out
 
+    def fields(self, c, t):
+        cells, pairs = _ca_pairs(c)
+        asm = feature_state(c, "asm")
+        e = c.mom.enum_def(c.attr_def("Lrat:EUtranCellRelation", "sCellCandidate").get("type") or {}) or {}
+        desc = {m["name"]: _summary(m.get("description"), 200) for m in e.get("members", [])}
+        opts = [opt(val, lbl, desc.get(val), disabled=(f"Automatic SCell Management is {asm['text']} here: the model says 'Feature "
+                                                     "being inoperable is the same as NOT_ALLOWED'."
+                                                     if val == "AUTO" and not (asm["active"] and asm["operable"]) else None))
+                for val, lbl in SCELL_OPTS]
+        value: dict[str, Any] = {"pcells": {_rdn(dn): True for dn in cells}, "pairs": {}}
+        info = {}
+        for k, x in pairs.items():
+            dflt = "NOT_ALLOWED" if x["disabled"] else x["now"] if x["now"] in ("ALLOWED", "ONLY_ALLOWED_FOR_DL") else "ALLOWED"
+            value["pairs"][k] = dflt
+            info[k] = {kk: x[kk] for kk in ("disabled", "now", "rel", "creates")}
+        rows = [{"value": _rdn(dn), "label": cell_title(ci), "sub": cell_sub(ci),
+                 "state": {"text": f"{str(ci['admin']).lower()}, {str(ci['oper']).lower()}",
+                           "tone": "good" if (ci["admin"], ci["oper"]) == ("UNLOCKED", "ENABLED") else "warning"}}
+                for dn, ci in cells.items()]
+        return [F("pairs", "Primary cells and their secondary cells", "pairs", value, rows=rows, options=opts, pairs=info,
+                  doc={"q": "Lrat:EUtranCellRelation", "attr": "sCellCandidate"},
+                  help="Tick a cell to use it as a PCell, then choose for each other cell whether it can be its SCell. A relation "
+                       "per pair (EUtranCellRelation.sCellCandidate) is created or changed.")] + self._adv_fields(c)
+
     def _plan(self, c, t, v, p):
-        sel = [dn for dn in _cells(c) if v.bool(ckey("cell", dn), True)]
-        if len(sel) < 2:
-            p.err("Choose at least two cells.", ckey("cell", _cells(c)[0]))
-            return
-        info = {dn: cinfo(c, dn, live=True) for dn in sel}
-        freqs = sorted({ci["earfcn"] for ci in info.values() if ci["earfcn"] is not None})
-        if len(freqs) < 2:
-            p.err(f"The chosen cells all use EARFCN {freqs[0] if freqs else '?'}: carrier aggregation needs cells on "
-                  "different frequencies.")
-            return
-        mode = v.choice("scell", {"ALLOWED", "ONLY_ALLOWED_FOR_DL", "AUTO"}, default="ALLOWED")
-        if not mode:
-            return
+        cells, pairs = _ca_pairs(c)
+        pv = v.v.get("pairs") if isinstance(v.v.get("pairs"), dict) else {}
+        pc = pv.get("pcells") if isinstance(pv.get("pcells"), dict) else {_rdn(dn): True for dn in cells}
+        modes = pv.get("pairs") if isinstance(pv.get("pairs"), dict) else {}
+        valid = {m for m, _ in SCELL_OPTS}
         asm = feature_state(c, "asm", live=True)
-        if mode == "AUTO" and not (asm["active"] and asm["operable"]):
-            p.err(f"Automatic SCell Management is {asm['text']}: AUTO would act as NOT_ALLOWED (model).", "scell")
-            return
+        active: list[tuple[str, str, str]] = []      # (pcell, scell, mode) that are SCell candidates
+        offs: list[tuple[str, str]] = []             # existing relations to set NOT_ALLOWED
+        for k, x in pairs.items():
+            if not pc.get(_rdn(x["p"])):
+                continue
+            mode = modes.get(k) or ("NOT_ALLOWED" if x["disabled"] else "ALLOWED")
+            if mode not in valid:
+                p.err(f"{k}: not one of the choices.", "pairs")
+                continue
+            if mode == "NOT_ALLOWED":
+                if x["rel"] and x["now"] != "NOT_ALLOWED":
+                    offs.append((x["p"], x["s"]))
+                continue
+            if x["disabled"]:
+                p.err(f"{_rdn(x['p'])} → {_rdn(x['s'])}: {x['disabled']}", "pairs")
+                continue
+            if mode == "AUTO" and not (asm["active"] and asm["operable"]):
+                p.err(f"{_rdn(x['p'])} → {_rdn(x['s'])}: Automatic SCell Management is {asm['text']}, so AUTO would act as "
+                      "NOT_ALLOWED (model).", "pairs")
+                continue
+            active.append((x["p"], x["s"], mode))
+        # the features the chosen pairs need (listed first, so the values step shows them while you choose)
+        lic_blocked = [x for x in pairs.values() if x["disabled"] and "FDD-TDD" in x["disabled"] and pc.get(_rdn(x["p"]))]
+        if lic_blocked:
+            need_feature(c, p, "ca_fddtdd", f"the FDD + TDD pairs ({len(lic_blocked)} shown as blocked)", False)
+        if active:
+            need_feature(c, p, "ca", "carrier aggregation", True)
+            mixed = [(a, b) for a, b, _ in active if cells[a]["duplex"] != cells[b]["duplex"]]
+            if mixed:
+                need_feature(c, p, "ca_fddtdd", "aggregating FDD with TDD cells", True)
+                p.derive("FDD + TDD", ", ".join(f"{_rdn(a)} ({cells[a]['duplex']}) → {_rdn(b)} ({cells[b]['duplex']})" for a, b in mixed),
+                         "These pairs mix FDD and TDD: that needs its own feature, Carrier Aggregation FDD-TDD, on top of Carrier "
+                         "Aggregation.")
+            ncc = max(1 + len({cells[b]["earfcn"] for a2, b, _ in active if a2 == a}) for a, _, _ in active)
+            for k in range(3, min(ncc, 7) + 1):
+                need_feature(c, p, CC_FEATURE[k], f"{k} component carriers (a PCell with {ncc - 1} SCell frequencies)", True)
+            if ncc > 2:
+                p.derive("Component carriers", ncc, "The most carriers one PCell aggregates: itself plus one per distinct SCell EARFCN.")
+            if any(m == "ALLOWED" for _, _, m in active):
+                need_feature(c, p, "ca_ul", "uplink carrier aggregation on the 'DL + UL' pairs (without it they work in the "
+                                            "downlink only)", False)
+        r = Rel(c, p, "main")
+        p.phase("main", "Create the frequencies and relations, set the SCell candidates and CA settings")
         plmn, enbid = enb_ident(c)
-        if enbid is None or not plmn:
+        if active and (enbid is None or not plmn):
             p.err("ENodeBFunction has no eNBId / eNodeBPlmnId.")
             return
-        r = Rel(c, p, "main")
-        p.phase("main", "Create the frequencies and relations, mark the secondary-cell candidates")
-        for dn in sel:
+        for dn in sorted({a for a, _, _ in active} | {b for _, b, _ in active}):
             r.own(dn)
-        pairs, made, skipped = [], [], []
-        for a_dn in sel:
-            for b_dn in sel:
-                if a_dn == b_dn:
-                    continue
-                A, B = info[a_dn], info[b_dn]
-                if A["earfcn"] == B["earfcn"]:
-                    skipped.append(f"{A['name']} and {B['name']}")
-                    continue
-                fq = r.freq(B["earfcn"])
-                fr = fq and r.freq_rel(a_dn, fq, B["earfcn"])
-                if not fr:
-                    continue
-                rel_id = f"{plmn_compact(plmn)}-{enbid}-{B['cellId']}"
-                rel, created = r.cell_rel(fr, b_dn, rel_id, {"sCellCandidate": mode},
-                                          f"Relation {A['name']} → {B['name']} (SCell candidate)")
-                if not rel:
-                    continue
-                if created:
-                    made.append(rel)
-                else:
-                    cur = c.read(rel)
-                    p.set(rel, {"sCellCandidate": mode}, cur, label=f"Relation {A['name']} → {B['name']}")
-                pairs.append(f"{A['name']} → {B['name']}")
-        if skipped:
-            p.note("Same EARFCN, not aggregated (they are the same carrier): " + "; ".join(sorted(set(skipped))) + ".")
-        if made:
-            p.derive("New cell relations", f"{len(made)}, named <MCC><MNC>-<eNB ID>-<cell ID>",
-                     "One relation per direction, so each cell can be the primary cell (PCell) and use the others as SCells. "
-                     "Handover stays allowed on them (isHoAllowed, model default true).")
-        p.derive("sCellCandidate", mode, "The model: " + _desc(c, "Lrat:EUtranCellRelation", "sCellCandidate", 200)
-                 + (" The default AUTO only works with Automatic SCell Management, which is " + asm["text"] + " here ('Feature "
-                    "being inoperable is the same as NOT_ALLOWED')." if mode != "AUTO" else ""))
-        # cell attributes the model ties to CA: PUCCH channel-selection sets for the PCell's SCell HARQ feedback
-        apply_now = v.bool("apply_now", True)
-        for dn in sel:
-            ci = info[dn]
-            if str(ci["a"].get("noOfChannelSelectionSets")) == "0":
-                n = _model_default(c, c.q(dn), "noOfChannelSelectionSets")
-                p.set(dn, {"noOfChannelSelectionSets": n}, ci["a"], label=f"{ci['name']} PUCCH resources for CA")
-                p.derive(f"{ci['name']} noOfChannelSelectionSets", f"0 → {n}",
-                         "The model: 'can be set to 0 if the cell is not used as PCell for Carrier Aggregation'; this cell now is "
-                         f"one, so it gets the model default ({n}). Takes effect at cell lock/unlock.")
-                if ci["admin"] == "UNLOCKED" and apply_now:
-                    p.lock(dn, ci["name"], "noOfChannelSelectionSets takes effect at cell lock/unlock (model): the task locks the "
-                                           "cell and puts it back so the PUCCH resources apply now.")
-                elif ci["admin"] == "UNLOCKED":
-                    p.warn(f"{ci['name']}: noOfChannelSelectionSets takes effect at the next lock/unlock of the cell.")
-        tdd = [info[d] for d in sel if not info[d]["fdd"]]
+        per_p: dict[str, list[str]] = {}
+        made = 0
+        for a, b, mode in active:
+            A, B = cells[a], cells[b]
+            fq = r.freq(B["earfcn"])
+            fr = fq and r.freq_rel(a, fq, B["earfcn"])
+            if not fr:
+                continue
+            rel, created = r.cell_rel(fr, b, f"{plmn_compact(plmn)}-{enbid}-{B['cellId']}", {"sCellCandidate": mode},
+                                      f"Relation {A['name']} → {B['name']} (SCell candidate, {mode})")
+            if rel and not created:
+                p.set(rel, {"sCellCandidate": mode}, c.read(rel), label=f"Relation {A['name']} → {B['name']}")
+            made += created
+            lbl = dict(SCELL_OPTS)[mode]
+            per_p.setdefault(_rdn(a), []).append(f"{_rdn(b)} ({lbl}{', new' if created else ''})")
+        for a, b in offs:
+            x = pairs[f"{_rdn(a)}|{_rdn(b)}"]
+            rel = next(d for fr in c.kids(a, "EUtranFreqRelation") for d in c.kids(fr, "EUtranCellRelation")
+                       if rid(d) == x["rel"] and c.a(d).get("neighborCellRef") == b)
+            p.set(rel, {"sCellCandidate": "NOT_ALLOWED"}, c.read(rel), label=f"Relation {_rdn(a)} → {_rdn(b)}: not an SCell any more")
+        for pk, lst in per_p.items():
+            p.derive(f"PCell {pk}", "SCells: " + ", ".join(lst), "Your choice. One EUtranCellRelation per pair under the PCell's "
+                     "frequency relation to the SCell's EARFCN; handover stays allowed on it (isHoAllowed, model default true).")
+        if active:
+            p.derive("sCellCandidate", ", ".join(sorted({m for _, _, m in active})),
+                     "The model: " + _desc(c, "Lrat:EUtranCellRelation", "sCellCandidate", 200)
+                     + f" The model default AUTO needs Automatic SCell Management, which is {asm['text']} here.")
+        # advanced settings: only what you changed
+        n_adv = self._plan_adv(c, v, p, r, cells, pairs, {a for a, _, _ in active})
+        tdd = [cells[d] for d in {a for a, _, _ in active} | {b for _, b, _ in active} if not cells[d]["fdd"]]
         if len({(x["a"].get("subframeAssignment"), x["a"].get("specialSubframePattern")) for x in tdd}) > 1:
             p.warn("The chosen TDD cells use different subframe assignments / special subframe patterns: TDD cells on one "
                    "baseband must use the same frame configuration (Tasks: Change the TDD frame configuration).", "danger")
-        # features
-        act = v.bool("features", True)
-        need_feature(c, p, "ca", "carrier aggregation", act, True)
-        dup = {ci["duplex"] for ci in info.values()}
-        if dup == {"FDD", "TDD"}:
-            need_feature(c, p, "ca_fddtdd", "aggregating FDD with TDD cells", act, True)
-            p.derive("FDD + TDD", ", ".join(f"{ci['name']} {ci['duplex']}" for ci in info.values()),
-                     "The chosen cells mix FDD and TDD: that needs its own feature, Carrier Aggregation FDD-TDD, on top of "
-                     "Carrier Aggregation.")
-            fts = c.a(f"{ENB},CarrierAggregationFunction=1").get("fddTddSCellPriority")
-            if fts:
-                p.note(f"CarrierAggregationFunction=1.fddTddSCellPriority is {fts} (left as it is): "
-                       + _desc(c, "Lrat:CarrierAggregationFunction", "fddTddSCellPriority", 160))
-        ncc = len(freqs)
-        for k in range(3, min(ncc, 7) + 1):
-            need_feature(c, p, CC_FEATURE[k], f"aggregating {k} carriers (the chosen cells use {ncc} frequencies)", act, True)
-        if ncc > 2:
-            p.derive("Component carriers", ncc, "One per distinct EARFCN among the chosen cells; more than two needs the nCC "
-                                                "extension features listed below.")
-        if mode == "ALLOWED":
-            need_feature(c, p, "ca_ul", "uplink carrier aggregation; without it CA works in the downlink only", act, False)
-        for ci in info.values():
+        for dn in sorted({a for a, _, _ in active} | {b for _, b, _ in active}):
+            ci = cells[dn]
             if (ci["admin"], ci["oper"]) != ("UNLOCKED", "ENABLED"):
                 p.warn(f"{cell_title(ci)} is {str(ci['admin']).lower()} / {str(ci['oper']).lower()}: it takes part in carrier "
                        "aggregation only once it is unlocked and enabled.")
-        p.summary = (f"Carrier aggregation between {', '.join(cell_title(info[d]) for d in sel)}: "
-                     f"{len(pairs)} secondary-cell relation{'s' if len(pairs) != 1 else ''} ({mode}).")
-        p.note("UEs aggregate only band combinations they support (3GPP CA band combinations), and the cells must cover the "
-               "same area: the SCell is used where the UE hears it well enough.")
-        p.note("CarrierAggregationFunction=1 (SCell selection and activation thresholds) is left at its current values.")
+        parts = []
+        if active:
+            parts.append(f"{len(active)} PCell → SCell pair{'s' if len(active) != 1 else ''} on {len(per_p)} PCell{'s' if len(per_p) != 1 else ''}"
+                         + (f" ({made} new relation{'s' if made != 1 else ''})" if made else ""))
+        if offs:
+            parts.append(f"{len(offs)} relation{'s' if len(offs) != 1 else ''} no longer an SCell")
+        if n_adv:
+            parts.append(f"{n_adv} advanced setting change{'s' if n_adv != 1 else ''}")
+        if not parts:
+            if not any(not x["disabled"] for x in pairs.values()):
+                p.err("No two of these cells can be aggregated here: " + next(iter(pairs.values()))["disabled"], "pairs")
+            else:
+                p.err("Tick at least one PCell with an SCell, or change an advanced setting.", "pairs")
+            return
+        p.summary = "Carrier aggregation: " + "; ".join(parts) + "."
+        if active:
+            p.note("UEs aggregate only band combinations they support (3GPP CA band combinations), and the cells must cover the "
+                   "same area: the SCell is used where the UE hears it well enough.")
+
+    def _plan_adv(self, c: Ctx, v: Vals, p: Plan, r: Rel, cells: dict, pairs: dict, pcells: set) -> int:
+        """The advanced settings you changed (and only those); returns how many."""
+        fields = {f["key"]: f for f in self._adv_fields(c)}
+        n = 0
+        relock: dict[str, list[str]] = {}       # cell -> settings that need its lock/unlock to take effect
+
+        def deps_need(attr: str, deps: list[str], key: str, val: Any = None) -> None:
+            """The model's 'only takes effect when ... is active' for a changed setting; with 'a|b' either feature will do
+            (the one that is active, else a licensed one to activate; GLOBAL_EVALUATION asks for Global SCell Evaluation)."""
+            for d in deps:
+                alts = d.split("|")
+                if val == "GLOBAL_EVALUATION":
+                    alts = sorted(alts, key=lambda x: x != "gse")
+                if len(alts) > 1:
+                    if any(feature_state(c, x)["active"] for x in alts):
+                        continue
+                    alts = sorted(alts, key=lambda x: not feature_state(c, x)["licensed"])
+                need_feature(c, p, alts[0], f"the {attr} setting", True, field=key)
+
+        def takes(q: str, attr: str) -> str:
+            return str(c.attr_def(q, attr).get("takesEffect") or "").lower()
+
+        # CarrierAggregationFunction
+        if CAF in c.mos:
+            cur = c.read(CAF)
+            want: dict[str, Any] = {}
+            for attr, grp, deps in CA_ADV:
+                f = fields.get(f"adv.{attr}")
+                if not f:
+                    continue
+                nv = _adv_val(v, f, cur.get(attr))
+                if nv is None or _same(cur.get(attr), nv):
+                    continue
+                want[attr] = nv
+                deps_need(attr, deps, f["key"], nv)
+                if any(x in takes("Lrat:CarrierAggregationFunction", attr) for x in RELOCK):
+                    for dn in cells:
+                        relock.setdefault(dn, []).append(attr)
+            merged = {**cur, **want}
+            if "fddTddSCellPriority" in want and any(r["key"] in ("CXC4012097", "CXC4012111") and r["usable"] for r in p.features) \
+                    or "fddTddSCellPriority" in want and any(feature_state(c, k, live=True)["active"] for k in ("csp", "gse")):
+                p.warn("fddTddSCellPriority: the model says 'If Configurable SCell Priority or Global SCell Evaluation is active, this "
+                       "attribute has no impact.'")
+            for th, hy, txt in (("sCellActDeactDataThres", "sCellActDeactDataThresHyst", "when sCellActDeactDataThres is not -1"),
+                                ("sCellActDeactUlDataThresh", "sCellActDeactUlDataThreshHyst", "")):
+                if (th in want or hy in want) and _int(merged.get(th)) not in (None, -1) and _int(merged.get(hy)) is not None \
+                        and _int(merged[hy]) > _int(merged[th]):
+                    p.err(f"The model: '{hy} <= {th}' {txt}".strip() + ".", f"adv.{hy}")
+            if want and p.set(CAF, want, cur, label="CarrierAggregationFunction=1"):
+                n += len(want)
+        # per cell
+        for dn in cells:
+            cur = c.read(dn)
+            want = {}
+            for attr, deps in CELL_ADV:
+                f = fields.get(f"cell.{_rdn(dn)}.{attr}")
+                if not f:
+                    continue
+                nv = _adv_val(v, f, cur.get(attr))
+                if nv is None or _same(cur.get(attr), nv):
+                    continue
+                want[attr] = nv
+                deps_need(attr, deps, f["key"])
+                if any(x in takes(c.q(dn), attr) for x in RELOCK):
+                    relock.setdefault(dn, []).append(attr)
+            if dn in pcells and str(cur.get("noOfChannelSelectionSets")) == "0" and "noOfChannelSelectionSets" not in want:
+                nd = _model_default(c, c.q(dn), "noOfChannelSelectionSets")
+                want["noOfChannelSelectionSets"] = nd
+                relock.setdefault(dn, []).append("noOfChannelSelectionSets")
+                n -= 1   # worked out, not one of yours
+                p.derive(f"{_rdn(dn)} noOfChannelSelectionSets", f"0 → {nd}", "The model: 'can be set to 0 if the cell is not used "
+                         f"as PCell for Carrier Aggregation'; it is a PCell now, so it gets the model default ({nd}).")
+            if want and p.set(dn, want, cur, label=f"{cells[dn]['name']} CA settings"):
+                n += len(want)
+        # priorities (Configurable SCell Priority): on relations that exist or that this plan creates
+        def put_new(dn: str, attr: str, val: Any) -> None:
+            r.new[dn][attr] = val
+            for ph in p.phases:
+                for ch in ph.get("changes") or []:
+                    if ch["dn"] == dn and ch["op"] == "create":
+                        ch["attrs"][attr] = val
+            for d in p.diff:
+                if d["dn"] == dn and d["op"] == "create":
+                    d["attrs"] = [a for a in d["attrs"] if a["name"] != attr] + [{"name": attr, "old": None, "new": val}]
+            for it in p.verify:
+                if it["dn"] == dn and it.get("exists"):
+                    it["attrs"][attr] = val
+
+        def base_of(f: dict) -> Any:
+            return f.get("current") if f.get("current") is not None else f.get("model_default")
+
+        for key, f in fields.items():
+            if not key.startswith(("prio.", "fprio.")):
+                continue
+            nv = _adv_val(v, f, base_of(f))
+            if nv is None or _same(base_of(f), nv):
+                continue
+            if key.startswith("prio."):
+                x = pairs[key[5:]]
+                fq = next((d for d in r.kids(EUNET, "EUtranFrequency")
+                           if str(r.attrs(d).get("arfcnValueEUtranDl")) == str(cells[x["s"]]["earfcn"])), None)
+                fr = next((d for d in r.kids(x["p"], "EUtranFreqRelation") if fq and r.attrs(d).get("eutranFrequencyRef") == fq), None)
+                rel = next((d for d in r.kids(fr, "EUtranCellRelation") if r.attrs(d).get("neighborCellRef") == x["s"]), None) if fr else None
+                attr, what = "sCellPriority", f"Relation {_rdn(x['p'])} → {_rdn(x['s'])}"
+                if not rel:
+                    p.err(f"{what} does not exist: make {_rdn(x['s'])} an SCell of {_rdn(x['p'])} first.", key)
+                    continue
+            else:
+                prdn, ear = key[6:].rsplit("|", 1)
+                pdn = f"{ENB},{prdn}"
+                fq = next((d for d in r.kids(EUNET, "EUtranFrequency") if str(r.attrs(d).get("arfcnValueEUtranDl")) == ear), None)
+                rel = next((d for d in r.kids(pdn, "EUtranFreqRelation") if fq and r.attrs(d).get("eutranFrequencyRef") == fq), None)
+                attr, what = "caFreqPriority", f"Frequency relation {prdn} → EARFCN {ear}"
+                if not rel:
+                    p.err(f"{what} does not exist: make a cell on EARFCN {ear} an SCell of {prdn} first.", key)
+                    continue
+            if rel in r.new:
+                put_new(rel, attr, nv)
+                n += 1
+            elif p.set(rel, {attr: nv}, c.read(rel), label=f"{what} priority"):
+                n += 1
+            deps_need(attr, ["csp"], key)
+        # settings that take effect at cell lock/unlock
+        apply_now = v.bool("apply_now", True)
+        for dn, attrs in relock.items():
+            ci = cells[dn]
+            if ci["admin"] != "UNLOCKED":
+                continue
+            names = ", ".join(sorted(set(attrs)))
+            if apply_now:
+                p.lock(dn, ci["name"], f"{names}: the model says it takes effect at cell lock/unlock (or the next unlock); the task "
+                                       "locks the cell and puts it back so it applies now.")
+            else:
+                p.warn(f"{ci['name']}: {names} take effect at the next lock/unlock of the cell (you chose not to lock it now).")
+        return n
 
 
 # ======================================================================= X2 neighbour eNodeB
@@ -835,7 +1001,7 @@ class NeighbourEnb(RanTask):
                          "and the route its router has towards the neighbour.")
         p.summary = f"Neighbour eNB {enb_id} ({plmn_txt(plmn)})" + (f" at {ip}" if ip else "")
         if mode == "x2only":
-            need_feature(c, p, "anr", "letting ANR add the neighbour cells and relations", False, True)
+            need_feature(c, p, "anr", "letting ANR add the neighbour cells and relations", True)
             p.summary += ": X2 link only; ANR adds the cells and relations."
             p.note("The model: EUtranFrequency is 'also created automatically at X2 link setup with neighbor eNB'. ANR "
                    "(AnrFunctionEUtran) adds the neighbour's cells and the relations when UEs report them"
@@ -932,7 +1098,7 @@ class NeighbourEnb(RanTask):
         p.derive("Handover relations", f"{n_rel} (isHoAllowed true)", "One EUtranCellRelation per ticked cell and neighbour cell, under "
                  "the frequency relation to the neighbour's EARFCN. The model: isHoAllowed — '" + _desc(c, "Lrat:EUtranCellRelation", "isHoAllowed", 120) + "'")
         p.summary += f": {len(ext_cells)} cell{'s' if len(ext_cells) != 1 else ''} and {n_rel} handover relation{'s' if n_rel != 1 else ''}."
-        need_feature(c, p, "anr", "ANR keeping the relations up to date; X2 handover works without it", False, False)
+        need_feature(c, p, "anr", "ANR keeping the relations up to date; X2 handover works without it", False, default=False)
         if c.a(ENB).get("x2SetupTwoWayRelations"):
             p.note("x2SetupTwoWayRelations is on: at X2 setup this node also creates relations for the neighbour information "
                    "the other eNodeB sends (model).")
@@ -1184,12 +1350,12 @@ class Endc(RanTask):
             out.append(F(ckey("anchor", dn), f"Anchor {cell_title(ci)}", "bool", True, group="anchors", help=cell_sub(ci)))
         out += [F("uli", "Show the 5G indicator in the anchor cells (upperLayerIndication in SIB2)", "bool", True, group="anchors",
                   doc={"q": "Lrat:EUtranCellFDD", "attr": "primaryUpperLayerInd"}),
-                F("feature", "Activate the EN-DC feature if it is licensed but switched off", "bool", True, group="anchors"),
                 F("unlock", "Bring the X2 link up right away", "bool", True, group="anchors",
                   help="The X2 termination point is created locked (its address can only be set while locked) and unlocked last.")]
         return out
 
     def _plan(self, c, t, v, p):
+        need_feature(c, p, "endc", "EN-DC", True)
         mode = v.choice("mode", {"local", "external"}, default="external")
         if not mode:
             return
@@ -1451,7 +1617,6 @@ class Endc(RanTask):
                    "connections).")
             p.raise_to("service")
         # 6) the feature, then the X2 link up
-        need_feature(c, p, "endc", "EN-DC", v.bool("feature", True), True)
         if v.bool("unlock", True) and (tp not in c.mos or c.a(tp).get("administrativeState") != "UNLOCKED") and not p.locks:
             p.phase("services", "Bring the EN-DC X2 link up", role="services")
             p.set(tp, {"administrativeState": "UNLOCKED"}, {"administrativeState": c.a(tp).get("administrativeState") or "LOCKED"},
@@ -1567,7 +1732,6 @@ class Modulation(RanTask):
                       options=[opt(k, lbl) for k, lbl in DL_OPTS], doc={"q": qn, "attr": "ul256QamEnabled"})]
             for du in nr:
                 out.append(F(f"nrcell.{rid(du)}", f"Change NRCellDU={rid(du)}", "bool", True))
-        out.append(F("features", "Activate the licensed modulation features that are switched off", "bool", True))
         return out
 
     def _plan(self, c, t, v, p):
@@ -1577,7 +1741,16 @@ class Modulation(RanTask):
         nul = v.choice("nr_ul", {k for k, _ in DL_OPTS}, required=False, default="keep") if c.of("NRCellDU") else "keep"
         if p.errors:
             return
-        act = v.bool("features", True)
+        # the licences the chosen modulation needs, first (the values step lists them while you choose)
+        if dl == "256":
+            need_feature(c, p, "dl256", "downlink 256-QAM", True, field="dl")
+        if ul in ("64", "256"):
+            need_feature(c, p, "ul64", "uplink 64-QAM", True, field="ul")
+        if ul == "256":
+            need_feature(c, p, "ul256", "uplink 256-QAM", True, field="ul")
+        if nul == "256" and c.of("NRCellDU"):
+            need_feature(c, p, "nr_ul256", "NR uplink 256-QAM (model: 'Only applicable if license for 256QamUlLowMidBand is present')",
+                         True, field="nr_ul")
         apply_now = v.bool("apply_now", True)
         sel = [dn for dn in _cells(c) if v.bool(ckey("cell", dn), True)]
         nsel = [du for du in c.of("NRCellDU") if v.bool(f"nrcell.{rid(du)}", True)]
@@ -1613,12 +1786,7 @@ class Modulation(RanTask):
             if ul == "256" and _int(a.get("puschPwrOffset256qam")) == 0:
                 p.note(f"{ci['name']}: puschPwrOffset256qam is 0 dB (left as it is). The model: '" +
                        _desc(c, q, "puschPwrOffset256qam", 140) + "'")
-        if dl == "256":
-            need_feature(c, p, "dl256", "downlink 256-QAM", act, True)
-        if ul in ("64", "256"):
-            need_feature(c, p, "ul64", "uplink 64-QAM", act, True)
         if ul == "256":
-            need_feature(c, p, "ul256", "uplink 256-QAM", act, True)
             p.derive("UL 256-QAM", "ul64qamEnabled true + ul256qamEnabled true", "Uplink 256-QAM is configured on top of uplink 64-QAM.")
         if ul == "16":
             p.derive("UL 16-QAM", "ul64qamEnabled false, ul256qamEnabled false", "Without 64-QAM the uplink uses at most 16-QAM.")
@@ -1642,8 +1810,6 @@ class Modulation(RanTask):
                 nr_changed.append(du)
                 if "dl256QamEnabled" in {k for d in p.diff if d["dn"] == du for k in (x["name"] for x in d["attrs"])}:
                     p.lock(du, f"NRCellDU={rid(du)}", "The model: dl256QamEnabled 'Value can only be changed if administrativeState is LOCKED'.")
-        if nul == "256" and nsel:
-            need_feature(c, p, "nr_ul256", "NR uplink 256-QAM (model: 'Only applicable if license for 256QamUlLowMidBand is present')", act, True)
         if not c.of("NRCellDU"):
             p.note("NR: not applicable, this node has no NR cells (add NR with the NR wizard on the Radio page).")
         parts = []
