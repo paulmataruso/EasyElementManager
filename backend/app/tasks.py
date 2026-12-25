@@ -67,7 +67,7 @@ SNMP = f"{ME},SystemFunctions=1,SysM=1,Snmp=1"
 CAP_CANDIDATE = "urn:ietf:params:netconf:capability:candidate:1.0"
 CAP_CONFIRMED = "urn:ietf:params:netconf:capability:confirmed-commit:1.1"
 RUNS_KEY = "tasks.runs"
-ORDER = {"lock": 10, "prepare": 20, "check": 30, "main": 40, "action": 45, "fixup": 50, "services": 55,
+ORDER = {"lock": 10, "prepare": 20, "check": 30, "main": 40, "action": 45, "fixup": 50, "features": 52, "services": 55,
          "mgmt": 60, "restore": 80, "cleanup": 85}
 PHASE_TITLES = {"prepare": "Create what the change needs first", "main": "Apply the change", "cleanup": "Clean up",
                 "services": "Point the services at their addresses", "mgmt": "Move management"}
@@ -647,6 +647,8 @@ class Plan:
         self.summary = ""
         self.layout: dict | None = None   # task specific before/after view
         self.memo: dict[str, str] = {}
+        self.derived: list[dict] = []     # values the task worked out for the user: {label, value, why}
+        self.features: list[dict] = []    # licensed features the change relies on, with their state
 
     # -- messages
     def err(self, text: str, field: str | None = None) -> None:
@@ -660,6 +662,12 @@ class Plan:
     def note(self, text: str) -> None:
         if text not in self.notes:
             self.notes.append(text)
+
+    def derive(self, label: str, value: Any, why: str) -> None:
+        """A value the task chose for the user, shown on the review step with the reason."""
+        row = {"label": label, "value": value if isinstance(value, str) else _fmt(value), "why": why}
+        if row not in self.derived:
+            self.derived.append(row)
 
     def raise_to(self, level: str) -> None:
         rank = {"none": 0, "service": 1, "connection": 2}
@@ -765,12 +773,13 @@ class Plan:
                 "phases": phases, "diff": self.diff, "verify": self.verify, "warnings": self.warnings,
                 "errors": self.errors, "notes": self.notes, "locks": self.locks, "disruption": self.disruption,
                 "connection": self.connection, "confirm_text": self.confirm_text, "post": self.post,
-                "layout": self.layout, "stale": sorted(set(self.ctx.stale)), "signature": self.signature()}
+                "layout": self.layout, "derived": self.derived, "features": self.features,
+                "stale": sorted(set(self.ctx.stale)), "signature": self.signature()}
 
 
 # ======================================================================= task registry
 TASKS: dict[str, "Task"] = {}
-CATEGORIES = ["Network moves", "Transport and IP", "Core network (S1)", "LTE cells", "NR cells", "System"]
+CATEGORIES = ["Network moves", "Transport and IP", "Core network (S1)", "LTE cells", "Neighbours, CA and EN-DC", "NR cells", "System"]
 
 
 def register(cls):
@@ -3618,3 +3627,7 @@ class RunBody(PlanBody):
 def run_ep(request: Request, tid: str, body: RunBody):
     return start_run(RT(request), tid, body.target, body.values, body.dry, current_user(request), signature=body.signature,
                      confirm=body.confirm, allow_autodelete=body.allow_autodelete)
+
+
+# the radio network tasks (carrier aggregation, EN-DC, X2 neighbours, modulation) register themselves into TASKS
+from . import tasks_ran  # noqa: E402,F401

@@ -258,12 +258,29 @@ class Codec:
         """
         cfg = etree.Element(f"{{{NC_NS}}}config", nsmap={"xc": NC_NS})
         nodes: dict[tuple, tuple] = {}
+        deleted: set[tuple] = set()
         for ch in changes:
             op = ch["op"]
             dn = normalize_dn(ch["dn"])
             rdns, qs = self.resolve(dn)
             if not qs or qs[-1] is None:
                 raise NetconfError(f"Unknown MO class in DN {dn}")
+            full = tuple(rdns)
+            if op == "delete":
+                # deleting an MO deletes its subtree: a delete under an MO already deleted here adds nothing, and a
+                # delete of an MO whose children were deleted first (an undo of a nested create, newest first) turns
+                # that MO's element into the delete instead of sending a second sibling entry with the same key
+                if any(full[:i] in deleted for i in range(1, len(full) + 1)):
+                    continue
+                deleted.add(full)
+                if full in nodes and nodes[full][0].get(XC + "operation") is None:
+                    el, ns = nodes.pop(full)
+                    for kid in list(el)[1:]:
+                        el.remove(kid)
+                    el.set(XC + "operation", "delete")
+                    for k in [k for k in nodes if k[: len(full)] == full]:
+                        nodes.pop(k)
+                    continue
             parent, pns = cfg, None
             for i, ((simple, val), q) in enumerate(zip(rdns, qs)):
                 key = tuple(rdns[: i + 1])

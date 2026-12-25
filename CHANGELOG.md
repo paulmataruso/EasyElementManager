@@ -35,8 +35,9 @@ First release as **EasyElementManager** (previously "BBU Manager"), a web elemen
   (failsafe, rollback timer), manager self-backup.
 - **Statistics** in **Prometheus and Grafana**: `/metrics` exporter with PM history backfill, five
   provisioned dashboards.
-- **Tasks**: 40 wizard-driven common changes (IP address, VLAN, routes, move all networking to
-  another TN port, management / U-plane / C-plane separation, PLMN, eNB ID, MME, EARFCN, PCI, TAC,
+- **Tasks**: 45 wizard-driven common changes (IP address, VLAN, routes, move all networking to
+  another TN port, management / U-plane / C-plane separation, carrier aggregation, neighbour
+  eNodeBs for X2 handover, EN-DC with an external gNodeB, uplink/downlink modulation per cell, PLMN, eNB ID, MME, EARFCN, PCI, TAC,
   bandwidth, power, NTP, sync priority, SNMP and more). Each run checks the node, takes a backup,
   applies journaled steps, verifies and can be undone; a rehearsal sends nothing.
 - **Hardware discovery and inline prerequisites**: pickers and the create dialog offer hardware
