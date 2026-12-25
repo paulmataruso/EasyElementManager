@@ -14,9 +14,7 @@
   <img alt="Metrics: Prometheus + Grafana" src="https://img.shields.io/badge/metrics-prometheus%20%C2%B7%20grafana-2563eb">
   <img alt="Tested on Baseband 5216, release 20.Q4" src="https://img.shields.io/badge/tested-baseband%205216%20%C2%B7%2020.Q4-0e7490">
   <img alt="License: not yet chosen" src="https://img.shields.io/badge/license-not%20yet%20chosen-64748b">
-  <!-- CI badge: once the repository is on GitHub, replace OWNER/REPO and uncomment:
-  <a href="https://github.com/OWNER/REPO/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg"></a>
-  -->
+  <a href="https://github.com/paulmataruso/EasyElementManager/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/paulmataruso/EasyElementManager/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
 EasyElementManager manages RadioNode baseband units (built and tested against a Baseband 5216,
