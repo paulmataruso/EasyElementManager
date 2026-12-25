@@ -420,7 +420,8 @@ def snapshot(rt, refresh: bool = False, wait: float | None = None) -> dict:
     collection (default: FIRST_WAIT the first time, 10 s on refresh, otherwise 0) and returns the
     last good CLI facts with their age."""
     st = _state(rt.id)
-    stale = not st.ts or time.time() - st.ts > TTL
+    # also stale when the configuration changed (or a change settled) after the last collection
+    stale = not st.ts or time.time() - st.ts > TTL or getattr(rt.node, "changed_ts", 0.0) > st.ts
     if refresh or stale:
         t = _kick(rt, st)
         w = wait if wait is not None else (FIRST_WAIT if not st.ts else 10.0 if refresh else 0.0)

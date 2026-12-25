@@ -6,6 +6,17 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-25
+
+### Fixed
+
+- **Port speed and other live state stayed stale after a change** (e.g. the diagram kept showing
+  1G after a successful change to 10G): the changed MOs were read once, straight after the edit,
+  while the port was still renegotiating, and the node does not notify read-only state such as
+  operOperatingMode. Changed MOs are now re-read about 5, 20 and 60 s after a write; when a value
+  moved, open diagrams reload and the hardware discovery collects the port details again (it also
+  treats its facts as stale after any configuration change, and pages ask again while it refreshes).
+
 ## [2.1.2] - 2026-12-25
 
 ### Fixed

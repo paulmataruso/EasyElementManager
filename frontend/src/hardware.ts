@@ -43,8 +43,9 @@ export function useHardware() {
     setLoading(true)
     loadHardware(force).then((h) => {
       setHw(h); setError(null)
-      // first read still running on the server: ask again shortly
-      if (h.cli?.refreshing && !h.cli.ts) setTimeout(() => loadHardware(true).then(setHw).catch(() => {}), 4000)
+      // a collection is running on the server (first read, expired, or the config changed): this answer is the
+      // previous one, so ask again shortly for the fresh facts
+      if (h.cli?.refreshing) setTimeout(() => loadHardware(true).then(setHw).catch(() => {}), h.cli.ts ? 6000 : 4000)
     }).catch((e) => setError(String(e?.message || e))).finally(() => setLoading(false))
   }, [])
   useEffect(() => { run(false) }, [run])

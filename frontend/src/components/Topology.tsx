@@ -944,7 +944,7 @@ export default function Topology() {
   const g = useAsync(() => api.get<Graph>('/api/topology/graph'), [], { interval: 60000 })
   const timer = useRef<number | undefined>(undefined)
   useEvents((ev) => {
-    if (ev.type !== 'index' && ev.type !== 'journal' && ev.type !== 'event') return
+    if (ev.type !== 'index' && ev.type !== 'journal' && ev.type !== 'event' && ev.type !== 'mo') return
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => g.reload(), 1000)
   })

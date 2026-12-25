@@ -144,6 +144,7 @@ class Node:
                  bind=None) -> None:
         self.settings = settings
         self.hub = hub
+        self.changed_ts = 0.0  # last write, or last time a write's effects settled (see _settle)
         self.data_dir = Path(data_dir) if data_dir else DATA_DIR
         # bind(): selects this device's database / transfer folder in a new thread
         self.bind = bind or (lambda: None)
@@ -642,7 +643,40 @@ class Node:
         jid = db.journal_add("edit", summary, user=user, request=req, before=before, xml=xml,
                              result=reply, ok=True, comment=comment, undo_of=undo_of)
         self.hub.publish({"type": "journal", "id": jid, "ok": True, "summary": summary})
+        self.changed_ts = time.time()
+        self._settle([c["dn"] for c in ch if c["op"] != "delete"])
         return {"ok": True, "journal": jid, "xml": xml, "reply": reply}
+
+    # re-reads after a write, in seconds from the write
+    SETTLE_AT = (5.0, 20.0, 60.0)
+
+    def _settle(self, dns: list[str]) -> None:
+        """Re-read the changed MOs a few times after a write. Read-only state such as operOperatingMode or
+        operationalState settles only after the node has acted on the change (a port renegotiates), and the node
+        does not always notify it, so the read straight after the edit can keep a stale value in the index.
+        When something moved: mark the change (hardware discovery re-collects) and tell open pages."""
+        dns = list(dict.fromkeys(dns))[:50]
+        if not dns:
+            return
+
+        def run():
+            t0 = time.time()
+            for at in self.SETTLE_AT:
+                time.sleep(max(0.0, t0 + at - time.time()))
+                moved = []
+                for dn in dns:
+                    try:
+                        before = dict((self.index.mos.get(dn) or {}).get("a") or {})
+                        after = self.get_mo(dn, children=False)["attributes"]
+                        if any(before.get(k) != v for k, v in after.items()):
+                            moved.append(dn)
+                    except Exception as e:
+                        log.debug("settle re-read of %s failed: %s", dn, e)
+                if moved:
+                    self.changed_ts = time.time()
+                    self.hub.publish({"type": "mo", "dns": moved, "why": "settled after a change"})
+
+        threading.Thread(target=run, daemon=True, name="settle").start()
 
     def undo(self, jid: int, user: str | None) -> dict:
         j = db.one("SELECT * FROM journal WHERE id=?", (jid,))
