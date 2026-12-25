@@ -1,0 +1,75 @@
+/* Top-down layout variant (components/topo/layoutTopdown.ts). Everything is scoped to .tp-canvas.v-topdown:
+   horizontal bands, rows drawn as chips in a centred grid, rowless cards centred in taller tiers. */
+
+/* bands: a horizontal wash, the label on the left (wide), in a rotated strip (medium) or centred on top (phone) */
+.tp-canvas.v-topdown .tp-lane.band {
+  border-radius: 14px;
+  background: linear-gradient(90deg, color-mix(in oklab, var(--surface-3) 32%, transparent), color-mix(in oklab, var(--surface-2) 10%, transparent) 55%, color-mix(in oklab, var(--surface-2) 6%, transparent));
+}
+.tp-canvas.v-topdown.td-lc .tp-lane-head {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 112px; height: auto;
+  flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 7px; padding: 15px 14px;
+  border-bottom: 0; border-right: 1px solid color-mix(in oklab, var(--ink) 6%, transparent);
+}
+.tp-canvas.v-topdown.td-lc .tp-lane-head span { font-size: 12px; font-weight: 600; color: var(--ink-2); line-height: 1.3; }
+.tp-canvas.v-topdown .tp-lane-head b {
+  font: 500 10.5px/16px var(--mono); color: var(--ink-3); padding: 0 6px; min-width: 20px; text-align: center;
+  border-radius: 8px; border: 1px solid var(--hairline-2); background: color-mix(in oklab, var(--ink) 4%, transparent);
+}
+.tp-canvas.v-topdown.td-ls .tp-lane-head {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 26px; height: auto; padding: 12px 0;
+  writing-mode: vertical-rl; transform: rotate(180deg);
+  justify-content: flex-end; align-items: center; gap: 8px;
+  border-bottom: 0; border-left: 1px solid color-mix(in oklab, var(--ink) 6%, transparent);
+}
+.tp-canvas.v-topdown.td-ls .tp-lane-head span { font-size: 11px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.tp-canvas.v-topdown.td-ls .tp-lane-head b { padding: 6px 0; min-width: 0; line-height: 14px; }
+.tp-canvas.v-topdown.td-stack .tp-lane-head { height: 30px; justify-content: center; gap: 8px; border-bottom: 0; }
+.tp-canvas.v-topdown.td-stack .tp-lane-head span { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+
+/* a rowless card in a taller tier: its header fills the card and centres its lines */
+.tp-canvas.v-topdown.td-grid .tp-card:not(.has-rows) .tp-hit { display: flex; flex-direction: column; justify-content: center; padding-top: 0; padding-bottom: 1px; }
+.tp-canvas.v-topdown.td-grid .tp-card.k-placeholder .tp-hit { height: 100%; }
+.tp-canvas.v-topdown.td-grid .tp-card:not(.has-rows)::before { top: calc(50% - 15px); }
+
+/* chips: three lines - kind and status, name, detail */
+.tp-canvas.v-topdown .tp-rows.placed { padding: 0; }
+.tp-canvas.v-topdown .tp-rows.placed .tp-row {
+  grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 16px 18px 14px; align-content: center; column-gap: 6px;
+  padding: 0 8px 0 10px; border-radius: 9px;
+  background: color-mix(in oklab, var(--page) 32%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ink) 9%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--ink) 4%, transparent);
+}
+.tp-canvas.v-topdown .tp-rows.placed .tp-row::after { display: none; }
+.tp-canvas.v-topdown .tp-rows.placed .tp-row::before {
+  content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 2px; border-radius: 0 2px 2px 0;
+  background: var(--tone); opacity: 0.85;
+}
+.tp-canvas.v-topdown .tp-rows.placed .tp-row.t-neutral::before { opacity: 0.45; }
+.tp-canvas.v-topdown .tp-rows.placed .tp-row:hover,
+.tp-canvas.v-topdown .tp-rows.placed .tp-row.active {
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 38%, transparent);
+}
+.tp-canvas.v-topdown .tp-rows.placed .tp-row > .tp-rmeta { grid-column: 1; grid-row: 1; align-self: center; min-width: 30px; padding: 0 5px; line-height: 14px; }
+.tp-canvas.v-topdown .tp-rows.placed .tp-row > .tp-pip { grid-column: 2; grid-row: 1; align-self: center; justify-self: end; max-width: 100%; }
+.tp-canvas.v-topdown .tp-rows.placed .tp-row > .tp-rlabel { grid-column: 1 / -1; grid-row: 2; align-self: end; font-weight: 600; }
+.tp-canvas.v-topdown .tp-rows.placed .tp-row > .tp-rsub { grid-column: 1 / -1; grid-row: 3; }
+.tp-canvas.v-topdown .tp-rows.placed .tp-ralarm {
+  top: auto; bottom: 5px; right: 6px; padding: 0 3px; border-radius: 4px; line-height: 14px;
+  background: color-mix(in oklab, var(--surface-2) 92%, transparent);
+}
+.tp-canvas.v-topdown .tp-rows.placed .tp-more {
+  border: 1px dashed var(--hairline-2); border-radius: 9px;
+  background: color-mix(in oklab, var(--page) 18%, transparent);
+}
+.tp-canvas.v-topdown .tp-rows.placed .tp-more:hover { background: color-mix(in oklab, var(--accent) 11%, transparent); border-color: color-mix(in oklab, var(--accent) 40%, transparent); }
+
+/* phone column: the name keeps the whole first line, the status shares the detail line */
+.tp-canvas.v-topdown.td-stack .tp-rows:not(.placed) .tp-row > .tp-rlabel { grid-column: 2 / span 2; }
+.tp-canvas.v-topdown.td-stack .tp-rows:not(.placed) .tp-row > .tp-pip { grid-row: 2; line-height: 14px; }
+/* ... and a faceplate that does not fit wraps onto two centred lines (the layout gave the header the room) */
+.tp-canvas.v-topdown.td-stack.td-p2 .tp-ports {
+  height: 38px; flex-wrap: wrap; align-content: center; justify-content: center; column-gap: 12px; row-gap: 2px; padding: 0 6px;
+}

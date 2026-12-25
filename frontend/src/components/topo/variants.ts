@@ -3,6 +3,11 @@
 import type { Graph, View } from './model'
 import type { Lay } from './geom'
 import { layoutClassic } from './layoutClassic'
+import { layoutGrid } from './layoutGrid'
+import { layoutChains } from './layoutChains'
+import { layoutBackplane } from './layoutBackplane'
+import { layoutSymmetric } from './layoutSymmetric'
+import { layoutTopdown } from './layoutTopdown'
 
 export type LayoutVariant = {
   id: string
@@ -13,6 +18,11 @@ export type LayoutVariant = {
 
 export const VARIANTS: LayoutVariant[] = [
   { id: 'classic', name: 'Classic', blurb: 'Columns by layer; cards float to keep links straight.', layout: layoutClassic },
+  { id: 'grid', name: 'Grid', blurb: 'Fixed lanes on one row rhythm; links bend in gutters, cards never move.', layout: layoutGrid },
+  { id: 'chains', name: 'Chains', blurb: 'One band per radio chain, read left to right like a table row.', layout: layoutChains },
+  { id: 'backplane', name: 'Backplane', blurb: 'Cards stand still in neat columns; links run in cable trays between them.', layout: layoutBackplane },
+  { id: 'symmetric', name: 'Symmetric', blurb: 'Baseband at the centre; every lane centred on one midline, radio chains straight across.', layout: layoutSymmetric },
+  { id: 'topdown', name: 'Top-down', blurb: 'Layers as bands from top to bottom; rows as chips; links drop between bands.', layout: layoutTopdown },
 ]
 
 export const variantById = (id: string | null | undefined): LayoutVariant => VARIANTS.find((v) => v.id === id) || VARIANTS[0]

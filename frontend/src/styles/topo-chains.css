@@ -1,0 +1,8 @@
+/* Chains layout (components/topo/layoutChains.ts): a hairline between two radio chains, across the Radio and
+   Cells lanes, fading out at both ends. */
+.tp-canvas.v-chains .tp-lane.band {
+  height: 1px !important; border: 0; border-radius: 0;
+  --tp-rule: color-mix(in oklab, var(--ink) 10%, transparent);
+  background: linear-gradient(90deg, transparent, var(--tp-rule) 28px, var(--tp-rule) calc(100% - 28px), transparent);
+}
+.tp-canvas.v-chains .tp-lane.band .tp-lane-head { display: none; }

@@ -1,0 +1,19 @@
+/* Grid layout variant (components/topo/layoutGrid.ts). One 40 px rhythm runs through the canvas: a card header is
+   two pitches (three with the baseband faceplate), a row is one pitch, and every link runs on a row's centre line. */
+
+/* the card title sits on the first grid line of its card: 1 px border + 9 px + half the 22 px title line = 21 */
+.tp-canvas.v-grid .tp-hit { padding-top: 9px; }
+.tp-canvas.v-grid .tp-ports { bottom: 8px; }
+
+/* rows are placed from the exact header edge (no border to push them down); the separator is a shadow instead */
+.tp-canvas.v-grid .tp-rows { border-top: 0; box-shadow: inset 0 1px 0 var(--hairline); }
+/* the divider between two rows sits on the pitch boundary, in the middle of their 2 px insets */
+.tp-canvas.v-grid .tp-row::after { bottom: -2px; }
+
+/* lanes are ruled on the rhythm like a ledger. The rules fall on row boundaries (between row centres), so a link
+   never runs along one; behind the glass cards they blur away and stay visible only in the open lane. */
+.tp-canvas.v-grid .tp-lane { overflow: hidden; }
+.tp-canvas.v-grid .tp-lane::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 36px; bottom: 0; pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--ink) 5%, transparent) 0 1px, transparent 1px) 0 20px / 100% 40px repeat-y;
+}

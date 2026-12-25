@@ -1,0 +1,30 @@
+/* Backplane layout (components/topo/layoutBackplane.ts): cable trays in the gutters between the card columns.
+   A tray is a lane entry without a label. The lane div is a size container; its header element (hidden in a tray
+   otherwise) draws the tray, so the rails can follow the tray's direction: along the sides of a vertical tray,
+   along the top and bottom of a horizontal one (which meets the vertical trays as a square T-junction). */
+.tp-canvas.v-backplane .tp-lane:has(> .tp-lane-head > span:empty) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  container-type: size;
+}
+.tp-canvas.v-backplane .tp-lane:has(> .tp-lane-head > span:empty) > .tp-lane-head {
+  position: absolute; inset: 0; height: auto; padding: 0; border: 0;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--ink) 4%, var(--surface-1));
+  box-shadow:
+    inset 1px 0 0 color-mix(in oklab, var(--ink) 8%, transparent),
+    inset -1px 0 0 color-mix(in oklab, var(--ink) 8%, transparent);
+}
+.tp-canvas.v-backplane .tp-lane:has(> .tp-lane-head > span:empty) > .tp-lane-head > * { display: none; }
+@container (orientation: landscape) {
+  .tp-canvas.v-backplane .tp-lane:has(> .tp-lane-head > span:empty) > .tp-lane-head {
+    border-radius: 0;
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--ink) 8%, transparent),
+      inset 0 -1px 0 color-mix(in oklab, var(--ink) 8%, transparent);
+  }
+}
+
+/* the faceplate strip sits centred in its two-lattice-step band (the layout gives the baseband header 38 px for it) */
+.tp-canvas.v-backplane .tp-card.k-baseband .tp-ports { bottom: 8px; }
