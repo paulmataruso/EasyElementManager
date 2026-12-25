@@ -117,7 +117,7 @@ function Shell() {
       <aside className="sidebar">
         <div className="brand">
           <BrandMark />
-          {!collapsed && <div><BrandName /><small>Baseband element manager</small></div>}
+          {!collapsed && <div><BrandName /><small>Ericsson Baseband manager</small></div>}
         </div>
         <nav className="nav" aria-label="Main">
           {NAV.map((g) => (

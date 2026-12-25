@@ -121,7 +121,7 @@ export default function Landing() {
       <header className="landing-head">
         <div className="brand">
           <BrandMark size={32} />
-          <div><BrandName /><small>Baseband element manager</small></div>
+          <div><BrandName /><small>Ericsson Baseband manager</small></div>
         </div>
         <span className="spacer" />
         <button className="btn primary" onClick={() => setAdding(true)}><I.plus /> Add device</button>

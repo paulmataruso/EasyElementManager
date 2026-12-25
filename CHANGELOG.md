@@ -8,7 +8,8 @@ All notable changes are listed here. The format follows
 
 ## [2.0.0] - 2026-12-25
 
-First release as **EasyElementManager** (previously "BBU Manager").
+First release as **EasyElementManager** (previously "BBU Manager"), a web element manager for
+**Ericsson Baseband (BBU) units running RadioNode software**, tested on a Baseband 5216 with 20.Q4.
 
 ### Added
 
@@ -34,8 +35,18 @@ First release as **EasyElementManager** (previously "BBU Manager").
   (failsafe, rollback timer), manager self-backup.
 - **Statistics** in **Prometheus and Grafana**: `/metrics` exporter with PM history backfill, five
   provisioned dashboards.
+- **Tasks**: 40 wizard-driven common changes (IP address, VLAN, routes, move all networking to
+  another TN port, management / U-plane / C-plane separation, PLMN, eNB ID, MME, EARFCN, PCI, TAC,
+  bandwidth, power, NTP, sync priority, SNMP and more). Each run checks the node, takes a backup,
+  applies journaled steps, verifies and can be undone; a rehearsal sends nothing.
+- **Hardware discovery and inline prerequisites**: pickers and the create dialog offer hardware
+  the node has but has no MO for (for example unconfigured TN ports) and list the MOs a new MO
+  needs first, with a button to create each one in the same changeset.
 - Terminals (moshell, ECLI, COLI, NETCONF), alarms, logs and diagnostics, software, licenses,
   files.
+- **Published images** for linux/amd64 and linux/arm64 on `ghcr.io/paulmataruso/easyelementmanager`
+  (`EEM_IMAGE` in `.env`) and a deploy bundle on each GitHub release.
+- Step-by-step moshell installation guide (moshell itself is not included).
 - New logo and identity, favicons, product page (`docs/index.html`), installation, configuration
   and architecture guides, CI workflow.
 

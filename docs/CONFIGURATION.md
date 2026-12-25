@@ -10,6 +10,12 @@ read when a container starts: after editing `.env`, run `docker compose up -d` t
 To return to the `.env` value, change it back on the Settings page (or remove the key from
 `data/settings.json` and restart).
 
+## Image
+
+| Variable | Default | Description |
+|---|---|---|
+| `EEM_IMAGE` | empty (= `easyelementmanager:latest`, built from source) | Image of the manager. Set it to a published release, e.g. `ghcr.io/paulmataruso/easyelementmanager:2.0.0` (linux/amd64 and linux/arm64), then `docker compose pull && docker compose up -d`. Empty: `docker compose up -d --build` builds it from the source tree. |
+
 ## Web UI
 
 | Variable | Default | Description |
@@ -47,7 +53,7 @@ devices are added, edited and removed on the landing page and these values are i
 
 | Variable | Default | Description |
 |---|---|---|
-| `MOSHELL_DIR` | empty (= `./moshell`) | Host directory of your own moshell installation, mounted at `/opt/moshell`. moshell is proprietary and not bundled. Empty: an empty `./moshell` is mounted and only the moshell terminal and batch moshell are unavailable. |
+| `MOSHELL_DIR` | empty (= `./moshell`) | Host directory of your own moshell installation (the folder that contains the `moshell` script), mounted at `/opt/moshell`. Step-by-step install: [INSTALL.md, section 4](INSTALL.md#4-moshell-optional). moshell is proprietary and not bundled. Empty: an empty `./moshell` is mounted and only the moshell terminal and batch moshell are unavailable. |
 
 The path of the moshell script inside the container is `/opt/moshell/moshell` (`MOSHELL_PATH`,
 set in the image; *UI*).

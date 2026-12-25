@@ -1,4 +1,4 @@
-"""EasyElementManager - web element manager for RadioNode baseband units."""
+"""EasyElementManager - web element manager for Ericsson Baseband (BBU) units running RadioNode software."""
 from __future__ import annotations
 
 import asyncio

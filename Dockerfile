@@ -1,5 +1,6 @@
 # ---------------------------------------------------------------- frontend build
-FROM node:22-bookworm-slim AS ui
+# The UI bundle is the same for every platform: build it natively on the build machine.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS ui
 WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -11,7 +12,7 @@ FROM python:3.12-slim-bookworm
 
 ARG EEM_VERSION=dev
 LABEL org.opencontainers.image.title="EasyElementManager" \
-      org.opencontainers.image.description="Web element manager for RadioNode baseband units (NETCONF, SSH, SFTP), with Prometheus metrics" \
+      org.opencontainers.image.description="Web element manager for Ericsson Baseband (BBU) units running RadioNode software (NETCONF, SSH, SFTP), with Prometheus metrics" \
       org.opencontainers.image.version="${EEM_VERSION}"
 
 # moshell needs perl, Java 17+, expect and the OpenSSH client tools

@@ -3,7 +3,10 @@
 services:
   easyelementmanager:
     build: .
-    image: easyelementmanager:latest
+    # EEM_IMAGE empty: build from this source (docker compose up -d --build).
+    # A published release: EEM_IMAGE=ghcr.io/paulmataruso/easyelementmanager:<version>, then
+    # docker compose pull && docker compose up -d
+    image: ${EEM_IMAGE:-easyelementmanager:latest}
     container_name: easyelementmanager
     restart: unless-stopped
     # Host networking: the node must be able to reach this manager's embedded SFTP

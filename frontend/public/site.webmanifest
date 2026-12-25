@@ -1,7 +1,7 @@
 {
   "name": "EasyElementManager",
   "short_name": "EEM",
-  "description": "Web element manager for RadioNode baseband units",
+  "description": "Web element manager for Ericsson Baseband (BBU) units",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#050912",

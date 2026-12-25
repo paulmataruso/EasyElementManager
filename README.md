@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>A web element manager for baseband radio nodes: many nodes, one browser tab.</strong></p>
+<p align="center"><strong>A web element manager for Ericsson Baseband (BBU) units: many nodes, one browser tab.</strong></p>
 
 <p align="center">
   <img alt="Deploy: Docker Compose" src="https://img.shields.io/badge/deploy-docker%20compose-2563eb">
@@ -17,16 +17,18 @@
   <a href="https://github.com/paulmataruso/EasyElementManager/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/paulmataruso/EasyElementManager/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
-EasyElementManager manages RadioNode baseband units (built and tested against a Baseband 5216,
-release 20.Q4) from a browser. It talks to each node over NETCONF, SSH (ECLI and COLI), SFTP and
+EasyElementManager manages **Ericsson Baseband units (BBUs) running RadioNode software** from a
+browser. It is built for these nodes only, not as a generic element manager: it works from the
+node's own Ericsson managed-object model and uses its NETCONF interface, ECLI and COLI.
+
+**Supported hardware:** built and tested on an Ericsson **Baseband 5216** with release **20.Q4**.
+Other Baseband models run the same RadioNode software (for example 5212, 6630, 6648 and 6651) and
+should work because everything is read from each node's own model, but they have not been tested
+yet. Other vendors' equipment and older Ericsson DU nodes are not supported.
+
+It talks to each node over NETCONF, SSH (ECLI and COLI), SFTP and
 HTTPS, signs you in with the node's own accounts, and runs as Docker containers: the manager
 itself, plus Prometheus and Grafana for the statistics.
-
-> [!NOTE]
-> EasyElementManager is an independent project. It is **not affiliated with, endorsed by or
-> supported by Ericsson**. Ericsson, RadioNode, Baseband, moshell and other product names are
-> trademarks of their respective owners and are used here only to describe compatibility.
-> moshell is proprietary software and is not included.
 
 <p align="center">
   <img src="docs/screenshots/overview.png" alt="Overview: live topology of the active configuration, from core network and transport through the baseband to radios and cells, with status tiles below" width="100%">
@@ -84,14 +86,28 @@ Requirements: a Linux host with Docker Engine and the Compose plugin, IP reachab
 (and from the nodes back to this host on port 2222). The full guide is in
 [docs/INSTALL.md](docs/INSTALL.md).
 
+**Option 1: published image** (linux/amd64 and linux/arm64, from the
+[releases](https://github.com/paulmataruso/EasyElementManager/releases)):
+
 ```bash
-git clone <repository-url> easyelementmanager && cd easyelementmanager
+git clone https://github.com/paulmataruso/EasyElementManager.git easyelementmanager && cd easyelementmanager
+git checkout v2.0.0                     # or the latest release tag
 cp .env.example .env
+sed -i "s|^EEM_IMAGE=.*|EEM_IMAGE=ghcr.io/paulmataruso/easyelementmanager:2.0.0|" .env
 # required: a Grafana admin password
 sed -i "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=$(openssl rand -base64 24 | tr -d '/+=')|" .env
-# optional: the first node (NODE_*) and your moshell installation (MOSHELL_DIR)
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
+
+Each release also has a small `easyelementmanager-<version>-deploy.tar.gz` with only the files
+needed to run the published image (Compose file, `.env.example`, Prometheus and Grafana
+configuration, docs), if you prefer not to clone.
+
+**Option 2: build from source:** the same, without setting `EEM_IMAGE`, and start with
+`docker compose up -d --build`.
+
+Optional in `.env`: the first node (`NODE_*`). For the moshell terminal, install your own moshell
+as described in [docs/INSTALL.md, section 4](docs/INSTALL.md#4-moshell-optional).
 
 Open `http://<this-host>:8090`. The landing page lists the devices; pick one and sign in with an
 **account of that node** (the same one used for moshell or the Element Manager). The node checks the
@@ -194,3 +210,7 @@ layout, checks and the screenshot and brand tooling in `tools/`.
 ## License
 
 License: not yet chosen. Until a license is added, all rights are reserved by the authors.
+
+EasyElementManager is an independent project, not affiliated with or endorsed by Ericsson.
+Ericsson, RadioNode, Baseband and moshell are trademarks of their respective owners and are named
+here only to describe compatibility. moshell is proprietary software and is not included.
