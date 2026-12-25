@@ -28,8 +28,9 @@ type FieldDef = {
   key: string; label: string; kind: string; value: any; current?: any; min?: number; max?: number; ranges?: number[][]
   options?: Opt[]; required?: boolean; help?: string; notes?: string[]; doc?: { q: string; attr: string }; unit?: string
   maxlen?: number; placeholder?: string; pattern?: string; group?: string; role?: string; model_help?: string
-  show_if?: { key: string; eq?: any; ne?: any }; power?: boolean
+  show_if?: ShowIf | ShowIf[]; power?: boolean
 }
+type ShowIf = { key: string; eq?: any; ne?: any }
 type Form = {
   task: TaskMeta; target: string | null; targets: { label: string; help?: string; options: Opt[] } | null
   fields: FieldDef[]; groups: { key: string; title: string; sub?: string }[] | null; intro: { label: string; value: string }[]
@@ -43,6 +44,8 @@ type Plan = {
   warnings: { level: 'warn' | 'danger'; text: string }[]; errors: { text: string; field: string | null }[]; notes: string[]
   locks: { dn: string; label: string; from: string; why: string }[]; disruption: Disruption; connection: boolean
   confirm_text: string | null; post: { device_host?: string; verify_host?: string }; layout: any; stale: string[]; signature: string
+  derived?: { label: string; value: string; why: string }[]
+  features?: { key: string; name: string; why: string; required: boolean; state: string; tone: Tone; action: string }[]
   preview?: { key: string; title: string; kind: string; xml?: string; moshell?: string[]; error?: string }[]
   backup: { name: string; label: string; dry_lock: boolean; room?: any; blocked?: string | null; autodelete?: string | null; busy?: string | null; error?: string }
   confirmed_commit: { supported: boolean; known: boolean; text: string }; order: string[]; mgmt_host: string
@@ -64,6 +67,7 @@ const DISRUPTION: Record<Disruption, { label: string; tone: Tone; text: string }
 }
 const CAT_ICON: Record<string, keyof typeof I> = {
   'Network moves': 'network', 'Transport and IP': 'network', 'Core network (S1)': 'server', 'LTE cells': 'radio', 'NR cells': 'radio', System: 'settings',
+  'Neighbours, CA and EN-DC': 'layers',
 }
 
 // ======================================================================= helpers
@@ -77,6 +81,7 @@ function fmt(v: any): string {
 function visible(f: { show_if?: FieldDef['show_if'] }, vals: Record<string, any>): boolean {
   const s = f.show_if
   if (!s) return true
+  if (Array.isArray(s)) return s.every((x) => visible({ show_if: x }, vals))
   const v = vals[s.key]
   if ('eq' in s) return v === s.eq
   if ('ne' in s) return v !== s.ne && v !== undefined && v !== null && v !== ''
@@ -110,6 +115,7 @@ function powerHint(v: any): string | null {
   return `${(n / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 })} W · ${(10 * Math.log10(n)).toFixed(1)} dBm`
 }
 function jobTone(s: string): Tone { return s === 'done' ? 'good' : s === 'failed' ? 'critical' : 'info' }
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 
 // ======================================================================= page
 export default function Tasks() {
@@ -138,7 +144,7 @@ function CatalogPage({ onOpen, onRun }: { onOpen: (id: string) => void; onRun: (
           <div className="sub">Common changes as guided steps. Every run backs up the node first, checks the result and can be undone.</div>
         </div>
         <div className="grow" />
-        <div className="tsk-search"><SearchBox value={s} onChange={setS} placeholder="Search tasks (IP, VLAN, PLMN, EARFCN…)" /></div>
+        <div className="tsk-search"><SearchBox value={s} onChange={setS} placeholder="Search tasks" /></div>
       </div>
       <div className="stack">
         {d?.dry_lock && (
@@ -168,10 +174,10 @@ function TaskCard({ t, onOpen }: { t: TaskMeta; onOpen: () => void }) {
   return (
     <button type="button" className={`tsk-card ${t.headline ? 'headline' : ''} ${t.applicable ? '' : 'na'}`} onClick={onOpen} disabled={!t.applicable}
       aria-label={`${t.title}${t.applicable ? '' : ': not applicable'}`}>
-      <div className="tsk-card-title">{t.headline && <I.wand />}<b>{t.title}</b></div>
+      <div className="tsk-card-title"><b>{t.title}</b></div>
       <div className="tsk-card-purpose">{t.purpose}</div>
       <div className="tsk-card-foot">
-        {t.applicable ? <StatusChip tone={dz.tone} label={dz.label} /> : <span className="tsk-na"><I.minusCircle /> Not applicable: {t.why}</span>}
+        {t.applicable ? <StatusChip tone={dz.tone} label={dz.label} /> : <span className="tsk-na"><I.minusCircle /><span>{t.why}</span></span>}
       </div>
     </button>
   )
@@ -193,8 +199,8 @@ function History({ runs, onOpen }: { runs: Run[]; onOpen: (r: Run) => void }) {
                 </span>
                 <span className="tsk-run-meta">
                   {r.dry ? <span className="pill">Rehearsal</span> : <span className="pill">Real run</span>}
-                  <StatusChip tone={jobTone(r.state)} label={r.state === 'running' ? 'running' : r.state} />
-                  {r.undone_by && <span className="pill">undone</span>}
+                  <StatusChip tone={jobTone(r.state)} label={cap(r.state)} />
+                  {r.undone_by && <span className="pill">Undone</span>}
                   <span className="faint small" title={fmtTime(r.started)}>{ago(r.started)}{r.user ? ` · ${r.user}` : ''}</span>
                 </span>
               </button>
@@ -455,7 +461,7 @@ function ValuesStep({ form, vals, plan, planErr, checking, onChange, onBack, onN
       {groups ? (
         <>
           <div className="tsk-planes">
-            {groups.map((g) => (
+            {groups.filter((g) => shown.some((f) => f.group === g.key)).map((g) => (
               <section key={g.key} className="tsk-plane" aria-label={g.title}>
                 <div className="tsk-plane-head"><b>{g.title}</b>{g.sub && <span className="muted small">{g.sub}</span>}</div>
                 <div className="tsk-fields">{shown.filter((f) => f.group === g.key).map(renderF)}</div>
@@ -588,6 +594,28 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
         </div>
       ))}
 
+      {!!plan.features?.length && (
+        <section className="tsk-box">
+          <h3>Licences and features it relies on</h3>
+          <ul className="tsk-list">
+            {plan.features.map((x) => (
+              <li key={x.key}><StatusChip tone={x.tone} label={x.state} /><span><b>{x.name}</b> <span className="faint mono">{x.key}</span> <span className="muted">for {x.why}{x.required ? '' : ' (optional)'}</span></span></li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {!!plan.derived?.length && (
+        <section className="tsk-box">
+          <h3>Worked out for you</h3>
+          <dl className="kv tsk-derived">
+            {plan.derived.map((d, i) => (
+              <React.Fragment key={i}><dt>{d.label}</dt><dd><span className="mono">{d.value}</span><span className="muted small">{d.why}</span></dd></React.Fragment>
+            ))}
+          </dl>
+        </section>
+      )}
+
       <section className="tsk-box">
         <h3>What changes, in order</h3>
         <ol className="tsk-phases">
@@ -596,7 +624,7 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
               <div className="tsk-phase-head">
                 <b>{ph.title}</b>
                 <span className="faint small">{ph.kind === 'edit' ? `one transaction · ${ph.changes?.length || 0} change${(ph.changes?.length || 0) === 1 ? '' : 's'}` : ph.kind === 'action' ? 'MO action' : ph.kind === 'check' ? 'check, nothing is changed' : 'only if needed'}</span>
-                {ph.cut && <span className="pill">may cut the session</span>}
+                {ph.cut && <StatusChip tone="critical" label="May cut the session" />}
               </div>
               {(byPhase[ph.key] || []).map((d, i) => <DiffRow key={i} d={d} />)}
             </li>
@@ -620,7 +648,7 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
       </section>
 
       <section className="tsk-box">
-        <h3><I.backup /> Backup first</h3>
+        <h3>Backup first</h3>
         <div className="small">A backup named <span className="mono">{b.name}</span> (“{b.label}”) is created on the node and copied to this manager's vault before anything is changed.</div>
         {b.dry_lock && <div className="small muted">Dry-run lock is active (test mode): a real run skips the backup.</div>}
         {b.blocked && !b.dry_lock && <div className="callout danger"><I.alertOct style={{ color: 'var(--critical)' }} /><div className="small">{b.blocked} <Link to="/backups?tab=node">Open Backups</Link></div></div>}
@@ -628,7 +656,7 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
         {b.autodelete && !b.dry_lock && (
           <label className="tsk-check small"><input type="checkbox" checked={autodel} onChange={(e) => setAutodel(e.target.checked)} /> {b.autodelete}</label>
         )}
-        {b.error && <div className="small" style={{ color: 'var(--warning)' }}>{b.error}</div>}
+        {b.error && <div className="small tsk-stline warning"><I.alertTri /><span>{b.error}</span></div>}
       </section>
 
       {plan.connection && (
@@ -650,7 +678,7 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
           {plan.preview?.map((p) => (
             <div key={p.key}>
               <div className="row tsk-xml-head"><span className="small"><b>{p.title}</b></span><div className="grow" />{p.xml && <CopyBtn text={p.xml} label="Copy XML" />}</div>
-              {p.error && <div className="small" style={{ color: 'var(--critical-ink)' }}>{p.error}</div>}
+              {p.error && <div className="small tsk-stline critical"><I.alertOct /><span>{p.error}</span></div>}
               {p.xml ? <pre className="out">{p.xml}</pre> : <div className="faint small">Nothing is sent: a check on the node.</div>}
               {p.moshell && p.moshell.length > 0 && <div className="tsk-mosh mono">{p.moshell.join('\n')}</div>}
             </div>
@@ -673,7 +701,7 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
 }
 
 function DiffRow({ d }: { d: DiffItem }) {
-  const opLabel = { set: 'change', create: 'create', delete: 'delete', action: d.action || 'action' }[d.op]
+  const opLabel = { set: 'Change', create: 'Create', delete: 'Delete', action: d.action || 'Action' }[d.op]
   return (
     <div className={`tsk-diff ${d.op}`}>
       <div className="tsk-diff-head"><span className={`tsk-op ${d.op}`}>{opLabel}</span><b>{d.label}</b><span className="faint mono tsk-dn">{shortDn(d.dn)}</span></div>
@@ -694,7 +722,7 @@ function DiffRow({ d }: { d: DiffItem }) {
 }
 
 function PlanesView({ layout }: { layout: any }) {
-  const side = (x: any) => !x ? <span className="faint">not configured</span> : (
+  const side = (x: any) => !x ? <span className="faint">Not configured</span> : (
     <dl className="tsk-pl">
       <dt>Address</dt><dd className="mono">{x.address || '—'}</dd>
       <dt>Router</dt><dd>{x.router}</dd>
@@ -709,10 +737,13 @@ function PlanesView({ layout }: { layout: any }) {
       <div className="tsk-planes-ba">
         {layout.planes.map((p: any) => (
           <div key={p.key} className={`tsk-ba ${p.changed ? 'changed' : ''}`}>
-            <div className="tsk-ba-head"><b>{p.title}</b>{p.changed ? <span className="pill">changes</span> : <span className="faint small">stays</span>}{p.after?.new && <span className="pill">new</span>}</div>
+            <div className="tsk-ba-head">
+              <b>{p.title}</b>{p.changed ? <span className="pill">Changes</span> : <span className="faint small">Stays</span>}{p.after?.new && <span className="pill">New</span>}
+              {p.shared_with && <span className="faint small tsk-ba-shared">After the change it shares the {p.shared_with === 'mgmt' ? 'management' : p.shared_with === 'up' ? 'user plane' : 'control plane'} address</span>}
+            </div>
             <div className="tsk-ba-cols">
               <div><div className="faint small">Before</div>{side(p.before)}</div>
-              <div><div className="faint small">After{p.shared_with ? ` (shared with ${p.shared_with === 'mgmt' ? 'management' : p.shared_with === 'up' ? 'user plane' : 'control plane'})` : ''}</div>{side(p.after)}</div>
+              <div><div className="faint small">After</div>{side(p.after)}</div>
             </div>
           </div>
         ))}
@@ -729,8 +760,8 @@ function MoveView({ layout }: { layout: any }) {
         <span className="tsk-port">{String(layout.from).replace('_', ' ')}</span>
         <span className="faint" aria-label="to">→</span>
         <span className="tsk-port">{String(layout.to).replace('_', ' ')}</span>
-        {layout.tn_new && <span className="pill">new TnPort</span>}
-        {layout.eth_new && <span className="pill">new EthernetPort</span>}
+        {layout.tn_new && <span className="pill">New TnPort</span>}
+        {layout.eth_new && <span className="pill">New EthernetPort</span>}
       </div>
       <div className="small muted">Moves: {layout.moved.join(', ')}</div>
     </section>
@@ -749,13 +780,13 @@ function RunStep({ job, run, dry, plan, done, onAgain, onUndo, onClose }: {
     <div className="stack">
       {done && !failed && dry && (
         <div className="callout"><I.checkCircle style={{ color: 'var(--good)' }} /><div>
-          <b>Rehearsal finished: nothing was sent to the node.</b>
+          <b>Rehearsal finished: nothing was sent to the node</b>
           <div className="small muted">Every step ran with the node writes simulated. The XML that would have been sent is below.</div>
         </div></div>
       )}
       {done && !failed && !dry && (
         <div className="callout"><I.checkCircle style={{ color: 'var(--good)' }} /><div>
-          <b>{isUndo ? 'Undone and verified.' : 'Done and verified on the node.'}</b>
+          <b>{isUndo ? 'Undone and verified' : 'Done and verified on the node'}</b>
           <div className="small">{run?.summary}</div>
           {run?.post?.device_host && <div className="small">EasyElementManager now connects to the node at <span className="mono">{run.post.device_host}</span>.</div>}
         </div></div>
@@ -769,7 +800,7 @@ function RunStep({ job, run, dry, plan, done, onAgain, onUndo, onClose }: {
         </div></div>
       )}
       <section className="tsk-box">
-        <div className="row"><h3 style={{ flex: 1 }}>{job.title}</h3><StatusChip tone={jobTone(job.state)} label={job.state} /></div>
+        <div className="row"><h3 style={{ flex: 1 }}>{job.title}</h3><StatusChip tone={jobTone(job.state)} label={cap(job.state)} /></div>
         <ul className="bk-steps">
           {job.steps.map((s) => (
             <li key={s.key} className={s.state}>
@@ -809,7 +840,7 @@ function RunStep({ job, run, dry, plan, done, onAgain, onUndo, onClose }: {
             <button className="btn" onClick={() => onUndo(true)}><I.play /> Rehearse the undo</button>
             <button className="btn danger" onClick={() => onUndo(false)}><I.undo /> Undo this task</button>
           </>}
-          {dry && !failed && onAgain && plan && <button className="btn primary" onClick={onAgain}>Back to review to run it</button>}
+          {dry && !failed && onAgain && plan && <button className="btn primary" onClick={onAgain}>Back to review</button>}
           {failed && onAgain && <button className="btn" onClick={onAgain}>Back to review</button>}
         </div>
       )}

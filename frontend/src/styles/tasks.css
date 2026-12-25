@@ -15,15 +15,19 @@
   font: inherit; cursor: pointer;
 }
 .tsk-card:hover:not(:disabled) { border-color: var(--accent-line); background: var(--surface-3); }
-.tsk-card.headline { border-color: var(--accent-line); }
+.tsk-card.headline { border-color: var(--hairline-2); }
 .tsk-card.na { cursor: default; background: var(--surface-1); }
 .tsk-card.na .tsk-card-title b, .tsk-card.na .tsk-card-purpose { color: var(--ink-3); }
 .tsk-card-title { display: flex; align-items: center; gap: 8px; }
 .tsk-card-title b { font-weight: 500; }
-.tsk-card-title svg { width: 15px; height: 15px; color: var(--accent-ink); flex: none; }
 .tsk-card-purpose { color: var(--ink-2); font-size: 12.5px; line-height: 1.45; flex: 1; }
 .tsk-card-foot { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.tsk-na { display: inline-flex; gap: 4px; align-items: flex-start; color: var(--ink-3); font-size: 12px; line-height: 1.4; }
+/* in the catalog the icon carries the risk colour and the label stays plain ink, so forty cards do not read as
+   forty warnings; the rare "May cut this connection" keeps its full colour */
+.tsk-card-foot .st.good, .tsk-card-foot .st.warning { color: var(--ink-2); font-weight: 400; }
+.tsk-card-foot .st.good svg { color: var(--good-ink); }
+.tsk-card-foot .st.warning svg { color: var(--warning); }
+.tsk-na { display: inline-flex; gap: 8px; align-items: flex-start; color: var(--ink-3); font-size: 12px; line-height: 1.4; }
 .tsk-na svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
 
 .tsk-runs { list-style: none; margin: 0; padding: 0; }
@@ -44,10 +48,10 @@
 .tsk-rail-step { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius); color: var(--ink-3); font-size: 12.5px; }
 .tsk-rail-step.on { background: var(--accent-wash); color: var(--ink); }
 .tsk-rail-step.done { color: var(--ink-2); }
-.tsk-num { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--hairline-2); display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 600; flex: none; }
+.tsk-num { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--hairline-2); display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 500; flex: none; font-variant-numeric: tabular-nums; }
 .tsk-num svg { width: 12px; height: 12px; }
 .tsk-rail-step.on .tsk-num { border-color: var(--accent); color: var(--accent-ink); }
-.tsk-rail-step.done .tsk-num { border-color: var(--good); color: var(--good-ink); }
+.tsk-rail-step.done .tsk-num { color: var(--ink-2); }
 .tsk-main { min-width: 0; padding: 16px 20px 24px; border-radius: var(--radius-lg); border: 1px solid var(--hairline); background: var(--surface-2); }
 .tsk-step-head { display: flex; flex-direction: column; gap: 4px; }
 .tsk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--hairline); }
@@ -70,7 +74,7 @@
 .tsk-choice-sub { color: var(--ink-3); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .tsk-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .tsk-tags .pill { height: 20px; }
-.tsk-why { color: var(--warning); font-size: 11.5px; }
+.tsk-why { color: var(--ink-2); font-size: 11.5px; }
 
 /* ---------------------------------------------------------------- values */
 .tsk-now { padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--hairline); background: var(--surface-1); display: flex; flex-direction: column; gap: 8px; }
@@ -110,14 +114,14 @@
 .tsk-box .field input { width: min(320px, 100%); }
 .tsk-phases { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; counter-reset: ph; }
 .tsk-phase { counter-increment: ph; display: flex; flex-direction: column; gap: 8px; padding-left: 28px; position: relative; }
-.tsk-phase::before { content: counter(ph); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--hairline-2); color: var(--ink-3); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.tsk-phase::before { content: counter(ph); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--hairline-2); color: var(--ink-3); font-size: 11px; font-weight: 500; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 .tsk-phase-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .tsk-phase-head b { font-weight: 500; }
 .tsk-diff { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--hairline); background: var(--surface-2); }
 .tsk-diff-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .tsk-diff-head b { font-weight: 500; }
 .tsk-dn { font-size: 11px; overflow-wrap: anywhere; min-width: 0; }
-.tsk-op { font-size: 11px; font-weight: 600; padding: 0 8px; height: 18px; line-height: 18px; border-radius: 9px; background: var(--surface-4); color: var(--ink-2); }
+.tsk-op { font-size: 11px; font-weight: 500; padding: 0 8px; height: 20px; line-height: 20px; border-radius: 10px; background: var(--surface-4); color: var(--ink-2); white-space: nowrap; }
 .tsk-op.create { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good-ink); }
 .tsk-op.delete { background: color-mix(in srgb, var(--critical) 16%, transparent); color: var(--critical-ink); }
 .tsk-op.set, .tsk-op.action { background: var(--accent-wash); color: var(--accent-ink); }
@@ -129,7 +133,7 @@
 .tsk-new { color: var(--ink); overflow-wrap: anywhere; min-width: 0; }
 .tsk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
 .tsk-list li { display: flex; gap: 8px; align-items: flex-start; }
-.tsk-list svg { width: 13px; height: 13px; flex: none; margin-top: 2px; color: var(--warning); }
+.tsk-list svg { width: 13px; height: 13px; flex: none; margin-top: 2px; color: var(--ink-3); }
 .tsk-order { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--ink-2); }
 .tsk-noteline { display: flex; gap: 8px; align-items: flex-start; color: var(--ink-2); line-height: 1.45; }
 .tsk-noteline svg { width: 13px; height: 13px; flex: none; margin-top: 2px; color: var(--info); }
@@ -137,6 +141,10 @@
 .tsk-xml summary svg { width: 14px; height: 14px; }
 .tsk-xml pre { max-height: 320px; overflow: auto; max-width: 100%; margin: 4px 0 0; }
 .tsk-xml-head { gap: 8px; }
+.tsk-stline { display: flex; gap: 8px; align-items: flex-start; }
+.tsk-stline svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
+.tsk-stline.warning { color: var(--warning); }
+.tsk-stline.critical { color: var(--critical-ink); }
 .tsk-mosh { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-3); font-size: 11.5px; }
 
 .tsk-planes-ba { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
@@ -144,6 +152,7 @@
 .tsk-ba.changed { border-color: var(--accent-line); }
 .tsk-ba-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tsk-ba-head b { font-weight: 500; flex: 1 1 auto; }
+.tsk-ba-shared { flex-basis: 100%; }
 .tsk-ba-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .tsk-pl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 8px; margin: 4px 0 0; font-size: 12px; }
 .tsk-pl dt { color: var(--ink-4); }
@@ -152,6 +161,9 @@
 .tsk-port { font-family: var(--mono); font-size: 12px; font-weight: 600; text-transform: uppercase; padding: 0 8px; height: 22px; line-height: 22px; border-radius: 4px; border: 1px solid var(--hairline-2); background: var(--surface-3); }
 
 /* ---------------------------------------------------------------- narrow screens */
+.tsk-derived { grid-template-columns: minmax(140px, 34%) minmax(0, 1fr); }
+.tsk-derived dt { overflow-wrap: anywhere; }
+.tsk-derived dd { display: flex; flex-direction: column; gap: 2px; }
 @media (max-width: 900px) {
   .tsk-wiz { grid-template-columns: minmax(0, 1fr); }
   .tsk-rail { position: static; flex-direction: row; flex-wrap: wrap; }
@@ -161,7 +173,10 @@
 @media (max-width: 560px) {
   .tsk-main { padding: 12px; }
   .tsk-cards, .tsk-choices, .tsk-choices.small-grid, .tsk-fields, .tsk-planes, .tsk-planes-ba { grid-template-columns: minmax(0, 1fr); }
-  .tsk-ba-cols { grid-template-columns: minmax(0, 1fr); }
+  .tsk-ba-cols, .tsk-derived, .tsk-now .kv { grid-template-columns: minmax(0, 1fr); }
+  .tsk-now .kv { gap: 2px 0; }
+  .tsk-now .kv dd { margin-bottom: 6px; }
+  .tsk-derived dd { margin-bottom: 6px; }
   .tsk-an { min-width: 0; }
   .tsk-actions .btn { flex: 1 1 auto; }
 }

@@ -41,14 +41,23 @@
 .mp-kv dd { color: var(--ink); }
 @media (max-width: 1000px) { .mp { grid-template-columns: 1fr; max-height: none; } .mp-items { max-height: 50vh; } }
 .mp-cdesc { font-size: 11.5px; color: var(--ink-2); line-height: 1.35; }
-/* staged and not-yet-created rows */
+/* staged and not-yet-created rows (tokens only, 4px grid); dashed = exists on the hardware, no MO yet */
 .mp-tools { display: flex; gap: 8px; align-items: center; padding: 0 0 8px; }
-.mp-hwnote { display: flex; gap: 8px; align-items: flex-start; color: var(--ink-2); padding: 8px 10px; margin-bottom: 8px; border-radius: var(--radius); border: 1px dashed var(--hairline-2); }
+.mp-hwnote { display: flex; gap: 8px; align-items: flex-start; color: var(--ink-2); padding: 8px 12px; margin-bottom: 8px; border-radius: var(--radius); border: 1px dashed var(--hairline-2); }
 .mp-hwnote svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--info); }
-.mp-hwcount { font-size: 11px; color: var(--accent-ink); }
-.mp-item.hw { border: 1px dashed var(--hairline-2); cursor: default; margin: 2px 0; }
-.mp-item.hw:hover { background: rgba(148, 172, 214, 0.04); }
+.mp-hwnote .spinner { margin-top: 2px; }
+.mp-hwcount { font-size: 11px; color: var(--ink-3); }
+.mp-item.hw { border: 1px dashed var(--hairline-2); cursor: default; margin: 4px 0; }
+.mp-item.hw:hover { background: none; color: var(--ink-2); }
 .mp-item.hw .mp-rdn { color: var(--ink-2); }
 .mp-item.deleting .mp-rdn { text-decoration: line-through; color: var(--ink-3); }
 .mp-nc { background: transparent; border: 1px solid var(--hairline-2); color: var(--ink-3); }
-@media (max-width: 640px) { .mp-item { flex-wrap: wrap; } .mp-item .mp-label { flex-basis: 100%; order: 5; } .mp-tools { flex-wrap: wrap; } }
+@media (max-width: 640px) {
+  .mp-item { flex-wrap: wrap; } .mp-item .mp-label { flex-basis: 100%; order: 5; } .mp-tools { flex-wrap: wrap; }
+  /* not-created rows on phones: name and badge on the first line, summary and Create on the second */
+  .mp-item.hw { row-gap: 4px; }
+  .mp-item.hw .mp-nc { margin-left: auto; }
+  .mp-item.hw .spacer { order: 4; flex: 0 0 100%; height: 0; }
+  .mp-item.hw .mp-label { flex: 1 1 0; order: 5; }
+  .mp-item.hw > .btn { order: 6; }
+}

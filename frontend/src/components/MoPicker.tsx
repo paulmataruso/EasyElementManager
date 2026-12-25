@@ -34,6 +34,8 @@ const tone = (it: Item) => {
 }
 const stateText = (it: Item) => [it.administrativeState, it.operationalState].filter(Boolean).join(' · ')
 const rdn = (dn: string) => dn.split(',').pop() || dn
+/** "TN_A", "TN_A and TN_B", "TN_A, TN_B and TN_C" */
+const andList = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
 
 export function MoPicker({ refCls, value, ctx, nillable, onPick, onClose }: {
   refCls?: string; value: string | null; ctx?: RefContext | null; nillable?: boolean
@@ -134,7 +136,7 @@ export function MoPicker({ refCls, value, ctx, nillable, onPick, onClose }: {
   const pendCount = (g: Group) => rowsOf(g).filter((r) => r.pending).length
 
   return (
-    <Modal wide title={<span className="row nowrap" style={{ gap: 8 }}><I.layers /> Choose {attrLabel}{ctx?.ownerDn ? <span className="muted mono small" style={{ fontWeight: 400 }}>on {shortDn(ctx.ownerDn)}</span> : null}</span>}
+    <Modal wide title={<span className="row" style={{ gap: '2px 8px', minWidth: 0 }}><I.layers /> Choose {attrLabel}{ctx?.ownerDn ? <span className="muted mono small ellipsis" style={{ fontWeight: 400, maxWidth: '100%' }} title={ctx.ownerDn}>on {shortDn(ctx.ownerDn)}</span> : null}</span>}
       onClose={onClose}
       footer={<>
         {nillable && <button className="btn ghost" onClick={() => choose(null)}>Unset</button>}
@@ -151,9 +153,10 @@ export function MoPicker({ refCls, value, ctx, nillable, onPick, onClose }: {
             <div className="mp-h">{browse ? 'Browsing' : 'Fits this reference'}</div>
             {resp.groups.map((g) => (
               <button key={g.cls} className={`mp-cls ${cls === g.cls ? 'on' : ''}`} onClick={() => { setCls(g.cls); setFilter('') }}>
-                <span className="row nowrap" style={{ gap: 6 }}><I.layers /><b>{g.cls}</b><span className="badge">{g.count}</span>
-                  {pendCount(g) > 0 && <span className="badge blue" title="Staged in the changeset">+{pendCount(g)}</span>}</span>
-                {hwCount(g) > 0 && <span className="mp-hwcount">{hwCount(g)} not created yet</span>}
+                <span className="row nowrap" style={{ gap: 6 }}><I.layers /><b>{g.cls}</b><span className="badge">{g.count}</span></span>
+                {(pendCount(g) > 0 || hwCount(g) > 0) && (
+                  <span className="mp-hwcount">{[pendCount(g) > 0 ? `${pendCount(g)} pending` : '', hwCount(g) > 0 ? `${hwCount(g)} not created yet` : ''].filter(Boolean).join(' · ')}</span>
+                )}
                 {mom.cls(g.cls)?.description && <span className="mp-cdesc">{summary(mom.cls(g.cls)?.description, 110)}</span>}
                 <span className="mp-why">{g.reasons.join(' · ')}</span>
               </button>
@@ -169,12 +172,12 @@ export function MoPicker({ refCls, value, ctx, nillable, onPick, onClose }: {
           <section className="mp-list">
             <div className="mp-tools">
               <div style={{ flex: 1, minWidth: 0 }}><SearchBox value={filter} onChange={setFilter} placeholder={group ? `Filter ${group.count} ${group.cls}…` : 'Filter…'} /></div>
-              {group && newSeed(group) && <button type="button" className="btn sm" onClick={() => setCreating(newSeed(group))} title={`Create a new ${group.cls} and select it`}><I.plus /> New {group.cls}…</button>}
+              {group && newSeed(group) && <button type="button" className="btn" onClick={() => setCreating(newSeed(group))} title={`Create a new ${group.cls} and select it`}><I.plus /> New {group.cls}…</button>}
             </div>
             {group && rows.some((r) => r.hw) && (
-              <div className="mp-hwnote small"><I.info /><span>{rows.filter((r) => r.hw).map((r) => r.hw!.item.label).join(', ')} {rows.filter((r) => r.hw).length > 1 ? 'are' : 'is'} on the hardware but {rows.filter((r) => r.hw).length > 1 ? 'have' : 'has'} no {group.cls} yet. Create one here and it is selected for this reference, in the same changeset.</span></div>
+              <div className="mp-hwnote small"><I.info /><span>{andList(rows.filter((r) => r.hw).map((r) => r.hw!.item.label))} {rows.filter((r) => r.hw).length > 1 ? 'are' : 'is'} on the hardware with no {group.cls} yet. Create one here: it is staged in the changeset and selected.</span></div>
             )}
-            {group && !rows.some((r) => r.hw) && hwLoading && !hw && <div className="mp-hwnote small"><span className="spinner" /> <span>Reading the hardware for connectors that are not created yet…</span></div>}
+            {group && !rows.some((r) => r.hw) && hwLoading && !hw && <div className="mp-hwnote small"><span className="spinner" /> <span>Reading the hardware for connectors with no MO yet…</span></div>}
             <div className="mp-items" role="listbox" aria-label="Instances">
               {group && items.length === 0 && <div className="empty">{rows.length ? 'Nothing matches the filter.' : `There is no ${group.cls} on this node.`}{group.create?.canCreate && !rows.length ? ` Use New ${group.cls} to create one.` : ''}</div>}
               {byParent.map(([parent, list]) => (
@@ -186,8 +189,8 @@ export function MoPicker({ refCls, value, ctx, nillable, onPick, onClose }: {
                       <span className="mp-rdn mono">{rdn(it.dn)}</span>
                       <span className="mp-label ellipsis" title={(it.hw.item.notes || []).join('\n') || undefined}>{[it.hw.item.summary, it.hw.item.state.text].filter(Boolean).join(' · ')}{!it.hw.direct ? ` · on ${it.hw.item.label}` : ''}</span>
                       <span className="spacer" />
-                      <span className="badge mp-nc">not created</span>
-                      <button type="button" className="btn sm" onClick={() => createHw(it)}><I.plus /> Create</button>
+                      <span className="badge mp-nc">Not created</span>
+                      <button type="button" className="btn sm" onClick={() => createHw(it)}><I.plus /> Create…</button>
                     </div>
                   ) : (
                     <button key={it.dn} role="option" aria-selected={sel === it.dn} className={`mp-item ${sel === it.dn ? 'on' : ''} ${it.deleting ? 'deleting' : ''}`}
@@ -197,10 +200,10 @@ export function MoPicker({ refCls, value, ctx, nillable, onPick, onClose }: {
                       {it.userLabel && <span className="mp-label ellipsis">{it.userLabel}</span>}
                       <span className="spacer" />
                       {stateText(it) && <span className="mp-state small">{stateText(it)}</span>}
-                      {it.reservedByCount > 0 && <span className="badge" title={`Reserved by:\n${it.reservedBy.join('\n')}`}>reserved by {it.reservedByCount}</span>}
-                      {it.pending && <span className="badge blue" title="Staged in the changeset, not on the node yet">pending</span>}
-                      {it.deleting && <span className="badge" title="Staged for deletion">pending delete</span>}
-                      {it.dn === value && <span className="badge blue">current</span>}
+                      {it.reservedByCount > 0 && <span className="badge" title={`Reserved by:\n${it.reservedBy.join('\n')}`}>Reserved by {it.reservedByCount}</span>}
+                      {it.pending && <span className="badge blue" title="Staged in the changeset, not on the node yet">Pending</span>}
+                      {it.deleting && <span className="badge" title="Staged for deletion">Pending delete</span>}
+                      {it.dn === value && <span className="badge blue">Current</span>}
                     </button>
                   ))}
                 </div>
@@ -215,10 +218,10 @@ export function MoPicker({ refCls, value, ctx, nillable, onPick, onClose }: {
               <div className="mp-edge"><span>{attrLabel}</span></div>
               <div className={`mp-node target ${sel ? '' : 'empty'}`}>
                 {sel ? <><span className="mp-k"><ClassName q={(selItem ? cls : rdn(sel).split('=')[0]) || ''} /></span><span className="mono">{rdn(sel)}</span>
-                  {selItem && stateText(selItem) && <span className={`st ${tone(selItem) || 'neutral'}`}>{stateText(selItem)}</span>}</> : <span className="muted small">pick an instance</span>}
+                  {selItem && stateText(selItem) && <span className={`st ${tone(selItem) || 'neutral'}`}>{stateText(selItem)}</span>}</> : <span className="muted small">Pick an instance</span>}
               </div>
-              {value && sel !== value && <div className="mp-replaces small">replaces <span className="mono">{rdn(value)}</span></div>}
-              {selStaged && <div className="mp-replaces small">staged in the changeset: created together with this change</div>}
+              {value && sel !== value && <div className="mp-replaces small">Replaces <span className="mono">{rdn(value)}</span></div>}
+              {selStaged && <div className="mp-replaces small">Staged in the changeset: created together with this change</div>}
               {selItem && selItem.reservedByCount > 0 && (
                 <div className="mp-rb">
                   <div className="small muted">already reserved by</div>

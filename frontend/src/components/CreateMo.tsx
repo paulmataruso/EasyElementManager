@@ -199,7 +199,7 @@ export function CreateMoDialog(p: CreateMoProps) {
   const row = (a: AttrDef) => (
     <div key={a.name} className="field">
       <label><AttrName a={a} cls={c}><span className="attr-name">{a.name}</span></AttrName><Flags a={a} /><StatusChips x={a} /> <span className="faint mono" style={{ fontSize: 11 }}>{typeLabel(a.type)}</span></label>
-      <div className="row" style={{ alignItems: 'flex-start' }}>
+      <div className="row cm-val" style={{ alignItems: 'flex-start' }}>
         {a.name in vals ? (
           <>
             <RefCtx.Provider value={{ ownerDn: id ? newDn : undefined, ownerCls: relQ, attr: a.name, desc: a.description }}>
@@ -222,8 +222,8 @@ export function CreateMoDialog(p: CreateMoProps) {
     <Modal title={p.title || (p.lockClass && c ? `Create ${c.name}` : 'Create child MO')} onClose={p.onClose} wide
       footer={<>
         {openNeeds.length > 0
-          ? <span className="small" style={{ marginRight: 'auto', color: 'var(--warning)' }}>{openNeeds.length} dependenc{openNeeds.length > 1 ? 'ies' : 'y'} still open ({openNeeds.map((n) => n.attr || rdn(n.dn || n.owner || '')).join(', ')}): {blocking ? 'the node will reject this' : 'it will stage, but will not work until sorted'}.</span>
-          : <span className="small muted" style={{ marginRight: 'auto' }}>{kids > 0 ? `After staging you can create its ${kids} child class${kids > 1 ? 'es' : ''} in the same changeset.` : ''}</span>}
+          ? <span className="small cm-foot-note cm-warn"><I.alertTri /><span>{openNeeds.length} dependenc{openNeeds.length > 1 ? 'ies' : 'y'} still open ({openNeeds.map((n) => n.attr || rdn(n.dn || n.owner || '')).join(', ')}): {blocking ? 'the node will reject this' : 'it can be staged, but will not work until sorted out'}.</span></span>
+          : <span className="small muted cm-foot-note">{kids > 0 ? `After staging you can create its ${kids} child class${kids > 1 ? 'es' : ''} in the same changeset.` : ''}</span>}
         <button className="btn" onClick={p.onClose}>Cancel</button>
         <button className="btn primary" disabled={!c || !id || !!idErr || errs.length > 0 || missing.length > 0} onClick={stage}><I.plus /> Stage create</button>
       </>}>
@@ -260,17 +260,17 @@ export function CreateMoDialog(p: CreateMoProps) {
             <label>Id ({c?.key})</label>
             <input className={`mono ${idErr ? 'invalid' : ''}`} value={id} onChange={(e) => setId(e.target.value)} placeholder="e.g. 1" autoFocus />
             {idErr && <span className="err">{idErr}</span>}
-            {full && <span className="hint" style={{ color: 'var(--warning)' }}>{siblings} of max {rel?.max} {c?.name} already exist here; the node will probably reject another.</span>}
+            {full && <span className="hint cm-warn"><I.alertTri /><span>{siblings} of max {rel?.max} {c?.name} already exist here: the node will probably reject another.</span></span>}
           </div>
         </div>
         {c?.description && <Desc text={c.description} />}
-        {required.length > 0 && <><h3>Mandatory &amp; create-only attributes</h3><div className="stack">{required.map(row)}</div></>}
+        {required.length > 0 && <><h3>Mandatory and create-only attributes</h3><div className="stack">{required.map(row)}</div></>}
         {!required.length && c && <div className="small muted">{c.name} has no mandatory or create-only attributes.</div>}
-        <div className="row"><h3 style={{ flex: 1 }}>Optional attributes</h3><button className="btn sm ghost" onClick={() => setAll(!all)}>{all ? 'Hide unset' : `Show all ${optional.length}`}</button></div>
+        <div className="row"><h3 style={{ flex: 1 }}>Optional attributes</h3><button className="btn sm ghost" onClick={() => setAll(!all)}>{all ? 'Hide unset' : optional.length === 1 ? 'Show 1' : `Show all ${optional.length}`}</button></div>
         {/* optional attributes that carry a value (set by hand or by a prerequisite) stay visible */}
         {(all || optional.some((a) => a.name in vals)) && <div className="stack">{optional.filter((a) => all || a.name in vals).map(row)}</div>}
-        {missing.length > 0 && <div className="small" style={{ color: 'var(--critical)' }}>Missing mandatory: {missing.map((m) => m.name).join(', ')}</div>}
-        {errs.length > 0 && <div className="small" style={{ color: 'var(--critical)' }}>{errs.join(' · ')}</div>}
+        {missing.length > 0 && <div className="small cm-err"><I.alertOct /><span>Missing mandatory: {missing.map((m) => m.name).join(', ')}</span></div>}
+        {errs.length > 0 && <div className="small cm-err"><I.alertOct /><span>{errs.join(' · ')}</span></div>}
       </div>
       {inline && (
         <CreateMoDialog parentDn={inline.seed.parentDn} parents={inline.seed.parents} initial={inline.seed.cls} lockClass
@@ -284,10 +284,10 @@ export function CreateMoDialog(p: CreateMoProps) {
 
 // =================================================================== "Needs first"
 const STATUS: Record<PrereqNeed['status'], { label: string; tone: string; icon: React.ReactNode }> = {
-  ok: { label: 'ready', tone: 'good', icon: <I.checkCircle /> },
-  choose: { label: 'choose one', tone: 'info', icon: <I.info /> },
-  missing: { label: 'missing', tone: 'warning', icon: <I.alertTri /> },
-  broken: { label: 'does not exist', tone: 'critical', icon: <I.alertOct /> },
+  ok: { label: 'Ready', tone: 'good', icon: <I.checkCircle /> },
+  choose: { label: 'Choose one', tone: 'info', icon: <I.info /> },
+  missing: { label: 'Missing', tone: 'warning', icon: <I.alertTri /> },
+  broken: { label: 'Does not exist', tone: 'critical', icon: <I.alertOct /> },
 }
 
 function needTitle(n: PrereqNeed) {
@@ -306,7 +306,7 @@ export function NeedsFirst({ pre, busy, error, cls, id, onUse, onCreate, onStage
   onUseId?: (id: string, parent?: string | null) => void
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({})
-  if (error) return <div className="cm-needs"><div className="cm-needs-h"><I.alertTri /> <b>Needs first</b><span className="small muted">could not check the prerequisites: {error}</span></div></div>
+  if (error) return <div className="cm-needs"><div className="cm-needs-h"><I.alertTri /> <b>Needs first</b><span className="small muted">Could not check the prerequisites: {error}</span></div></div>
   if (!pre) return <div className="cm-needs"><div className="cm-needs-h"><b>Needs first</b><Spinner label="Checking what this MO depends on…" /></div></div>
   const needs = pre.needs
   const todo = needs.filter((n) => n.status !== 'ok')
@@ -345,14 +345,14 @@ export function NeedsFirst({ pre, busy, error, cls, id, onUse, onCreate, onStage
             <button type="button" className="cm-need-h" onClick={() => setOpen({ ...open, [n.key]: !expanded })} aria-expanded={expanded}>
               <span className={`st ${st.tone}`}>{st.icon}{st.label}</span>
               <span className="cm-need-t">{needTitle(n)}</span>
-              <span className={`badge ${n.level === 'required' ? 'blue' : ''}`}>{n.level === 'required' ? 'mandatory' : 'needed to work'}</span>
+              <span className="badge">{n.level === 'required' ? 'Mandatory' : 'Needed to work'}</span>
               <I.chevron className={`cm-chev ${expanded ? 'open' : ''}`} />
             </button>
             {expanded && (
               <div className="cm-need-b">
                 <div className="small muted">{n.why}{n.exclusive ? ' · one MO each' : ''}</div>
                 {n.status === 'ok' && n.value && (
-                  <div className="cm-line small">Uses {([] as string[]).concat(n.value).map((v) => <span key={v} className="mono cm-ref">{shortDn(v)}{n.valueWhere?.[v] === 'staged' ? <span className="badge">pending</span> : null}</span>)}</div>
+                  <div className="cm-line small">Uses {([] as string[]).concat(n.value).map((v) => <span key={v} className="mono cm-ref">{shortDn(v)}{n.valueWhere?.[v] === 'staged' ? <span className="badge blue">Pending</span> : null}</span>)}</div>
                 )}
                 {n.status === 'broken' && <div className="cm-line small">Points to <span className="mono">{([] as string[]).concat(n.value || []).map(shortDn).join(', ')}</span>, which is not on the node and not staged.</div>}
                 {free.length > 0 && n.kind !== 'parent' && n.kind !== 'link' && (
@@ -362,7 +362,7 @@ export function NeedsFirst({ pre, busy, error, cls, id, onUse, onCreate, onStage
                       <div key={e.dn} className="cm-opt">
                         <span className={`dot ${e.operationalState === 'ENABLED' ? 'good' : e.operationalState === 'DISABLED' ? 'critical' : ''}`} aria-hidden="true" />
                         <span className="mono ellipsis" title={e.dn}>{shortDn(e.dn)}</span>
-                        {e.where === 'staged' && <span className="badge">pending</span>}
+                        {e.where === 'staged' && <span className="badge blue">Pending</span>}
                         <span className="spacer" />
                         {n.status !== 'ok' && <button type="button" className="btn sm" onClick={() => onUse(n, e.dn)}><I.check /> Use</button>}
                       </div>
@@ -388,8 +388,8 @@ export function NeedsFirst({ pre, busy, error, cls, id, onUse, onCreate, onStage
                           <span className="mono">{h.label}</span>
                           <span className="small muted ellipsis">{[h.summary, h.state?.text].filter(Boolean).join(' · ')}{h.direct ? '' : ` · new ${h.create.cls}`}</span>
                           <span className="spacer" />
-                          {n.pick?.dn === h.create.dn && <span className="badge blue">plan</span>}
-                          {seed && <button type="button" className="btn sm" onClick={() => onCreate(n, seed)}><I.plus /> Create {h.create.cls}</button>}
+                          {n.pick?.dn === h.create.dn && <span className="badge blue">In plan</span>}
+                          {seed && <button type="button" className="btn sm" onClick={() => onCreate(n, seed)}><I.plus /> Create {h.create.cls}…</button>}
                         </div>
                       )
                     })}
@@ -404,11 +404,11 @@ export function NeedsFirst({ pre, busy, error, cls, id, onUse, onCreate, onStage
                       return (
                         <div className="cm-opt">
                           <span className="mono ellipsis" title={pc.dn || ''}>{pc.dn ? shortDn(pc.dn) : pc.cls}</span>
-                          <span className="badge blue">plan</span>
+                          <span className="badge blue">In plan</span>
                           {pc.incomplete?.length ? <span className="small muted ellipsis">needs {pc.incomplete.join(', ')}</span> : null}
-                          {pc.full && <span className="small" style={{ color: 'var(--warning)' }}>parent full</span>}
+                          {pc.full && <span className="small cm-warn"><I.alertTri /><span>Parent full</span></span>}
                           <span className="spacer" />
-                          {seed && <button type="button" className="btn sm" onClick={() => onCreate(n, seed)}><I.plus /> Create inline</button>}
+                          {seed && <button type="button" className="btn sm" onClick={() => onCreate(n, seed)}><I.plus /> Create {pc.cls}…</button>}
                         </div>
                       )
                     })()}
@@ -416,10 +416,11 @@ export function NeedsFirst({ pre, busy, error, cls, id, onUse, onCreate, onStage
                       const seed = seedOf(g)
                       return (
                         <div key={g.cls} className="cm-opt">
-                          <span className="ellipsis">New <b>{g.cls}</b>{g.parents?.length ? <span className="faint small"> under {g.parents.length === 1 ? shortDn(g.parents[0].dn) : `${g.parents.length} possible parents`}</span> : null}</span>
-                          {g.note && <span className="small muted ellipsis">{g.note}</span>}
-                          <span className="spacer" />
-                          {seed ? <button type="button" className="btn sm" onClick={() => onCreate(n, seed)}><I.plus /> New {g.cls}…</button> : <span className="small faint">no parent to create it under</span>}
+                          <span className="cm-opt-main">
+                            <span className="ellipsis">New <b>{g.cls}</b>{g.parents?.length ? <span className="faint small"> under {g.parents.length === 1 ? shortDn(g.parents[0].dn) : `${g.parents.length} possible parents`}</span> : null}</span>
+                            {g.note && <span className="small muted">{g.note}</span>}
+                          </span>
+                          {seed ? <button type="button" className="btn sm" onClick={() => onCreate(n, seed)}><I.plus /> Create {g.cls}…</button> : <span className="small faint">No parent to create it under</span>}
                         </div>
                       )
                     })}
@@ -428,11 +429,11 @@ export function NeedsFirst({ pre, busy, error, cls, id, onUse, onCreate, onStage
                 {n.pickCreate?.needs?.filter((m) => m.status !== 'ok').map((m) => (
                   <div key={m.key} className="cm-sub small">
                     <I.chevron /> then <span className="mono">{n.pickCreate!.cls}</span> needs {m.kind === 'parent' ? <>its parent <span className="mono">{rdn(m.dn || '')}</span></> : <><span className="mono">{m.attr}</span> → {m.pick ? <span className="mono">{shortDn(m.pick.dn)}</span> : (m.classes || []).map((c) => c.cls).slice(0, 2).join(' / ')}</>}
-                    {m.status === 'missing' && !m.pick ? <span style={{ color: 'var(--warning)' }}> (nothing to use: create one first)</span> : null}
+                    {m.status === 'missing' && !m.pick ? <span className="cm-warn-t"> (nothing to use: create one first)</span> : null}
                   </div>
                 ))}
                 {n.status !== 'ok' && !free.length && !hw.length && !n.pickCreate && !gens.length && (
-                  <div className="small" style={{ color: 'var(--warning)' }}>Nothing on the node can satisfy this, and the model offers no place to create one.</div>
+                  <div className="small cm-warn"><I.alertTri /><span>Nothing on the node can satisfy this, and the model offers no place to create one.</span></div>
                 )}
               </div>
             )}
@@ -447,7 +448,7 @@ export function NeedsFirst({ pre, busy, error, cls, id, onUse, onCreate, onStage
               <li key={s.op + s.dn} className="small">
                 <span className="mono">{s.op === 'set' ? 'set ' : ''}{shortDn(s.dn)}</span>
                 {Object.keys(s.attrs).length > 0 && <span className="faint mono"> {Object.entries(s.attrs).map(([k, v]) => `${k}=${typeof v === 'string' ? rdn(v) : Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? rdn(x) : x)).join('+') : v}`).join(' ')}</span>}
-                {s.incomplete?.length ? <span style={{ color: 'var(--warning)' }}> · needs {s.incomplete.join(', ')}: use Create inline</span> : null}
+                {s.incomplete?.length ? <span className="cm-warn-t"> · needs {s.incomplete.join(', ')} first</span> : null}
               </li>
             ))}
             <li className="small"><span className="mono">{cls}={id || '…'}</span>{Object.keys(pre.set).length > 0 && <span className="faint mono"> {Object.entries(pre.set).map(([k, v]) => `${k}=${typeof v === 'string' ? rdn(v) : Array.isArray(v) ? v.map(rdn).join('+') : v}`).join(' ')}</span>}</li>
@@ -455,7 +456,7 @@ export function NeedsFirst({ pre, busy, error, cls, id, onUse, onCreate, onStage
           {onStagePlan && (
             <div className="row">
               <button type="button" className="btn sm primary" disabled={!canStage} onClick={onStagePlan}><I.plus /> Stage {planCreates.length} prerequisite{planCreates.length === 1 ? '' : 's'} and use {planCreates.length === 1 ? 'it' : 'them'}</button>
-              {!canStage && <span className="small muted">Some steps need values first: create them inline.</span>}
+              {!canStage && <span className="small muted">Some steps need values first: use their Create button above.</span>}
             </div>
           )}
         </div>

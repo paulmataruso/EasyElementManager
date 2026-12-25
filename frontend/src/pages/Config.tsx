@@ -257,8 +257,8 @@ function MoPane({ dn, onSelect, createChain, onStaged }: { dn: string; onSelect:
             <h2 style={{ fontSize: 17 }}>{cls?.name || crumbs[crumbs.length - 1]?.[0]}</h2>
             {cls && <span className="badge">{cls.mim}</span>}
             {cls?.systemCreated && <span className="badge" title="Created by the system; cannot be created or deleted by an operator">system created</span>}
-            {pendingDelete && <span className="badge" style={{ color: 'var(--critical)' }}>pending delete</span>}
-            {pendingCreate && <span className="badge" style={{ color: 'var(--good-ink)' }}>pending create</span>}
+            {pendingDelete && <span className="badge" style={{ color: 'var(--critical)' }}>Pending delete</span>}
+            {pendingCreate && <span className="badge" style={{ color: 'var(--good-ink)' }}>Pending create</span>}
             {data && <span className="small muted">read {fmtTime(data.ts, false)}</span>}
             <span style={{ flex: 1 }} />
             {!pendingCreate && <button className="btn sm" onClick={reload}>{loading ? <span className="spinner" /> : <I.refresh />} Re-read</button>}
