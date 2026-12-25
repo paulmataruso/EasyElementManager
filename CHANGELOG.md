@@ -6,6 +6,17 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-25
+
+### Fixed
+
+- **A task's change could be refused right after its backup** with "Not allowed to mix
+  set/create/delete with action in the same transaction": the node keeps an action's transaction
+  open on the NETCONF session that sent it, and the backup's export action shared a pooled session
+  with the edit that followed. Actions (backups, task actions, the NETCONF console) now run on a
+  session of their own that is closed afterwards; an edit still refused this way is retried once on
+  a fresh session (the node rejected it whole, so nothing was half-applied).
+
 ## [2.1.1] - 2026-12-25
 
 ### Changed

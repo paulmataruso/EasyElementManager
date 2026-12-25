@@ -502,7 +502,7 @@ class NetconfPool:
         self.capabilities: list[str] = []
         self.connected_at: float | None = None
 
-    def _connect(self):
+    def _open(self):
         m = manager.connect(
             host=self.host, port=self.port, username=self.user, password=self.password,
             hostkey_verify=False, look_for_keys=False, allow_agent=False,
@@ -510,9 +510,52 @@ class NetconfPool:
             manager_params={"timeout": self.timeout},
         )
         m.raise_mode = 1  # RaiseMode.ERRORS
+        return m
+
+    def _connect(self):
+        m = self._open()
         self.capabilities = list(m.server_capabilities)
         self.connected_at = time.time()
         return m
+
+    def oneshot(self, fn, timeout: int | None = None):
+        """Run fn on a fresh session that is closed straight afterwards.
+
+        Ericsson COM keeps an <action>'s transaction open on the session that sent it, and a later edit-config on
+        that session is refused ("Not allowed to mix set/create/delete with action in the same transaction!").
+        Actions therefore never run on the pooled sessions that edits use. Closing the session does not stop
+        an asynchronous action (createBackup, export): the node keeps running it and reports progress on the MO."""
+        try:
+            m = self._open()
+        except Exception as e:
+            self.last_error = str(e)
+            raise NetconfError(f"NETCONF transport error: {e}")
+        try:
+            m.timeout = timeout or self.timeout
+            return fn(m)
+        except RPCError as e:
+            raise NetconfError(rpc_error_text(e), rpc_error_details(e)) from e
+        except NetconfError:
+            raise
+        except Exception as e:
+            self.last_error = str(e)
+            raise NetconfError(f"NETCONF transport error: {e}")
+        finally:
+            try:
+                m.close_session()
+            except Exception:
+                pass
+
+    def reset_idle(self) -> None:
+        """Close the pooled sessions nobody is using; the next call reconnects."""
+        with self._cv:
+            for slot in self._sessions:
+                if not slot["busy"] and slot["m"] is not None:
+                    try:
+                        slot["m"].close_session()
+                    except Exception:
+                        pass
+                    slot["m"] = None
 
     @contextmanager
     def session(self, timeout: int | None = None):
@@ -603,14 +646,24 @@ class NetconfPool:
             r = m.edit_config(target="running", config=xml, error_option="rollback-on-error")
             return r.xml
 
-        return self.call(fn, retries=0, timeout=timeout)
+        try:
+            return self.call(fn, retries=0, timeout=timeout)
+        except NetconfError as e:
+            if MIXED_ACTION not in str(e):
+                raise
+            # the session still held an action's transaction (should not happen: actions use oneshot sessions).
+            # The node refused the whole edit, so it is safe to send it again on fresh sessions.
+            log.warning("edit-config refused on a session holding an action transaction; reconnecting and retrying once")
+            self.reset_idle()
+            return self.call(fn, retries=0, timeout=timeout)
 
     def dispatch(self, rpc_el, timeout: int | None = None):
+        """An <action> (or any other RPC) on its own session: see oneshot."""
         def fn(m):
             r = m.dispatch(rpc_el)
             return r.xml
 
-        return self.call(fn, retries=0, timeout=timeout)
+        return self.oneshot(fn, timeout=timeout)
 
     def raw_rpc(self, xml_text: str, timeout: int | None = None) -> str:
         el = to_ele(xml_text)
@@ -624,7 +677,11 @@ class NetconfPool:
             except RPCError as e:
                 return etree.tostring(e.xml, pretty_print=True).decode() if e.xml is not None else str(e)
 
-        return self.call(fn, retries=0, timeout=timeout)
+        # the NETCONF console can send actions too: keep them off the pooled sessions
+        return self.oneshot(fn, timeout=timeout)
+
+
+MIXED_ACTION = "mix set/create/delete with action"
 
 
 def rpc_error_text(e: RPCError) -> str:
