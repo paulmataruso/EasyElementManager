@@ -8,9 +8,11 @@ SwM.createUpgradePackage ...). This module provides that server inside the app.
 from __future__ import annotations
 
 import asyncio
+import collections
 import logging
 import os
 import contextvars
+import time
 from pathlib import Path
 
 import asyncssh
@@ -47,10 +49,13 @@ class _Server(asyncssh.SSHServer):
 
     def connection_made(self, conn):
         peer = conn.get_extra_info("peername")
+        self.peer = peer[0] if peer else "?"
         self.owner.connections += 1
+        self.owner.note(self.peer, "connect", "")
         log.info("SFTP connection from %s", peer)
 
     def begin_auth(self, username):
+        self.user = username
         return True
 
     def password_auth_supported(self):
@@ -59,6 +64,7 @@ class _Server(asyncssh.SSHServer):
     def validate_password(self, username, password):
         user, pw = sftp_credentials()
         ok = username == user and password == pw
+        self.owner.note(getattr(self, "peer", "?"), "login" if ok else "login refused", username)
         if not ok:
             log.warning("SFTP auth failed for %s", username)
         return ok
@@ -68,22 +74,71 @@ class _Server(asyncssh.SSHServer):
 
 
 class _Sftp(asyncssh.SFTPServer):
+    owner: "SftpServer | None" = None
+
     def __init__(self, chan):
         super().__init__(chan, chroot=str(TRANSFER_ROOT).encode())
+        peer = chan.get_extra_info("peername")
+        self._peer = peer[0] if peer else "?"
+
+    def _missing(self, path) -> None:
+        """A file the client asked for and this server does not have (e.g. the software the node looks for)."""
+        if _Sftp.owner is not None:
+            _Sftp.owner.note(self._peer, "not found", path.decode(errors="replace") if isinstance(path, bytes) else str(path))
 
     def open(self, path, pflags, attrs):
-        f = super().open(path, pflags, attrs)
-        if pflags & (os.O_WRONLY | os.O_RDWR) or pflags & 0x02:
+        try:
+            f = super().open(path, pflags, attrs)
+        except FileNotFoundError:
+            self._missing(path)
+            raise
+        p = path.decode(errors="replace") if isinstance(path, bytes) else str(path)
+        writing = bool(pflags & (asyncssh.FXF_WRITE | asyncssh.FXF_APPEND))   # SFTP open flags, not os.O_*
+        if writing:
             log.info("SFTP receiving %s", path)
+        if _Sftp.owner is not None:
+            _Sftp.owner.note(self._peer, "upload to manager" if writing else "download from manager", p)
         return f
+
+    def stat(self, path):
+        try:
+            return super().stat(path)
+        except FileNotFoundError:
+            self._missing(path)
+            raise
+
+    def lstat(self, path):
+        try:
+            return super().lstat(path)
+        except FileNotFoundError:
+            self._missing(path)
+            raise
 
 
 class SftpServer:
-    def __init__(self, port: int):
+    def __init__(self, port: int, host: str = ""):
         self.port = port
+        self.host = host or ""          # "" = every address
         self.server = None
         self.connections = 0
         self.error: str | None = None
+        self.started: float | None = None
+        self.recent: collections.deque = collections.deque(maxlen=300)   # (ts, peer, event, detail), newest last
+        _Sftp.owner = self
+
+    def note(self, peer: str, event: str, detail: str) -> None:
+        self.recent.append((time.time(), peer, event, detail))
+
+    def info(self) -> dict:
+        return {"host": self.host, "port": self.port, "listening": self.server is not None, "error": self.error,
+                "connections": self.connections, "started": self.started,
+                "recent": [{"ts": t, "peer": p, "event": e, "detail": d} for t, p, e, d in reversed(self.recent)]}
+
+    async def restart(self, port: int, host: str) -> None:
+        """Listen on a new port / address (settings changed)."""
+        await self.stop()
+        self.port, self.host = port, host or ""
+        await self.start()
 
     def host_key(self):
         p = DATA_DIR / "sftp_host_rsa"
@@ -97,7 +152,7 @@ class SftpServer:
         try:
             all_kex = [a.decode() if isinstance(a, bytes) else a for a in asyncssh.kex.get_kex_algs()]
             self.server = await asyncssh.create_server(
-                lambda: _Server(self), "", self.port,
+                lambda: _Server(self), self.host or "", self.port,
                 server_host_keys=[self.host_key()],
                 sftp_factory=_Sftp, allow_scp=True,
                 kex_algs=all_kex,
@@ -107,7 +162,8 @@ class SftpServer:
                 login_timeout=60, keepalive_interval=30,
             )
             self.error = None
-            log.info("embedded SFTP server listening on port %d", self.port)
+            self.started = time.time()
+            log.info("embedded SFTP server listening on %s port %d", self.host or "every address", self.port)
         except Exception as e:
             self.error = str(e)
             log.exception("cannot start SFTP server")

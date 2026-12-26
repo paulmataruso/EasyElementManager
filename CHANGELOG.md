@@ -6,6 +6,36 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-26
+
+### Added
+- **Guided software upgrade** (task "Upgrade the node software", also from the Software page): from a package on this
+  manager's file server, or one already on the node, through create, prepare (download), verify, activate (the node
+  restarts) and confirm before the fallback timer runs out, with progress from the node. Stop after prepare or verify
+  to activate later; confirm automatically or leave it to you, with the fallback deadline shown. Activation needs the
+  typed text `UPGRADE <revision>` and takes a backup first; failures show the node's reason and the state it is left
+  in; a run in progress continues across the restart. The running package is refused.
+- **File server page**: this manager's SFTP server, seen from the node's side. Address and port (it can listen on one
+  address, e.g. `192.0.2.10`), login for other SFTP clients, host key, recent activity (logins, downloads, uploads,
+  files the node asked for that are not here), disk space; the node's software paths (`SwM.defaultUri`, each upgrade package's location) and whether they point
+  here, with a journaled "Point here" change; upgrade packages on the server (upload and unpack); the
+  "Software Management Lost Connection to File Server" alarm explained.
+- Setting `sftp_server_host` (environment `SFTP_SERVER_HOST`, Settings, File server page): the address the SFTP server
+  listens on; when set it is also the address the node is given. Changing address or port restarts the server.
+- **Hardware pictures** in the Overview's Hardware card and on the Equipment page (a new Units card): freely licensed
+  photos for the Radio and AIR families (Wikimedia Commons, credited in the app and in
+  `frontend/src/components/gear/CREDITS.md`), a plain silhouette for others, and your own photo per product
+  ("Add photo" on a unit), kept in this installation's data folder only.
+- Simulation mode simulates the SwM state machine (timed prepare, verify, activation with a restart, confirm,
+  fallback, injected failures) for testing upgrades without a node.
+
+### Changed
+- Tasks: a run can skip the backup with a stated reason; typed confirmation for disruptive changes that keep the
+  connection; runs with only actions no longer offer an Undo they cannot do.
+
+### Fixed
+- SFTP uploads and downloads were told apart by the wrong flags (a download was logged as an upload).
+
 ## [2.3.1] - 2026-12-26
 
 ### Fixed

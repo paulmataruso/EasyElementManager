@@ -1,27 +1,36 @@
 import React from 'react'
+import { Row } from '../api'
 import { TablesPage } from '../components/Quick'
 import { fmtNum, State } from '../components/ui'
 import { ValueView } from '../components/Value'
+import { GearPic } from '../components/gear/Gear'
+import GearGallery from '../components/gear/GearGallery'
 
-const pd = (v: any) => v ? <span className="small">{v.productName} <span className="muted mono">{v.productNumber} {v.productRevision}</span>{v.serialNumber && <div className="faint mono">SN {v.serialNumber}</div>}</span> : '—'
+const pdText = (v: any) => <span className="small">{v.productName} <span className="muted mono">{v.productNumber} {v.productRevision}</span>{v.serialNumber && <div className="faint mono">SN {v.serialNumber}</div>}</span>
+// product data with a small picture of the unit; cls (the MO class, or an HwItem's hwType) helps when the product
+// name alone does not tell the kind, e.g. SFPs. No product name or number: no picture either.
+const pd = (cls: string | ((row: Row) => string)) => (v: any, row: Row) => !v ? '—'
+  : !v.productName && !v.productNumber ? pdText(v)
+  : <span className="gear-cell"><GearPic name={v.productName} number={v.productNumber} cls={typeof cls === 'function' ? cls(row) : cls} />{pdText(v)}</span>
+
 const ql = (v: any) => v ? (v.qualityLevelValueOptionI || v.qualityLevelValueOptionII || v.qualityLevelValueOptionIII || <ValueView value={v} compact />) : '—'
 
 export default function Equipment() {
   return (
     <TablesPage title="Equipment & synchronization" sub="Hardware units, radio interfaces, clock synchronization, climate and power" tabs={[
-      { id: 'hw', label: 'Hardware units', tables: [
+      { id: 'hw', label: 'Hardware units', extra: <GearGallery />, tables: [
         { cls: 'FieldReplaceableUnit', title: 'Field replaceable units', lock: true, actions: ['restartUnit'], cols: [
           { attr: 'administrativeState', label: 'Admin' }, { attr: 'operationalState', label: 'Operational' }, { attr: 'availabilityStatus', label: 'Availability' },
-          { attr: 'productData', label: 'Product', render: pd }, { attr: 'operationalIndicator', label: 'Op LED' }, { attr: 'faultIndicator', label: 'Fault LED' }, { attr: 'maintenanceIndicator', label: 'Maint LED' }, { attr: 'userLabel' },
+          { attr: 'productData', label: 'Product', render: pd('FieldReplaceableUnit') }, { attr: 'operationalIndicator', label: 'Op LED' }, { attr: 'faultIndicator', label: 'Fault LED' }, { attr: 'maintenanceIndicator', label: 'Maint LED' }, { attr: 'userLabel' },
         ] },
         { cls: 'HwItem', title: 'Hardware inventory', cols: [
-          { attr: 'hwName', label: 'Name' }, { attr: 'hwType', label: 'Type' }, { attr: 'hwModel', label: 'Model' }, { attr: 'productData', label: 'Product', render: pd }, { attr: 'serialNumber', label: 'Serial' }, { attr: 'dateOfManufacture', label: 'Manufactured' },
+          { attr: 'hwName', label: 'Name' }, { attr: 'hwType', label: 'Type' }, { attr: 'hwModel', label: 'Model' }, { attr: 'productData', label: 'Product', render: pd((r) => r.attributes.hwType) }, { attr: 'serialNumber', label: 'Serial' }, { attr: 'dateOfManufacture', label: 'Manufactured' },
         ] },
       ] },
       { id: 'ri', label: 'Radio interfaces', tables: [
         { cls: 'RiLink', title: 'RI links (CPRI)', cols: [{ attr: 'operationalState', label: 'Operational' }, { attr: 'availabilityStatus' }, { attr: 'riPortRef1', label: 'Port 1' }, { attr: 'riPortRef2', label: 'Port 2' }, { attr: 'linkRate', label: 'Rate', num: true }, { attr: 'transportType' }] },
         { cls: 'RiPort', title: 'RI ports', lock: true, cols: [{ attr: 'administrativeState', label: 'Admin' }, { attr: 'operationalState', label: 'Operational' }, { attr: 'availabilityStatus' }, { attr: 'transmissionStandard' }, { attr: 'sfpModuleRef', label: 'SFP' }, { attr: 'reservedBy', label: 'Used by' }] },
-        { cls: 'SfpModule', title: 'SFP modules', lock: true, cols: [{ attr: 'administrativeState', label: 'Admin' }, { attr: 'operationalState', label: 'Operational' }, { attr: 'productData', label: 'Product', render: pd }] },
+        { cls: 'SfpModule', title: 'SFP modules', lock: true, cols: [{ attr: 'administrativeState', label: 'Admin' }, { attr: 'operationalState', label: 'Operational' }, { attr: 'productData', label: 'Product', render: pd('SfpModule') }] },
         { cls: 'Transceiver', title: 'Transceivers', cols: [{ attr: 'operationalState', label: 'Operational' }, { attr: 'dlFrequencyRanges', label: 'DL ranges' }, { attr: 'ulFrequencyRanges', label: 'UL ranges' }, { attr: 'totalTilt', num: true }] },
       ] },
       { id: 'sync', label: 'Synchronization', tables: [

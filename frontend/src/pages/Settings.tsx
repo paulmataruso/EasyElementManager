@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { ago, Card, ErrorBox, Field, fmtTime, KV, Spinner, State, useAsync, useConfirm } from '../components/ui'
 import { I } from '../icons'
@@ -54,6 +55,7 @@ export default function Settings() {
         <Card title="Manager services" meta="all devices">
           <div className="form-grid">
             <Field label="Embedded SFTP server port" hint="the node pushes logs, backups and ESI here"><input value={form.sftp_server_port} onChange={(e) => set('sftp_server_port', num(e.target.value))} /></Field>
+            <Field label="SFTP server address" hint={<>address it listens on (blank = every address); see <Link to="/fileserver">File server</Link></>}><input className="mono" value={form.sftp_server_host || ''} placeholder="every address" onChange={(e) => set('sftp_server_host', e.target.value)} /></Field>
             <Field label="Callback address" hint="address the node uses to reach this manager (blank = auto)"><input className="mono" value={form.callback_host || ''} placeholder={s?.sftp_server?.callback_host} onChange={(e) => set('callback_host', e.target.value || null)} /></Field>
             <Field label="NETCONF sessions"><input value={form.netconf_pool_size} onChange={(e) => set('netconf_pool_size', num(e.target.value))} /></Field>
             <Field label="Auto snapshot every (min)" hint="0 = off"><input value={form.auto_snapshot_minutes} onChange={(e) => set('auto_snapshot_minutes', num(e.target.value))} /></Field>

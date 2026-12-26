@@ -5,6 +5,7 @@ import { LineChart } from '../components/Chart'
 import { ago, Card, Empty, ErrorBox, fmtNum, fmtTime, KV, Sev, Spinner, State, StatusChip, Tiles, useAsync } from '../components/ui'
 import { ValueView } from '../components/Value'
 import Topology from '../components/Topology'
+import { GearPic } from '../components/gear/Gear'
 import { I } from '../icons'
 import { shortDn, useEvents, useStatus } from '../store'
 
@@ -161,9 +162,10 @@ export default function Dashboard() {
             <table className="t compact">
               <tbody>
                 {L.fru.map((f) => (
-                  <tr key={f.dn} className="clickable" onClick={() => nav(`/config?dn=${encodeURIComponent(f.dn)}`)}>
-                    <td className="mono">{idOf(f.dn)}</td>
-                    <td className="small muted">{f.attributes.productData?.productName}</td>
+                  <tr key={f.dn} className="clickable gear-row" onClick={() => nav(`/config?dn=${encodeURIComponent(f.dn)}`)}>
+                    <td className="gear-td"><GearPic name={f.attributes.productData?.productName} number={f.attributes.productData?.productNumber} cls="FieldReplaceableUnit" /></td>
+                    <td className="mono">{idOf(f.dn)}<div className="gear-sub small muted">{f.attributes.productData?.productName}</div></td>
+                    <td className="small muted gear-name">{f.attributes.productData?.productName}</td>
                     <td><State v={f.attributes.operationalState} /></td>
                   </tr>
                 ))}

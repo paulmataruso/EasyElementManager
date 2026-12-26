@@ -29,7 +29,17 @@ three run as Docker containers with host networking.
 | SFTP back to the manager | 2222 | the node exports logs, backups and ESI bundles to the manager, and imports upgrade packages and backups from it |
 
 The callback address the node uses for 2222 is detected from the route to each node
-(`CALLBACK_HOST` overrides it).
+(`CALLBACK_HOST` overrides it). The SFTP server listens on every address unless `SFTP_SERVER_HOST` (or the
+setting on the File server page) names one; that address is then also the one the node is given.
+
+### Sessions and commits
+
+Ericsson COM keeps one transaction per NETCONF session and commits it when the session **closes**: an
+`edit-config` answered `<ok/>` is invisible to every other session (moshell, ENM, the node's own applications)
+until then, while the editing session already reads it back. The manager therefore uses its pooled sessions for
+reads only. Every edit and every action runs on its own session, which is closed before the result is reported;
+a refusal at close is reported as an error. After a commit the changed MOs are read back on a pooled session, and a
+value that still shows the old value is reported as a warning.
 
 ### The model drives everything
 
@@ -128,6 +138,9 @@ backend/app/          FastAPI application
   nr.py               NR facts: NR-ARFCN and channel raster, bands, bandwidths, the radios' NR bands
   tasks*.py           guided tasks (wizards); tasks_ran / tasks_nr_* for the radio network and NR
   cfgfiles.py         configuration files: import to the changeset, export
+  tasks_swup.py       guided software upgrade (SwM); sim_swm.py simulates SwM in simulation mode
+  fileserver.py       /api/fileserver: the SFTP server and the node's software paths
+  gear.py             /api/gear-images: hardware photos the user adds (data folder, not the repo)
   topology.py         configuration diagram for the Overview page
   mograph.py          whole-tree MO graph
   backups.py          node backups, vault, policy, manager self-backup

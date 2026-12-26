@@ -44,6 +44,8 @@ class Settings:
     # Embedded SFTP server used by the node to push exports (logs, backups, ESI)
     # and to pull imports (backups, upgrade packages).
     sftp_server_port: int = _env_int("SFTP_SERVER_PORT", 2222)
+    # address the SFTP server listens on (empty = every address); when set, it is also the address the node is given
+    sftp_server_host: str = os.environ.get("SFTP_SERVER_HOST", "")
     callback_host: str = os.environ.get("CALLBACK_HOST", "")  # empty = auto-detect
     netconf_pool_size: int = _env_int("NETCONF_POOL_SIZE", 2)
     snapshot_keep: int = _env_int("SNAPSHOT_KEEP", 60)
@@ -59,7 +61,7 @@ class Settings:
         return d
 
 
-GLOBAL_KEYS = ("sftp_server_port", "callback_host", "netconf_pool_size", "snapshot_keep",
+GLOBAL_KEYS = ("sftp_server_port", "sftp_server_host", "callback_host", "netconf_pool_size", "snapshot_keep",
                "auto_snapshot_minutes", "pm_poll_minutes", "pm_keep_days", "moshell_path")
 
 

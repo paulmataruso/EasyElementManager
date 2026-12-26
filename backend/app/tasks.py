@@ -653,6 +653,8 @@ class Plan:
         self.derived: list[dict] = []     # values the task worked out for the user: {label, value, why}
         self.features: list[dict] = []    # licensed features the change relies on, with their state (need_feature)
         self.vals: "Vals | None" = None
+        self.skip_backup: str | None = None   # why this run takes no backup (it changes no configuration, say)
+        self.confirm_box: dict | None = None  # typed confirmation without a connection cut: see typed()
 
     # -- messages
     def err(self, text: str, field: str | None = None) -> None:
@@ -685,6 +687,12 @@ class Plan:
         self.confirm_text = self.confirm_text or confirm
         if why:
             self.warn(why, "danger")
+
+    def typed(self, confirm: str, title: str, text: list[str]) -> None:
+        """Ask for typed confirmation (confirm) of a disruptive change that does not move this manager's connection,
+        with its own warning box on the review step (title, paragraphs)."""
+        self.confirm_text = self.confirm_text or confirm
+        self.confirm_box = {"title": title, "text": text}
 
     # -- phases
     def phase(self, key: str, title: str, kind: str = "edit", role: str | None = None, **kw) -> dict:
@@ -783,6 +791,7 @@ class Plan:
                 "errors": self.errors, "notes": self.notes, "locks": self.locks, "disruption": self.disruption,
                 "connection": self.connection, "confirm_text": self.confirm_text, "post": self.post,
                 "layout": self.layout, "derived": self.derived, "features": self.features,
+                "skip_backup": self.skip_backup, "confirm_box": self.confirm_box,
                 "stale": sorted(set(self.ctx.stale)), "signature": self.signature()}
 
 
@@ -927,6 +936,7 @@ class Task:
     disruption = "none"          # none | service | connection (the plan may raise it)
     target_label: str | None = None
     target_help: str | None = None
+    target_dn = True             # targets are MO DNs (normalised); False: opaque values (a file path, say), kept as given
     keywords = ""
     headline = False
 
@@ -2980,7 +2990,7 @@ def _check_target(task: Task, c: Ctx, target: str | None) -> str | None:
         return None
     if not target:
         raise ValueError("choose a target first")
-    target = normalize_dn(target)
+    target = normalize_dn(target) if task.target_dn else target.strip()
     o = next((x for x in task.targets(c) if x["value"] == target), None)
     if not o:
         raise ValueError(f"{short(target)} is not a valid target for this task")
@@ -3037,8 +3047,11 @@ def _backup_name(task: Task) -> str:
     return f"EEM_PRE_{task.id.upper().replace('-', '_')}_{time.strftime('%Y%m%d-%H%M%S')}"
 
 
-def _backup_info(rt, task: Task) -> dict:
+def _backup_info(rt, task: Task, skip: str | None = None) -> dict:
     out: dict[str, Any] = {"name": _backup_name(task), "label": f"Before task: {task.title}", "dry_lock": bk._dry_lock()}
+    if skip:   # Plan.skip_backup: the run takes no backup, so the node's backup room does not matter
+        out["skip"] = skip
+        return out
     try:
         st = bk.brm_state(rt.node)
         block, autodel = bk._room_problem(st)
@@ -3049,11 +3062,17 @@ def _backup_info(rt, task: Task) -> dict:
 
 
 def _human_order(p: Plan, b: dict) -> list[str]:
-    out = ["Pre-checks: the node answers, no other backup / restore / task job runs, there is room for a backup, and "
-           "the node still has the values you reviewed.",
-           f"Back up the node as '{b.get('name')}' and copy the backup to this manager's vault (if this fails, nothing is changed)."]
+    if p.skip_backup:
+        out = ["Pre-checks: the node answers, no other backup / restore / task job runs, and the node still has the "
+               "values you reviewed.", f"No backup: {p.skip_backup}"]
+    else:
+        out = ["Pre-checks: the node answers, no other backup / restore / task job runs, there is room for a backup, and "
+               "the node still has the values you reviewed.",
+               f"Back up the node as '{b.get('name')}' and copy the backup to this manager's vault (if this fails, nothing is changed)."]
     for ph in p.ordered():
-        if ph["kind"] == "check":
+        if ph.get("how"):   # the phase describes itself (a phase handler's own steps)
+            out.append(ph["how"])
+        elif ph["kind"] == "check":
             out.append(ph["title"] + " (if it fails, nothing after it runs).")
         elif ph["role"] == "lock":
             out.append("Lock " + ", ".join(lk["label"] for lk in p.locks) + " (separate transaction).")
@@ -3079,7 +3098,7 @@ def plan_response(rt, tid: str, target: str | None, values: dict) -> dict:
     if not p.errors:
         d["preview"] = _previews(rt, p)
     d["errors"] = p.errors
-    d["backup"] = _backup_info(rt, p.task)
+    d["backup"] = _backup_info(rt, p.task, p.skip_backup)
     d["confirmed_commit"] = confirmed_commit(c)
     d["order"] = _human_order(p, d["backup"])
     d["index_ts"] = c.index_ts
@@ -3359,7 +3378,8 @@ def _save_run(rec: dict) -> None:
 
 
 def _run_steps(plan: dict) -> list[tuple[str, str]]:
-    steps = [("precheck", "Pre-checks"), ("backup", f"Back up the node: {plan['backup']['name']}")] + VAULT_STEPS
+    steps = [("precheck", "Pre-checks"),
+             ("backup", "Backup" if plan.get("skip_backup") else f"Back up the node: {plan['backup']['name']}")] + VAULT_STEPS
     steps += [(ph["key"], ph["title"]) for ph in plan["phases"]]
     steps.append(("verify", "Verify the result on the node"))
     if plan["post"].get("device_host"):
@@ -3371,7 +3391,7 @@ VAULT_STEPS = [("export", "Node exports the backup over SFTP"), ("files", "Files
                ("record", "Hash (sha256) and record in the vault")]
 
 
-def _pre_checks(rt, job, dry: bool, allow_autodelete: bool, extra: list[str] | None = None) -> dict:
+def _pre_checks(rt, job, dry: bool, allow_autodelete: bool, extra: list[str] | None = None, backup: bool = True) -> dict:
     node = rt.node
     node.get_mo(ME, attrs=["managedElementId"], children=False)
     notes = ["the node answers", "no other backup / restore / task job"] + (extra or [])
@@ -3380,6 +3400,9 @@ def _pre_checks(rt, job, dry: bool, allow_autodelete: bool, extra: list[str] | N
     busy = bk.node_busy(st)
     if busy:
         raise RuntimeError(f"the node is busy with a backup action: {busy}")
+    if not backup:   # the run takes no backup (Plan.skip_backup): the room for one does not matter
+        job.done("precheck", ", ".join(notes))
+        return st
     if block and not bk._dry_lock():
         raise RuntimeError(block)
     if autodel and not allow_autodelete and not bk._dry_lock() and not dry:
@@ -3413,6 +3436,14 @@ def _take_backup(rt, job, st: dict, name: str, label: str, dry: bool, user: str 
         run["vault"] = e["id"]
 
 
+# Phase handlers: a phase (usually kind "action") whose "handler" names an entry here is run by that function instead
+# of the generic one: handler(rt, job, ph, user, rs, dry). It reports on job step ph["key"] (job.info / job.done),
+# journals what it sends in rs.journal (role "action": shown on the result, never undone), records the XML in
+# rs.recorded when dry, and raises to stop the run. For long node operations: invoke, poll a progress attribute with
+# a timeout, survive a lost connection (tasks_swup.py, the software upgrade). Task modules register their own.
+PHASE_HANDLERS: dict[str, Any] = {}
+
+
 def start_run(rt, tid: str, target: str | None, values: dict, dry: bool, user: str | None, *, signature: str | None,
               confirm: str | None, allow_autodelete: bool) -> dict:
     p0, c0 = build_plan(rt, tid, target, values)
@@ -3421,14 +3452,16 @@ def start_run(rt, tid: str, target: str | None, values: dict, dry: bool, user: s
     plan = p0.to_dict()
     task = p0.task
     plan["backup"] = {"name": _backup_name(task), "label": f"Before task: {task.title}"}
-    if not dry and plan["connection"] and (confirm or "").strip() != (plan["confirm_text"] or ""):
-        raise ValueError(f"type {plan['confirm_text']} to confirm this connection-affecting change")
+    if not dry and plan["confirm_text"] and (confirm or "").strip() != plan["confirm_text"]:
+        raise ValueError(f"type {plan['confirm_text']} to confirm this "
+                         + ("connection-affecting change" if plan["connection"] else "change"))
     use_confirmed = plan["connection"] and confirmed_commit(c0)["supported"]
     rs = RunState()
     run: dict[str, Any] = {"id": None, "task": tid, "title": task.title, "target": target, "values": values, "dry": dry,
                            "user": user, "summary": plan["summary"], "disruption": plan["disruption"],
                            "started": time.time(), "state": "running", "backup": None, "vault": None, "journal": [],
-                           "error": None, "diff": plan["diff"], "connection": plan["connection"], "post": plan["post"]}
+                           "error": None, "diff": plan["diff"], "connection": plan["connection"], "post": plan["post"],
+                           "no_backup": plan["skip_backup"]}
 
     def fn(job):
         job.begin("precheck", "Pre-checks")
@@ -3441,8 +3474,14 @@ def start_run(rt, tid: str, target: str | None, values: dict, dry: bool, user: s
                                 f"{str(f.get('feature')).lower()}" for f in p1.features)
                 raise RuntimeError(f"the licence or feature state changed since you reviewed this plan ({now}): review it again")
             raise RuntimeError("the node changed since you reviewed this plan (values or topology differ): review it again")
-        st = _pre_checks(rt, job, dry, allow_autodelete, ["the node still has the reviewed values"])
-        _take_backup(rt, job, st, plan["backup"]["name"], plan["backup"]["label"], dry, user, rs, run)
+        st = _pre_checks(rt, job, dry, allow_autodelete, ["the node still has the reviewed values"],
+                         backup=not plan["skip_backup"])
+        if plan["skip_backup"]:
+            job.skip("backup", f"No backup: {plan['skip_backup']}")
+            for k, _ in VAULT_STEPS:
+                job.skip(k, "No backup to export")
+        else:
+            _take_backup(rt, job, st, plan["backup"]["name"], plan["backup"]["label"], dry, user, rs, run)
         comment = f"Task '{task.title}'" + (f" on {short(target)}" if target else "") + f" (run {job.id})"
         locks_done: list[str] = []
         failed: Exception | None = None
@@ -3455,7 +3494,9 @@ def start_run(rt, tid: str, target: str | None, values: dict, dry: bool, user: s
                 continue
             try:
                 job.begin(ph["key"], ph["title"])
-                if ph["kind"] == "edit":
+                if ph.get("handler"):
+                    PHASE_HANDLERS[ph["handler"]](rt, job, ph, user, rs, dry)
+                elif ph["kind"] == "edit":
                     if ph.get("cut") and use_confirmed and not dry:
                         _apply_confirmed(rt, job, ph, ph["changes"], user, comment, rs, plan["post"].get("verify_host"))
                     else:
@@ -3495,9 +3536,11 @@ def start_run(rt, tid: str, target: str | None, values: dict, dry: bool, user: s
                 "summary": plan["summary"]}
 
     def on_end(job):
+        # undoable: what start_undo can reverse, i.e. journaled edits, or actions with a reverse action
         run.update(id=job.id, state=job.state, finished=job.finished, error=job.error, journal=rs.journal,
                    reverse_actions=rs.actions, recorded=rs.recorded if dry else None,
-                   undoable=(not dry) and any(j["ok"] and j["role"] not in ("lock", "restore") for j in rs.journal))
+                   undoable=(not dry) and (any(j["ok"] and j["role"] not in ("lock", "restore", "action") for j in rs.journal)
+                                           or bool(rs.actions)))
         _save_run(run)
 
     job = bk.start_job(rt, "task", ("Rehearsal: " if dry else "Task: ") + task.title, user, _run_steps(plan), fn, on_end=on_end)
@@ -3794,3 +3837,5 @@ def run_ep(request: Request, tid: str, body: RunBody):
 from . import tasks_ran  # noqa: E402,F401
 # NR (5G): cell settings, core / neighbours, and site lifecycle (add, move, remove)
 from . import tasks_nr_cell, tasks_nr_net, tasks_nr_site  # noqa: E402,F401
+# software upgrade of the node (SwM: create, prepare, verify, activate with restart, confirm)
+from . import tasks_swup  # noqa: E402,F401

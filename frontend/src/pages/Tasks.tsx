@@ -1,5 +1,5 @@
 // Tasks: common configuration changes as step-by-step wizards. Backend: /api/tasks (backend/app/tasks.py).
-// Every run takes a backup first, applies the change in journaled transactions, verifies it and offers undo.
+// Every run takes a backup first (unless its plan says why not: plan.skip_backup), applies the change in journaled transactions, verifies it and offers undo.
 // The user picks targets and values from lists built from the node's model: nobody types a DN.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -56,8 +56,10 @@ type Plan = {
   confirm_text: string | null; post: { device_host?: string; verify_host?: string }; layout: any; stale: string[]; signature: string
   derived?: { label: string; value: string; why: string }[]
   features?: FeatureRow[]
+  /** typed confirmation of a disruptive change that does not move this manager's connection (a software activation) */
+  confirm_box?: { title: string; text: string[] } | null
   preview?: { key: string; title: string; kind: string; xml?: string; moshell?: string[]; error?: string }[]
-  backup: { name: string; label: string; dry_lock: boolean; room?: any; blocked?: string | null; autodelete?: string | null; busy?: string | null; error?: string }
+  backup: { name: string; label: string; dry_lock: boolean; room?: any; blocked?: string | null; autodelete?: string | null; busy?: string | null; error?: string; skip?: string }
   confirmed_commit: { supported: boolean; known: boolean; text: string }; order: string[]; mgmt_host: string
 }
 type Step = { key: string; label: string; state: 'pending' | 'running' | 'done' | 'failed' | 'skipped'; info?: string | null }
@@ -67,6 +69,7 @@ type Run = {
   started: number; finished?: number; state: string; backup?: { name: string; id: string } | null; vault?: string | null
   journal: { jid: number; phase: string; role: string; ok: boolean }[]; error?: string | null; undoable?: boolean; undone_by?: string
   undo_of?: string; recorded?: { phase: string; title: string; xml: string }[] | null; post?: { device_host?: string }
+  no_backup?: string | null
 }
 type Catalog = { tasks: TaskMeta[]; categories: string[]; dry_lock: boolean; confirmed_commit: Plan['confirmed_commit']; runs: Run[] }
 
@@ -345,8 +348,8 @@ function Wizard({ tid, runId, initialTarget, onClose }: { tid: string; runId: st
     if (!dry && plan.disruption !== 'none') {
       const ok = await confirm({
         title: plan.connection ? 'Run a change that can cut this connection?' : 'Run this change on the node?',
-        body: <div className="stack" style={{ gap: 8 }}><div>{plan.summary}</div><div className="muted small">{DISRUPTION[plan.disruption].text} A backup is taken first.</div></div>,
-        confirm: 'Run task', danger: plan.disruption === 'connection',
+        body: <div className="stack" style={{ gap: 8 }}><div>{plan.summary}</div><div className="muted small">{DISRUPTION[plan.disruption].text} {plan.backup.skip ? `No backup: ${plan.backup.skip}` : 'A backup is taken first.'}</div></div>,
+        confirm: 'Run task', danger: plan.disruption === 'connection' || !!plan.confirm_box,
       })
       if (!ok) return
     }
@@ -762,7 +765,7 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
   const [autodel, setAutodel] = useState(false)
   const dz = DISRUPTION[plan.disruption]
   const b = plan.backup
-  const needType = plan.connection && !!plan.confirm_text
+  const needType = !!plan.confirm_text
   const blocked = !!b.blocked && !b.dry_lock
   const canRun = ok && (!needType || typed.trim() === plan.confirm_text) && !blocked && (!b.autodelete || autodel || b.dry_lock) && !b.busy
   const byPhase = useMemo(() => {
@@ -843,7 +846,12 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
         {plan.notes.map((n, i) => <div key={i} className="tsk-noteline small"><I.info /> {n}</div>)}
       </section>
 
-      <section className="tsk-box">
+      {b.skip ? (
+        <section className="tsk-box">
+          <h3>No backup</h3>
+          <div className="small">This run takes no backup: {b.skip}</div>
+        </section>
+      ) : <section className="tsk-box">
         <h3>Backup first</h3>
         <div className="small">A backup named <span className="mono">{b.name}</span> (“{b.label}”) is created on the node and copied to this manager's vault before anything is changed.</div>
         {b.dry_lock && <div className="small muted">Dry-run lock is active (test mode): a real run skips the backup.</div>}
@@ -853,7 +861,7 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
           <label className="tsk-check small"><input type="checkbox" checked={autodel} onChange={(e) => setAutodel(e.target.checked)} /> {b.autodelete}</label>
         )}
         {b.error && <div className="small tsk-stline warning"><I.alertTri /><span>{b.error}</span></div>}
-      </section>
+      </section>}
 
       {plan.connection && (
         <section className="tsk-box danger">
@@ -861,6 +869,17 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
           <div className="small">{plan.confirmed_commit.text}</div>
           {plan.post.device_host && <div className="small">After it is verified, EasyElementManager connects to the node at <span className="mono">{plan.post.device_host}</span>.</div>}
           <div className="small muted">If the node does not answer afterwards: check the cable and SFP, the switch port (VLAN tagging, speed) and the gateway. The backup taken first can be restored from the Backups page or on site.</div>
+          <div className="field">
+            <label htmlFor="tsk-type">Type <b className="mono">{plan.confirm_text}</b> to confirm</label>
+            <input id="tsk-type" className="mono" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+          </div>
+        </section>
+      )}
+
+      {!plan.connection && plan.confirm_box && plan.confirm_text && (
+        <section className="tsk-box danger">
+          <h3><I.alertOct /> {plan.confirm_box.title}</h3>
+          {plan.confirm_box.text.map((t, i) => <div key={i} className="small">{t}</div>)}
           <div className="field">
             <label htmlFor="tsk-type">Type <b className="mono">{plan.confirm_text}</b> to confirm</label>
             <input id="tsk-type" className="mono" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
@@ -888,7 +907,7 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
         <button className="btn" onClick={onBack}>Back</button>
         <div className="grow" />
         <button className="btn" onClick={() => onStart(true, '', false)} title="Runs every step without sending anything to the node"><I.play /> Rehearse first</button>
-        <button className={`btn ${plan.disruption === 'connection' ? 'danger' : 'primary'}`} disabled={!canRun} onClick={() => onStart(false, typed.trim(), autodel)}>
+        <button className={`btn ${plan.disruption === 'connection' || plan.confirm_box ? 'danger' : 'primary'}`} disabled={!canRun} onClick={() => onStart(false, typed.trim(), autodel)}>
           <I.zap /> Run task{dryLock ? ' (test mode)' : ''}
         </button>
       </div>
@@ -991,7 +1010,9 @@ function RunStep({ job, run, dry, plan, done, onAgain, onUndo, onClose }: {
         <div className="callout danger"><I.alertOct style={{ color: 'var(--critical)' }} /><div className="stack" style={{ gap: 6 }}>
           <b>{dry ? 'The rehearsal stopped' : 'The task stopped'}: {job.error}</b>
           {!dry && run?.backup && <div className="small">The backup <span className="mono">{run.backup.name}</span> was taken before the change. To go back to it, restore it from the <Link to="/backups?tab=node">Backups page</Link> (this manager never restores a backup by itself).</div>}
-          {!dry && journal.length > 0 && <div className="small">Changes that were applied: {journal.map((j) => `#${j.jid}`).join(', ')} (see History). Locks taken by this task were put back.</div>}
+          {!dry && journal.length > 0 && (journal.every((j) => j.role === 'action')
+            ? <div className="small">Actions the node accepted: {journal.map((j) => `#${j.jid}`).join(', ')} (see History). The step above says where the node stands now.</div>
+            : <div className="small">Changes that were applied: {journal.map((j) => `#${j.jid}`).join(', ')} (see History). Locks taken by this task were put back.</div>)}
           {!dry && !journal.length && <div className="small">Nothing was changed on the node.</div>}
         </div></div>
       )}
@@ -1012,6 +1033,7 @@ function RunStep({ job, run, dry, plan, done, onAgain, onUndo, onClose }: {
           <h3>Afterwards</h3>
           {journal.length > 0 && <div className="small">Journal entries: {journal.map((j) => `#${j.jid}`).join(', ')} (<Link to="/history">History</Link>).</div>}
           {run?.backup ? <div className="small">Backup before the change: <span className="mono">{run.backup.name}</span> (<Link to="/backups?tab=vault">vault</Link>).</div>
+            : run?.no_backup ? <div className="small muted">No backup: {run.no_backup}</div>
             : <div className="small muted">No backup was taken (dry-run lock active).</div>}
         </section>
       )}

@@ -28,7 +28,12 @@ ALARM_BODY_RX = re.compile(r'^(?P<sev>[A-Z_]+):\s*(?P<sp>.*?)\s*(?::AT:(?P<at>.*
 
 
 def callback_host(settings) -> str:
-    return settings.callback_host or detect_callback_host(settings.node.host)
+    """The address the node is told to reach this manager on: the configured callback address, else the SFTP server's
+    bind address when it listens on one address only, else the source address of the route to the node."""
+    bind = getattr(settings, "sftp_server_host", "") or ""
+    if bind in ("0.0.0.0", "::"):
+        bind = ""
+    return settings.callback_host or bind or detect_callback_host(settings.node.host)
 
 
 def sftp_uri(settings, sub: str) -> tuple[str, str]:

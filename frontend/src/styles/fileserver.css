@@ -1,0 +1,7 @@
+/* File server page */
+.fs-table-wrap { overflow-x: auto; }
+.fs-uri { overflow-wrap: anywhere; word-break: break-word; }
+.fs-warn { color: var(--warning); }
+@media (max-width: 640px) {
+  .fs-table-wrap .t th:nth-child(4), .fs-table-wrap .t td:nth-child(4) { display: none; }
+}

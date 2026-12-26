@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { Row } from '../api'
 import { ActionDialog, MoTable, ProgressView } from '../components/Mo'
-import { nodeUri, TransferBrowser, Uploader } from '../components/Transfer'
+import { TransferBrowser, Uploader } from '../components/Transfer'
 import { State } from '../components/ui'
 import { ValueView } from '../components/Value'
 import { I } from '../icons'
@@ -26,14 +27,13 @@ const NEXT: Record<string, string[]> = {
 export default function Software() {
   const [act, setAct] = useState<{ dn: string; action: string; preset?: any } | null>(null)
   const [key, setKey] = useState(0)
-  const createFrom = async (path: string) => {
-    const { uri, password } = await nodeUri(path)
-    setAct({ dn: SWM, action: 'createUpgradePackage', preset: { uri, password } })
-  }
+  const nav = useNavigate()
+  const upgrade = (target: string) => nav(`/tasks?task=sw-upgrade&target=${encodeURIComponent(target)}`)
   return (
     <div className="page">
       <div className="page-head">
         <div><h1>Software</h1><div className="sub">Installed software versions and upgrade packages. Upgrades follow create → prepare → verify → activate → confirm.</div></div>
+        <button className="btn primary" onClick={() => nav('/tasks?task=sw-upgrade')}><I.wand /> Upgrade the node…</button>
       </div>
       <div className="stack">
         <MoTable key={`swv${key}`} cls="SwVersion" title="Software versions" cols={[
@@ -46,6 +46,9 @@ export default function Software() {
           { attr: 'uri', label: 'Source', render: (v) => <span className="mono small faint">{v}</span> },
         ]} rowActions={(r: Row) => (
           <span className="row nowrap" style={{ justifyContent: 'flex-end' }}>
+            {r.attributes.state && r.attributes.state !== 'COMMIT_COMPLETED' && (
+              <button className="btn sm primary" title="Continue this upgrade with the guided task" onClick={() => upgrade(r.dn)}><I.wand /> Continue…</button>
+            )}
             {(NEXT[r.attributes.state] || ['prepare', 'verify', 'activate', 'confirm', 'cancel']).map((a) => (
               <button key={a} className={`btn sm ${a === 'activate' || a === 'confirm' ? 'primary' : ''}`} onClick={() => setAct({ dn: r.dn, action: a })}>{a}</button>
             ))}
@@ -53,10 +56,12 @@ export default function Software() {
           </span>
         )} toolbar={() => <button className="btn sm" onClick={() => setAct({ dn: SWM, action: 'createUpgradePackage' })}><I.plus /> Create from URI…</button>} />
 
-        <TransferBrowser sub="upgrade" title="Upgrade packages in the transfer area" pickLabel="Create UP"
-          onPick={(p) => createFrom(p)}
+        <TransferBrowser sub="upgrade" title="Upgrade packages on this manager's file server" pickLabel="Upgrade…"
+          onPick={(p) => upgrade(p)}
           extra={<Uploader sub="upgrade" extract accept=".zip" label="Upload UP (.zip)" onDone={() => setKey(key + 1)} />} />
-        <div className="callout"><I.info /><div className="small">Upload an upgrade package zip: it is extracted in this manager's transfer area. Click <b>Create UP</b> on the extracted folder; the node then downloads it from this manager over SFTP. Activation restarts the node.</div></div>
+        <div className="callout"><I.info /><div className="small">Upload an upgrade package zip: it is unpacked on this manager's <Link to="/fileserver">file server</Link>, where the node downloads it over SFTP.
+          Click <b>Upgrade…</b> on the package folder for the guided upgrade (prepare, verify, activate, confirm; a backup is taken before the activation).
+          Activation restarts the node. The buttons on each package run single steps; <b>Create from URI…</b> creates a package from any other server.</div></div>
       </div>
       {act && <ActionDialog dn={act.dn} action={act.action} presetParams={act.preset} onClose={() => setAct(null)} onDone={() => setKey(key + 1)} />}
     </div>

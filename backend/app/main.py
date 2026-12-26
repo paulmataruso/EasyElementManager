@@ -19,6 +19,8 @@ from . import backups, coverage, metrics, mograph, topology  # feature routers
 from . import hardware, prereq  # hardware discovery + prerequisite resolver
 from . import tasks  # guided configuration tasks (wizards)
 from . import cfgfiles  # configuration files: import to the changeset, export
+from . import fileserver  # the embedded SFTP server and the node's software paths
+from . import gear  # hardware photos the user puts on this installation
 from .config import secret_key
 from .devices import DeviceManager
 from .sftp_server import SftpServer
@@ -45,6 +47,8 @@ app.include_router(hardware.router)     # device scoped: /api/hardware
 app.include_router(prereq.router)       # device scoped: /api/prereq
 app.include_router(tasks.router)        # device scoped: /api/tasks
 app.include_router(cfgfiles.router)     # device scoped: /api/cfgfiles
+app.include_router(fileserver.router)   # device scoped: /api/fileserver
+app.include_router(gear.router)         # device scoped (login): /api/gear-images
 app.include_router(api.router)          # device scoped
 app.include_router(ws.router)
 
@@ -78,7 +82,8 @@ async def startup():
     loop = asyncio.get_running_loop()
     sftpd = None
     from .config import load_settings
-    sftpd = SftpServer(load_settings().sftp_server_port)
+    _s = load_settings()
+    sftpd = SftpServer(_s.sftp_server_port, _s.sftp_server_host)
     await sftpd.start()
     mgr = DeviceManager(sftpd, loop)
     devices.MGR = mgr

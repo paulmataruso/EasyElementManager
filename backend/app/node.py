@@ -328,6 +328,7 @@ class Node:
         self.require()
         dn = normalize_dn(dn)
         if self.sim is not None:
+            _sim_swm_read(self)   # [sim_swm] the simulated node may be restarting
             return self._sim_get(dn, attrs, children)
         q = self.codec.class_of(dn)
         if q is None:
@@ -474,6 +475,8 @@ class Node:
         asking the node (COM rejects filters on some classes without instances).
         """
         self.require()
+        if self.sim is not None:
+            _sim_swm_read(self)   # [sim_swm] the simulated node may be restarting
         out: dict[str, list[dict]] = {}
         todo: list[tuple[str, list[str] | None]] = []
         index_ready = self.index.ts is not None and bool(self.index.paths)
@@ -631,6 +634,7 @@ class Node:
                       undo_of: int | None = None) -> dict:
         self.require()
         if self.sim is not None:
+            _sim_swm_read(self)   # [sim_swm] the simulated node may be restarting
             return self._sim_apply(changes, user, comment, undo_of)
         ch = self.validate_changes(changes)
         # capture previous state for undo/audit
@@ -931,9 +935,13 @@ class Node:
         if not c or not any(a["name"] == action for a in c["actions"]):
             raise NetconfError(f"{c['name'] if c else dn} has no action '{action}'")
         if self.sim is not None:
+            _sim_swm_read(self)   # [sim_swm] the simulated node may be restarting
             if dn not in self.index.mos:
                 raise NetconfError(f"[simulated] MO not found: {dn}", {"tag": "not-found"})
             self.codec.action(dn, action, params)   # the same encoding a real action gets
+            from . import sim_swm   # [sim_swm] SwM / UpgradePackage actions move the simulated SwM state machine
+            if sim_swm.handles(q):
+                return sim_swm.action(self, dn, action, params, user)
             safe = {k: ("********" if "pass" in k.lower() else v) for k, v in (params or {}).items()}
             summary = f"[simulated] action {dn.split(',', 1)[-1]}.{action}({', '.join(f'{k}={v}' for k, v in safe.items())})"
             jid = db.journal_add("action", summary, user=user, request={"dn": dn, "action": action, "params": safe},
@@ -1021,6 +1029,12 @@ class Node:
                     return match
             time.sleep(poll)
         raise NetconfError(f"timed out waiting for action progress on {dn}", {"last": last})
+
+
+def _sim_swm_read(node: "Node") -> None:
+    """[sim_swm] Simulation mode: advance the simulated SwM (sim_swm.py); while it restarts the node, reads fail."""
+    from . import sim_swm
+    sim_swm.before_read(node)
 
 
 def _state_of(a: dict) -> dict:

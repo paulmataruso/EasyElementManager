@@ -1,0 +1,92 @@
+/* Hardware pictures (components/gear): a fixed box (no layout shift while the photo or the user-photo index
+   loads), a subtle inset surface behind the photo so white units and light backgrounds sit well in the dark
+   theme, photos fitted whole (contain). Silhouettes use currentColor at a faint ink level. */
+.gear {
+  --gear-w: 44px;
+  --gear-h: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--gear-w);
+  height: var(--gear-h);
+  border-radius: 6px;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  overflow: hidden;
+  color: var(--ink-4);
+  vertical-align: middle;
+}
+.gear.gear-lg { --gear-w: 128px; --gear-h: 112px; border-radius: 10px; }
+.gear img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 2px;
+  object-fit: contain;
+  border-radius: 5px;
+  user-select: none;
+}
+.gear.gear-lg img { padding: 6px; border-radius: 8px; }
+.gear-symbol { width: 100%; height: 100%; display: block; overflow: visible; }
+.gear-symbol .b { fill: currentColor; fill-opacity: 0.14; stroke: currentColor; stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.gear-symbol .l { fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.gear-symbol .d { fill: currentColor; fill-opacity: 0.7; }
+.gear.gear-lg .gear-symbol { padding: 8px; }
+.gear.gear-lg .gear-symbol .b { stroke-width: 1.6; }
+.gear.gear-lg .gear-symbol .l { stroke-width: 1.4; }
+
+/* Dashboard "Hardware" card and other compact tables: picture cell, rows centred on it */
+.t td.gear-td { width: 1px; padding-right: 0; }
+.t tr.gear-row td { vertical-align: middle; }
+
+/* Equipment tables: picture + product text side by side */
+.gear-cell { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.gear-cell > :last-child { min-width: 11em; padding-top: 1px; }   /* scrolling tables on phones: wrap less, scroll instead */
+
+/* Equipment "Units" gallery: one card per field-replaceable unit with a larger picture */
+.gear-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+.gear-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  transition: box-shadow 0.12s var(--ease), background 0.12s var(--ease);
+}
+.gear-card:hover { box-shadow: inset 0 0 0 1px var(--hairline-2); background: var(--surface-2); }
+.gear-card .gc-main { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; color: inherit; text-decoration: none; border-radius: 6px; }
+.gear-card .gc-main:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.gear-card .gear-lg { align-self: center; }
+.gear-card .gc-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; width: 100%; }
+.gear-card .gc-id { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.gear-card .gc-name { font-weight: 600; color: var(--ink); line-height: 1.3; overflow-wrap: anywhere; }
+.gear-card .gc-num { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); overflow-wrap: anywhere; }
+.gear-card .gc-credit { font-size: 11px; color: var(--ink-4); line-height: 1.35; overflow-wrap: anywhere; }
+.gear-card .gc-credit a { white-space: nowrap; color: inherit; text-decoration: underline; text-decoration-color: var(--hairline-2); }
+.gear-card .gc-credit a:hover { color: var(--ink-3); }
+.gear-gallery-note { font-size: 11.5px; color: var(--ink-4); margin-top: 10px; }
+
+@media (max-width: 520px) {
+  .gear-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .gear-card { padding: 10px; }
+  .gear.gear-lg { --gear-w: 100%; --gear-h: 96px; }
+}
+.t tr.gear-row td.mono { white-space: nowrap; }
+/* narrow screens: the product name moves under the unit id, so picture + id + state fit without scrolling */
+.t tr.gear-row .gear-sub { display: none; font-family: var(--sans); white-space: normal; }
+@media (max-width: 520px) {
+  .gear.gear-sm { --gear-w: 40px; --gear-h: 31px; }
+  .t td.gear-td { padding-left: 10px; }
+  .t tr.gear-row .gear-sub { display: block; }
+  .t tr.gear-row td.gear-name { display: none; }
+}
+.t tr.gear-row td > .st { vertical-align: middle; }
+.gear-card .gc-photo { display: flex; gap: 6px; flex-wrap: wrap; }

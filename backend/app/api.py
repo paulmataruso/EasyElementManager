@@ -1,7 +1,9 @@
 """REST API."""
 from __future__ import annotations
 
+import asyncio
 import io
+import ipaddress
 import json
 import logging
 import os
@@ -18,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel
 
 from . import db, logs as logsvc, pm as pmsvc
-from .config import DATA_DIR, GLOBAL_KEYS, detect_callback_host, save_settings, sftp_credentials
+from .config import DATA_DIR, GLOBAL_KEYS, save_settings, sftp_credentials
 from .devices import current_user, device_ctx, manager
 from .netconf import NetconfError, normalize_dn
 from .sftp_server import safe_path, troot
@@ -100,9 +102,9 @@ def status(request: Request):
                        if node.sim is not None else None),
         "notifications": {"status": st.notify.status, "error": st.notify.error, "count": st.notify.count,
                           "last": st.notify.last_event, "since": st.notify.connected_since},
-        "sftp_server": {"port": node.settings.sftp_server_port, "error": st.sftpd.error,
-                        "connections": st.sftpd.connections,
-                        "callback_host": node.settings.callback_host or detect_callback_host(node.settings.node.host)},
+        "sftp_server": {"port": st.sftpd.port, "host": st.sftpd.host, "error": st.sftpd.error,
+                        "connections": st.sftpd.connections, "listening": st.sftpd.server is not None,
+                        "callback_host": logsvc.callback_host(node.settings)},
         "pm": {"status": st.pm.status, "error": st.pm.error, "last_sync": st.pm.last_sync},
         "server_time": time.time(),
     }
@@ -739,6 +741,7 @@ class SettingsBody(BaseModel):
     node: dict[str, Any] | None = None       # device connection (host, ports, username, password, name)
     group: str | None = None
     sftp_server_port: int | None = None
+    sftp_server_host: str | None = None
     callback_host: str | None = None
     netconf_pool_size: int | None = None
     snapshot_keep: int | None = None
@@ -780,12 +783,28 @@ def settings_put(request: Request, body: SettingsBody):
         dev["group"] = body.group.strip()
     m.save()
     g = m.globals
+    if body.sftp_server_host is not None:
+        h = body.sftp_server_host.strip()
+        if h:
+            try:
+                ipaddress.ip_address(h)
+            except ValueError:
+                raise HTTPException(400, f"SFTP server address: '{h}' is not an IP address")
+            from .fileserver import host_addresses
+            mine = [a["address"] for a in host_addresses()]
+            if h not in ("0.0.0.0", "::") and mine and h not in mine:
+                raise HTTPException(400, f"SFTP server address: {h} is not an address of this host ({', '.join(mine)})")
+        body.sftp_server_host = h
+    before = (g.sftp_server_port, g.sftp_server_host)
     for k in GLOBAL_KEYS:
         v = getattr(body, k, None)
         if v is not None:
             setattr(g, k, v)
     save_settings(g)
     m.apply_globals()
+    if (g.sftp_server_port, g.sftp_server_host) != before and m.sftpd is not None and m.loop is not None:
+        # listen on the new port / address; the old listener closes first
+        asyncio.run_coroutine_threadsafe(m.sftpd.restart(g.sftp_server_port, g.sftp_server_host), m.loop).result(timeout=20)
     if reconnect:
         rt.restart_node()
     return {"ok": True, "reconnected": reconnect}

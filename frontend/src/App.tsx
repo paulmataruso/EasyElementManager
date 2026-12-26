@@ -22,6 +22,7 @@ const Licenses = lazy(() => import('./pages/Licenses'))
 const History = lazy(() => import('./pages/History'))
 const Terminals = lazy(() => import('./pages/Terminals'))
 const Files = lazy(() => import('./pages/Files'))
+const FileServer = lazy(() => import('./pages/FileServer'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Coverage = lazy(() => import('./pages/Coverage'))
 const Bulk = lazy(() => import('./pages/Bulk'))
@@ -82,6 +83,7 @@ const NAV: { group: string; items: { to: string; label: string; icon: keyof type
   { group: 'Tools', items: [
     { to: '/terminals', label: 'Terminals', icon: 'terminal' },
     { to: '/files', label: 'Files', icon: 'folder' },
+    { to: '/fileserver', label: 'File server', icon: 'server' },
     { to: '/coverage', label: 'Model coverage', icon: 'model' },
     { to: '/settings', label: 'Settings', icon: 'settings' },
   ] },
@@ -202,6 +204,7 @@ function Shell() {
             <Route path="/history" element={<History />} />
             <Route path="/terminals" element={<Terminals />} />
             <Route path="/files" element={<Files />} />
+            <Route path="/fileserver" element={<FileServer />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/coverage" element={<Coverage />} />
             <Route path="/bulk" element={<Bulk />} />

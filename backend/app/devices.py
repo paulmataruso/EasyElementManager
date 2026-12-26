@@ -227,7 +227,8 @@ class DeviceRuntime:
     def moshell_uv(self) -> str:
         n = self.settings.node
         user, pw = sftp_credentials()
-        cb = self.settings.callback_host or detect_callback_host(n.host)
+        from .logs import callback_host
+        cb = callback_host(self.settings)
         uv = {
             "username": n.username, "password": n.password,
             "secure_shell": "1", "secure_ftp": "1",

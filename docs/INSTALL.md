@@ -113,6 +113,8 @@ Optional values worth setting now:
 - **`MOSHELL_DIR`**: see the next section.
 - **`CALLBACK_HOST`**: only if the nodes must reach this host on an address other than the one the
   manager detects (NAT, several interfaces).
+- **`SFTP_SERVER_HOST`**: to make the SFTP server listen on one address of this host only (empty = every
+  address). That address is then also the one the nodes are given. It can be changed on the File server page.
 - **`APP_PORT`, `SFTP_SERVER_PORT`, `GRAFANA_PORT`**: if the defaults are taken on this host.
 
 ## 4. moshell (optional)
