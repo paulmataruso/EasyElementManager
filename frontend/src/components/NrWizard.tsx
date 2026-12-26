@@ -238,6 +238,7 @@ type S = {
   gNBId: number | null; gNBIdLength: number | null; mcc: string; mnc: string
   duMo: string; cucpMo: string; cuupMo: string; gNBDUId: number | null; gNBDUName: string; gNBCUName: string; userLabel: string
   sctp: Record<IfKey, SctpPick>; xnOn: boolean; cuIp: string
+  newAddr: NewAddr
   upAddr: string; upIfs: string[]; duUpOn: boolean; duUpAddr: string
   amfIp1: string; amfIp2: string; amfDefault: boolean
   endcStage: boolean; anchors: string[]; x2Ip: string; endcFeature: boolean
@@ -247,19 +248,44 @@ type S = {
   tddPattern: string | null; tddSpecial: string | null; coexist: boolean
   extra: Record<string, Record<string, any>>
 }
-const IFACES: { k: IfKey; label: string; side: 'DU' | 'CU-CP'; iface: string; port: number; name: string; hint: string }[] = [
-  { k: 'duF1', label: 'F1-C (DU side)', side: 'DU', iface: 'F1', port: 38473, name: 'NR_F1_DU', hint: 'The DU is the SCTP client towards the CU-CP; any free local port works.' },
-  { k: 'cuF1', label: 'F1-C (CU-CP side)', side: 'CU-CP', iface: 'F1', port: 38472, name: 'NR_F1_CUCP', hint: 'The CU-CP listens on the F1AP port 38472.' },
-  { k: 'ng', label: 'NG-C (to AMF)', side: 'CU-CP', iface: 'NG', port: 38412, name: 'NR_NG', hint: 'NGAP towards the AMF (AMF port 38412).' },
-  { k: 'x2', label: 'X2-C (EN-DC, to eNodeB)', side: 'CU-CP', iface: 'X2', port: 36422, name: 'NR_X2', hint: 'The eNodeB connects to the gNodeB on X2AP port 36422.' },
-  { k: 'xn', label: 'Xn-C (to other gNodeBs)', side: 'CU-CP', iface: 'XN', port: 38422, name: 'NR_XN', hint: 'XnAP port 38422. Optional.' },
+// listen: peers dial this endpoint on the standard port (no port is modelled on their side), so it cannot move to another port
+const IFACES: { k: IfKey; label: string; side: 'DU' | 'CU-CP'; iface: string; port: number; name: string; hint: string; listen: boolean }[] = [
+  { k: 'duF1', label: 'F1-C (DU side)', side: 'DU', iface: 'F1', port: 38473, name: 'NR_F1_DU', hint: 'The DU is the SCTP client towards the CU-CP; any free local port works.', listen: false },
+  { k: 'cuF1', label: 'F1-C (CU-CP side)', side: 'CU-CP', iface: 'F1', port: 38472, name: 'NR_F1_CUCP', hint: 'The CU-CP listens on the F1AP port 38472.', listen: true },
+  { k: 'ng', label: 'NG-C (to AMF)', side: 'CU-CP', iface: 'NG', port: 38412, name: 'NR_NG', hint: 'NGAP towards the AMF (AMF port 38412).', listen: false },
+  { k: 'x2', label: 'X2-C (EN-DC, to eNodeB)', side: 'CU-CP', iface: 'X2', port: 36422, name: 'NR_X2', hint: 'The eNodeB connects to the gNodeB on X2AP port 36422.', listen: true },
+  { k: 'xn', label: 'Xn-C (to other gNodeBs)', side: 'CU-CP', iface: 'XN', port: 38422, name: 'NR_XN', hint: 'XnAP port 38422. Optional.', listen: true },
 ]
 const needNG = (m: Mode) => m !== 'NSA'
 const needX2 = (m: Mode) => m !== 'SA'
 const ifaceOn = (s: S, k: IfKey) => k === 'ng' ? needNG(s.mode) : k === 'x2' ? needX2(s.mode) : k === 'xn' ? s.xnOn : true
 const upIfsFor = (m: Mode, xn: boolean) => [...(needNG(m) ? ['NG'] : []), ...(needX2(m) ? ['S1', 'X2'] : []), ...(xn ? ['XN'] : []), 'F1']
+/** An AddressIPv4 the wizard creates (for example the gNodeB's own X2 address next to the eNodeB's). */
+type NewAddr = { on: boolean; ifDn: string; id: string; cidr: string }
+const NEW_ADDR = '__new'
+const newAddrDn = (n: NewAddr) => `${n.ifDn},AddressIPv4=${n.id}`
+/** The node's facts plus the planned address, so every address picker and check treats it like an existing one. */
+function withNewAddr(f: Facts, s: S | null): Facts {
+  const n = s?.newAddr
+  if (!n?.on || !n.ifDn || !n.id) return f
+  return { ...f, addr: [...f.addr, { dn: newAddrDn(n), attributes: { address: n.cidr, reservedBy: [], planned: true } }] }
+}
+/** Point every reference to one address at another (the planned address was renamed, moved or removed). */
+function moveAddr(s: S, from: string, to: string): Partial<S> {
+  const sctp = Object.fromEntries(Object.entries(s.sctp).map(([k, p]) => [k, p.mode === 'new' && p.addr === from ? { ...p, addr: to } : p])) as Record<IfKey, SctpPick>
+  return { sctp, upAddr: s.upAddr === from ? to : s.upAddr, duUpAddr: s.duUpAddr === from ? to : s.duUpAddr }
+}
 const ipOf = (f: Facts | null, addrDn: string) => String(f?.addr.find((a) => a.dn === addrDn)?.attributes.address || '').split('/')[0]
 const idOf = (dn: string) => dn.slice(dn.lastIndexOf('=') + 1)
+const ip4 = (a: string) => a.split('.').reduce((n, o) => n * 256 + Number(o), 0)
+/** True when two address/prefix values are in the same subnet (the first one's prefix). */
+function sameNet(a: string, b: string): boolean {
+  const [ia, pa] = a.split('/'), [ib] = b.split('/')
+  const bits = Number(pa ?? 32)
+  if (!ia || !ib || !(bits >= 0 && bits <= 32)) return true
+  const m = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0
+  return ((ip4(ia) & m) >>> 0) === ((ip4(ib) & m) >>> 0)
+}
 const nextId = (f: Facts, prefix: string) => { let i = 1; while (f.existing.has(`${prefix}=${i}`)) i++; return String(i) }
 let saved: S | null = null
 
@@ -281,7 +307,7 @@ function defaults(f: Facts): S {
     mode: 'SA', gNBId, gNBIdLength: du?.attributes.gNBIdLength ?? 22, mcc, mnc,
     duMo: du ? idOf(du.dn) : '1', cucpMo: cucp ? idOf(cucp.dn) : '1', cuupMo: cuup ? idOf(cuup.dn) : '1',
     gNBDUId: du?.attributes.gNBDUId ?? 1, gNBDUName: du?.attributes.gNBDUName || `gNB${gNBId}-DU`, gNBCUName: cucp?.attributes.gNBCUName || `gNB${gNBId}-CU`, userLabel: '',
-    sctp, xnOn: false, cuIp: ipOf(f, addr),
+    sctp, xnOn: false, cuIp: ipOf(f, addr), newAddr: { on: false, ifDn: parentDn(addr) || f.ifs[0]?.dn || '', id: 'NR', cidr: '' },
     upAddr: addr, upIfs: upIfsFor('SA', false), duUpOn: true, duUpAddr: addr,
     amfIp1: '', amfIp2: '', amfDefault: true,
     endcStage: true, anchors: [], x2Ip: ipOf(f, addr), endcFeature: false,
@@ -371,7 +397,9 @@ function buildPlan(s: S, f: Facts): Item[] {
   const freqId = ssb !== null && scs ? `${ssb}-${scs}` : null
   const tdd = bandsAt(s.arfcnDL, s.bw).some((b) => b.duplex === 'TDD')
 
-  // 2 · transport: new SCTP endpoints first (they are referenced below)
+  // 2 · transport: a new address and new SCTP endpoints first (they are referenced below)
+  if (s.newAddr?.on && s.newAddr.ifDn && s.newAddr.id)
+    add({ key: 'addr', step: 2, title: 'New IPv4 address', op: 'create', dn: newAddrDn(s.newAddr), q: 'RtnL3InterfaceIPv4:AddressIPv4', attrs: { address: s.newAddr.cidr } })
   for (const x of IFACES) {
     const p = s.sctp[x.k]
     if (!ifaceOn(s, x.k) || p.mode !== 'new') continue
@@ -461,7 +489,7 @@ function buildPlan(s: S, f: Facts): Item[] {
 }
 
 // ===================================================================== checks
-type Issue = { step: number; level: 'error' | 'warn' | 'info'; text: React.ReactNode }
+type Issue = { step: number; level: 'error' | 'warn' | 'info'; text: React.ReactNode; fix?: { label: string; step: number; patch: Partial<S> } }
 function deepValidate(t: TypeDef | undefined, v: any, nillable: boolean, mom: Mom): string | null {
   if (!t) return null
   const e = validate(t, v, nillable)
@@ -513,6 +541,15 @@ function computeIssues(s: S, f: Facts, plan: Item[], mom: Mom): Issue[] {
   const err = (step: number, text: React.ReactNode) => out.push({ step, level: 'error', text })
   const warn = (step: number, text: React.ReactNode) => out.push({ step, level: 'warn', text })
   const info = (step: number, text: React.ReactNode) => out.push({ step, level: 'info', text })
+  const fixable = (level: Issue['level'], step: number, text: React.ReactNode, fix: Issue['fix']) => out.push({ step, level, text, fix })
+  // An own address for the gNodeB: turn the planned address on and move these interfaces' new endpoints to it
+  const ownAddr = (keys: IfKey[]): Issue['fix'] => {  // keys: the interfaces whose new endpoints move to it
+    const n = { ...s.newAddr, on: true, ifDn: s.newAddr?.ifDn || parentDn(s.sctp.x2.addr) || f.ifs[0]?.dn || '', id: s.newAddr?.id || 'NR' }
+    const dn = newAddrDn(n)
+    const sctp = { ...s.sctp }
+    for (const k of keys) sctp[k] = { ...sctp[k], mode: 'new', addr: dn }
+    return { label: 'Give the gNodeB its own address', step: 2, patch: { newAddr: n, sctp, ...(keys.includes('x2') ? { x2Ip: n.cidr.split('/')[0] } : {}) } }
+  }
   const live = plan.filter((i) => !i.skip)
   // model checks per item
   for (const it of live) for (const e of checkItem(it, mom).errors) err(it.step, <><span className="mono">{shortDn(it.dn)}</span>: {e}</>)
@@ -556,7 +593,15 @@ function computeIssues(s: S, f: Facts, plan: Item[], mom: Mom): Issue[] {
       if (!/^[A-Za-z0-9_\-.]+$/.test(p.name)) err(2, `${x.label}: invalid SCTP endpoint name`)
       if (p.mode === 'new' && f.existing.has(dn)) err(2, `${x.label}: ${shortDn(dn)} already exists. Pick it as existing or choose another name`)
       const clash = bound.find((b) => b.addr === p.addr && b.port === p.port)
-      if (clash) err(2, <>{x.label}: port {p.port} on <span className="mono">{ipOf(f, p.addr)}</span> is already bound by <span className="mono">{clash.who}</span></>)
+      if (clash) {
+        const text = <>{x.label}: port {p.port} on <span className="mono">{ipOf(f, p.addr)}</span> is already bound by <span className="mono">{clash.who}</span></>
+        if (x.listen && p.port === x.port) fixable('error', 2, <>{text}. Peers reach this endpoint on port {x.port}, so it needs another address.</>, ownAddr([x.k]))
+        else {
+          let free = (p.port ?? x.port) + 1
+          while (bound.some((b) => b.addr === p.addr && b.port === free)) free++
+          fixable('error', 2, text, { label: `Use port ${free}`, step: 2, patch: { sctp: { ...s.sctp, [x.k]: { ...p, port: free } } } })
+        }
+      }
       bound.push({ addr: p.addr, port: p.port ?? -1, who: `new ${p.name}` })
     }
   }
@@ -566,7 +611,27 @@ function computeIssues(s: S, f: Facts, plan: Item[], mom: Mom): Issue[] {
   else if (cuP && s.cuIp !== ipOf(f, cuP.p.mode === 'new' ? cuP.p.addr : (f.sctp.find((r) => r.dn === cuP.p.dn)?.attributes.localIpAddress || [])[0]))
     warn(2, 'F1: the CU-CP address the DU connects to differs from the address of the CU-CP F1 SCTP endpoint')
   if (!s.upIfs.length) err(2, 'CU-UP: choose at least one user-plane interface')
-  if (f.addr.length === 1) info(2, <>Only one IPv4 address exists (<span className="mono">{ipOf(f, f.addr[0].dn)}</span>, also used by {((f.addr[0].attributes.reservedBy || []) as string[]).map((d) => shortDn(d).split(',').pop()).join(', ')}). NR endpoints on it need ports that LTE does not use.</>)
+  const na = s.newAddr
+  if (na?.on) {
+    const ip = na.cidr.split('/')[0]
+    const others = f.addr.filter((r) => !r.attributes.planned)
+    if (!/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(na.cidr) || ip.split('.').some((o) => Number(o) > 255) || Number(na.cidr.split('/')[1]) > 32)
+      err(2, 'New address: enter it as address/prefix length, for example 10.0.2.56/24')
+    else if (others.some((r) => String(r.attributes.address || r.attributes.usedAddress || '').split('/')[0] === ip))
+      err(2, <>New address: <span className="mono">{ip}</span> is already configured on the node</>)
+    else {
+      const sib = others.find((r) => parentDn(r.dn) === na.ifDn)
+      if (sib && !sameNet(String(sib.attributes.address || ''), na.cidr))
+        warn(2, <>New address: <span className="mono">{na.cidr}</span> is outside the subnet of <span className="mono">{String(sib.attributes.address)}</span> on the same interface. The router needs a route for it.</>)
+    }
+    if (!/^[A-Za-z0-9_\-.]+$/.test(na.id)) err(2, 'New address: invalid AddressIPv4 id')
+    else if (f.existing.has(newAddrDn(na))) err(2, <>New address: <span className="mono">{shortDn(newAddrDn(na))}</span> already exists</>)
+    if (!f.ifs.some((r) => r.dn === na.ifDn)) err(2, 'New address: pick the interface it goes on')
+    const users = [...IFACES.filter((x) => ifaceOn(s, x.k) && s.sctp[x.k].mode === 'new' && s.sctp[x.k].addr === newAddrDn(na)).map((x) => x.label),
+      ...(s.upAddr === newAddrDn(na) ? ['CU-UP'] : []), ...(s.duUpOn && s.duUpAddr === newAddrDn(na) ? ['DU F1-U'] : [])]
+    if (!users.length) warn(2, 'New address: nothing uses it yet. Pick it as the local address of an endpoint, or remove it.')
+  }
+  if (f.addr.length === 1) info(2, <>Only one IPv4 address exists (<span className="mono">{ipOf(f, f.addr[0].dn)}</span>, also used by {((f.addr[0].attributes.reservedBy || []) as string[]).map((d) => shortDn(d).split(',').pop()).join(', ')}). NR endpoints on it need ports that LTE does not use; X2 for EN-DC needs its own address (New address… in the address list).</>)
   // 3 · core / EN-DC
   if (needNG(s.mode) && !/^\d{1,3}(\.\d{1,3}){3}$/.test(s.amfIp1)) err(3, 'AMF: primary IPv4 address required (SA needs an AMF)')
   if (needX2(s.mode)) {
@@ -574,8 +639,14 @@ function computeIssues(s: S, f: Facts, plan: Item[], mom: Mom): Issue[] {
     const enbSctp = f.enb?.attributes.sctpRef
     const enbAddr = (f.sctp.find((r) => r.dn === enbSctp)?.attributes.localIpAddress || [])[0]
     const x2Addr = x2 ? (x2.p.mode === 'new' ? x2.p.addr : (f.sctp.find((r) => r.dn === x2.p.dn)?.attributes.localIpAddress || [])[0]) : null
-    if (x2Addr && enbAddr && x2Addr === enbAddr && (x2?.p.port ?? 0) === 36422)
-      warn(3, 'EN-DC X2 between a co-located eNodeB and gNodeB: the gNodeB X2 endpoint needs its own IP address, because the eNodeB already binds port 36422 on this address. Add an AddressIPv4 on the Transport page first.')
+    // TermPointToGNB has an address but no port: the eNodeB always dials X2AP port 36422
+    const x2Port = x2 ? (x2.p.mode === 'new' ? x2.p.port : f.sctp.find((r) => r.dn === x2.p.dn)?.attributes.portNumber) : null
+    if (x2 && x2Addr && x2Port !== 36422) {
+      const taken = f.sctp.some((r) => (r.attributes.localIpAddress || [])[0] === x2Addr && r.attributes.portNumber === 36422)
+      const why = <>EN-DC X2: the gNodeB X2 endpoint listens on port {x2Port ?? '?'}, but an eNodeB reaches a gNodeB on X2AP port 36422 (TermPointToGNB has no port), so EN-DC will not set up.</>
+      if (taken || x2.p.mode !== 'new') fixable('warn', 3, <>{why} {taken ? <>Port 36422 on <span className="mono">{ipOf(f, x2Addr)}</span> is taken{x2Addr === enbAddr ? ' by the eNodeB' : ''}: give the gNodeB its own address.</> : null}</>, ownAddr(['x2']))
+      else fixable('warn', 3, why, { label: 'Use port 36422', step: 2, patch: { sctp: { ...s.sctp, x2: { ...x2.p, port: 36422 } } } })
+    }
     if (s.endcStage && s.ssbAuto) warn(3, 'EN-DC LTE-side MOs need the SSB frequency: they are skipped while the SSB is auto-selected. Set them later from ssbFrequencyAutoSelected.')
     if (s.endcStage && !s.anchors.length) warn(3, 'EN-DC: no LTE anchor cell selected, so no GUtranFreqRelation will be created')
     if (s.endcStage && !/^\d{1,3}(\.\d{1,3}){3}$/.test(s.x2Ip)) err(3, 'EN-DC: gNodeB X2 IPv4 address required')
@@ -781,7 +852,7 @@ const pickLabel = (r: Row, f: Facts) => {
 const addrLabel = (r: Row, f: Facts) => {
   const ifDn = parentDn(r.dn)
   const itf = f.ifs.find((x) => x.dn === ifDn)?.attributes
-  return `${r.attributes.address || r.attributes.usedAddress || '?'} · ${shortDn(ifDn).replace('Transport=1,', '').replace('Router=', '').replace(',InterfaceIPv4=', ' / if ')}${itf?.encapsulation ? ` · ${shortDn(itf.encapsulation).split(',').pop()}` : ''}`
+  return `${r.attributes.planned ? `new: ${r.attributes.address || 'address not set'}` : r.attributes.address || r.attributes.usedAddress || '?'} · ${shortDn(ifDn).replace('Transport=1,', '').replace('Router=', '').replace(',InterfaceIPv4=', ' / if ')}${itf?.encapsulation ? ` · ${shortDn(itf.encapsulation).split(',').pop()}` : ''}`
 }
 
 // ===================================================================== steps
@@ -824,6 +895,68 @@ function StepIdentity({ s, set, f, plan }: StepProps) {
   )
 }
 
+/** Address picker: the node's addresses, the planned one, and "New address…" to plan one. */
+function AddrSelect({ value, onPick, s, set, f, label }: { value: string; onPick: (dn: string) => void; s: S; set: (p: Partial<S>) => void; f: Facts; label?: string }) {
+  const pick = (v: string) => {
+    if (v !== NEW_ADDR) return onPick(v)
+    const n = { ...s.newAddr, on: true, ifDn: s.newAddr.ifDn || parentDn(value) || f.ifs[0]?.dn || '', id: s.newAddr.id || 'NR' }
+    set({ newAddr: n })
+    onPick(newAddrDn(n))
+  }
+  return (
+    <select value={value} onChange={(e) => pick(e.target.value)} aria-label={label}>
+      {f.addr.map((r) => <option key={r.dn} value={r.dn}>{addrLabel(r, f)}</option>)}
+      {!s.newAddr.on && <option value={NEW_ADDR}>New address on an interface…</option>}
+    </select>
+  )
+}
+
+/** The AddressIPv4 the wizard creates: interface, address/prefix and id. Renaming or moving it re-points its users. */
+function NewAddrEditor({ s, set, f }: { s: S; set: (p: Partial<S>) => void; f: Facts }) {
+  const n = s.newAddr
+  const dn = newAddrDn(n)
+  const ipFor = (k: IfKey, cidr: string, at: string) => (s.sctp[k].mode === 'new' && s.sctp[k].addr === at ? cidr.split('/')[0] : null)
+  const upd = (p: Partial<NewAddr>) => {
+    const nn = { ...n, ...p }
+    const to = newAddrDn(nn)
+    const moved = to !== dn ? moveAddr(s, dn, to) : {}
+    const cuIp = ipFor('cuF1', nn.cidr, dn), x2Ip = ipFor('x2', nn.cidr, dn)
+    set({ newAddr: nn, ...moved, ...(cuIp !== null ? { cuIp } : {}), ...(x2Ip !== null ? { x2Ip } : {}) })
+  }
+  const remove = () => {
+    const back = f.addr.find((r) => !r.attributes.planned)?.dn || ''
+    const ip = ipOf(f, back)
+    set({ newAddr: { ...n, on: false }, ...moveAddr(s, dn, back), ...(ipFor('cuF1', '', dn) !== null ? { cuIp: ip } : {}), ...(ipFor('x2', '', dn) !== null ? { x2Ip: ip } : {}) })
+  }
+  // suggestion: the next free address in the subnet of an existing address on the same interface
+  const sib = f.addr.find((r) => !r.attributes.planned && parentDn(r.dn) === n.ifDn && r.attributes.address)
+  let hint = 'address/prefix length. It must be free on the network, and the next hop must reach it.'
+  if (sib && !n.cidr) {
+    const [ip, len] = String(sib.attributes.address).split('/')
+    const used = new Set(f.addr.map((r) => String(r.attributes.address || r.attributes.usedAddress || '').split('/')[0]))
+    const o = ip.split('.').map(Number)
+    for (let i = o[3] + 1; i < 255; i++) { const c = `${o[0]}.${o[1]}.${o[2]}.${i}`; if (!used.has(c)) { hint = `For example ${c}/${len}, in the subnet of ${sib.attributes.address}. It must be free on the network.`; break } }
+  }
+  return (
+    <div className="nrw-if" style={{ borderColor: 'color-mix(in srgb, var(--accent) 45%, var(--hairline))' }}>
+      <div className="nrw-if-head">
+        <div className="stack" style={{ gap: 1 }}><b>New IPv4 address</b><span className="faint small">AddressIPv4, created with the rest of the deployment. Endpoints that pick it in the lists below use it.</span></div>
+        <button className="btn sm ghost" onClick={remove}><I.x /> Remove</button>
+      </div>
+      <div className="nrw-if-grid">
+        <div className="field nrw-field">
+          <label>Interface <span className="attr-name faint">InterfaceIPv4</span></label>
+          <select value={n.ifDn} onChange={(e) => upd({ ifDn: e.target.value })}>
+            {f.ifs.map((r) => <option key={r.dn} value={r.dn}>{shortDn(r.dn).replace('Transport=1,', '').replace('Router=', '').replace(',InterfaceIPv4=', ' / if ')}{r.attributes.encapsulation ? ` · ${shortDn(r.attributes.encapsulation).split(',').pop()}` : ''}</option>)}
+          </select>
+        </div>
+        <Plain label={<>Address <span className="attr-name faint">address</span></>} value={n.cidr} onChange={(v) => upd({ cidr: v.trim() })} placeholder="10.0.2.56/24" hint={hint} width={170} />
+        <Plain label={<>Id <span className="attr-name faint">addressIPv4Id</span></>} value={n.id} onChange={(v) => upd({ id: v.trim() })} width={110} />
+      </div>
+    </div>
+  )
+}
+
 function SctpRow({ x, s, set, f }: { x: (typeof IFACES)[number]; s: S; set: (p: Partial<S>) => void; f: Facts }) {
   const p = s.sctp[x.k]
   const upd = (n: Partial<SctpPick>) => {
@@ -853,9 +986,7 @@ function SctpRow({ x, s, set, f }: { x: (typeof IFACES)[number]; s: S; set: (p: 
           <Plain label="SctpEndpoint id" value={p.name} onChange={(v) => upd({ name: v })} width={160} />
           <div className="field nrw-field">
             <label>Local address <span className="attr-name faint">localIpAddress</span></label>
-            <select value={p.addr} onChange={(e) => upd({ addr: e.target.value })}>
-              {f.addr.map((r) => <option key={r.dn} value={r.dn}>{addrLabel(r, f)}</option>)}
-            </select>
+            <AddrSelect value={p.addr} onPick={(dn) => upd({ addr: dn })} s={s} set={set} f={f} label={`${x.label} local address`} />
           </div>
           <AttrField q="RtnSctp:SctpEndpoint" attr="portNumber" label="Port" value={p.port} onChange={(v) => upd({ port: v })} hint={`suggested ${x.port}`} />
           <div className="field nrw-field">
@@ -875,7 +1006,8 @@ function StepTransport({ s, set, f, plan }: StepProps) {
   return (
     <div className="stack">
       <div className="small muted">Control plane: each NR interface gets a LocalSctpEndpoint that points to a Transport <span className="mono">SctpEndpoint</span>.
-        Pick an existing one or let the wizard create one on an existing <span className="mono">AddressIPv4</span> / <span className="mono">InterfaceIPv4</span>.</div>
+        Pick an existing one or let the wizard create one, on an existing <span className="mono">AddressIPv4</span> or on a new one (New address… in the address list).</div>
+      {s.newAddr.on && <NewAddrEditor s={s} set={set} f={f} />}
       {IFACES.filter((x) => ifaceOn(s, x.k) || x.k === 'xn').map((x) => x.k === 'xn' && !s.xnOn ? (
         <label key={x.k} className="nrw-check small"><input type="checkbox" checked={s.xnOn} onChange={(e) => set({ xnOn: e.target.checked, upIfs: upIfsFor(s.mode, e.target.checked) })} /> Also configure Xn (to other gNodeBs)</label>
       ) : (
@@ -893,7 +1025,7 @@ function StepTransport({ s, set, f, plan }: StepProps) {
         <div className="nrw-if-grid">
           <div className="field nrw-field">
             <label>Address <span className="attr-name faint">addressRef</span></label>
-            <select value={s.upAddr} onChange={(e) => set({ upAddr: e.target.value })}>{f.addr.map((r) => <option key={r.dn} value={r.dn}>{addrLabel(r, f)}</option>)}</select>
+            <AddrSelect value={s.upAddr} onPick={(dn) => set({ upAddr: dn })} s={s} set={set} f={f} label="CU-UP address" />
           </div>
           <div className="field nrw-field">
             <label>Interfaces <span className="attr-name faint">interfaceList</span></label>
@@ -909,7 +1041,7 @@ function StepTransport({ s, set, f, plan }: StepProps) {
           <div className="stack" style={{ gap: 1 }}><b>DU local IP endpoint (F1-U)</b><span className="faint small">GNBDU LocalIpEndpoint with interface F1</span></div>
           <label className="row nowrap small"><input type="checkbox" checked={s.duUpOn} onChange={(e) => set({ duUpOn: e.target.checked })} /> create</label>
         </div>
-        {s.duUpOn && <select value={s.duUpAddr} onChange={(e) => set({ duUpAddr: e.target.value })} aria-label="DU F1-U address">{f.addr.map((r) => <option key={r.dn} value={r.dn}>{addrLabel(r, f)}</option>)}</select>}
+        {s.duUpOn && <AddrSelect value={s.duUpAddr} onPick={(dn) => set({ duUpAddr: dn })} s={s} set={set} f={f} label="DU F1-U address" />}
       </div>
       <ModelPanel items={plan.filter((i) => i.step === 2)} s={s} set={set} />
     </div>
@@ -1206,7 +1338,7 @@ export default function NrWizard({ onClose }: { onClose: () => void }) {
   useEffect(() => { if (facts.data && !s) setS(defaults(facts.data)) }, [facts.data])
   useEffect(() => { saved = s }, [s])
   const set = (p: Partial<S>) => setS((cur) => (cur ? { ...cur, ...p } : cur))
-  const f = facts.data
+  const f = useMemo(() => (facts.data ? withNewAddr(facts.data, s) : null), [facts.data, s?.newAddr])
   const plan = useMemo(() => (s && f ? buildPlan(s, f) : []), [s, f])
   const issues = useMemo(() => (s && f && mom.mom ? computeIssues(s, f, plan, mom) : []), [s, f, plan, mom.mom])
   const changes: Change[] = useMemo(() => plan.filter((i) => !i.skip).map((i) => ({ op: i.op, dn: i.dn, attrs: i.attrs })), [plan])
@@ -1229,7 +1361,7 @@ export default function NrWizard({ onClose }: { onClose: () => void }) {
     saved = null
     onClose()
   }
-  const reset = () => { if (f) { setS(defaults(f)); setStep(1) } }
+  const reset = () => { if (facts.data) { setS(defaults(facts.data)); setStep(1) } }
   const stepIssues = (n: number) => issues.filter((i) => i.step === n)
   const props = s && f ? { s, set, f, plan, issues } : null
   const cur = stepIssues(step)
@@ -1279,7 +1411,8 @@ export default function NrWizard({ onClose }: { onClose: () => void }) {
             {(['error', 'warn', 'info'] as const).map((lv) => (step === 6 ? issues : cur).filter((i) => i.level === lv).map((i, k) => (
               <div key={lv + k} className={`nrw-issue ${lv}`}>
                 {lv === 'error' ? <I.alertOct /> : lv === 'warn' ? <I.alertTri /> : <I.info />}
-                <div>{step === 6 && <span className="faint">{STEPS[i.step - 1]}: </span>}{i.text}</div>
+                <div>{step === 6 && <span className="faint">{STEPS[i.step - 1]}: </span>}{i.text}
+                  {i.fix && <div><button className="btn sm" style={{ marginTop: 6 }} onClick={() => { set(i.fix!.patch); setStep(i.fix!.step) }}>{i.fix.label}</button></div>}</div>
               </div>
             )))}
           </aside>

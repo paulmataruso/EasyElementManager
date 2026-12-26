@@ -913,8 +913,10 @@ class _Builder:
             if peer_kind and not n["state"]["oper"]:
                 links = [x for x in self.nodes.values() if x["kind"] == peer_kind[0] and (x["dn"] or "").startswith(n["dn"] + ",")]
                 ups = [x for x in links if x["state"]["oper"] == "ENABLED"]
+                locked = [x for x in links if x["state"]["admin"] == "LOCKED"]
                 if links:
-                    n["tone"] = "good" if len(ups) == len(links) else ("warning" if ups else "critical")
+                    # every link locked is an operator's choice (a new site, maintenance): degraded, not failed
+                    n["tone"] = "good" if len(ups) == len(links) else ("warning" if ups or len(locked) == len(links) else "critical")
                     n["status"] = f"{len(ups)}/{len(links)} {peer_kind[1]}"
                     n["details"]["Core links"] = f"{len(ups)} of {len(links)} {peer_kind[1]} enabled"
                 else:
