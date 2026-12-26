@@ -34,6 +34,8 @@ All notable changes are listed here. The format follows
   connection; runs with only actions no longer offer an Undo they cannot do.
 
 ### Fixed
+- Refresh on the Overview and Alarms pages gave no sign of working when nothing had changed; it now shows
+  "Reading…" and then "Updated <time>" (the time the data was read from the node).
 - SFTP uploads and downloads were told apart by the wrong flags (a download was logged as an upload).
 
 ## [2.3.1] - 2026-12-26

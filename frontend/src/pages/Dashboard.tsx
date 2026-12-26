@@ -2,7 +2,7 @@ import React from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, q, Row } from '../api'
 import { LineChart } from '../components/Chart'
-import { ago, Card, Empty, ErrorBox, fmtNum, fmtTime, KV, Sev, Spinner, State, StatusChip, Tiles, useAsync } from '../components/ui'
+import { RefreshButton, ago, Card, Empty, ErrorBox, fmtNum, fmtTime, KV, Sev, Spinner, State, StatusChip, Tiles, useAsync } from '../components/ui'
 import { ValueView } from '../components/Value'
 import Topology from '../components/Topology'
 import { GearPic } from '../components/gear/Gear'
@@ -65,7 +65,8 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="grow" />
-        <button className="btn" onClick={() => { live.reload(); alarms.reload(); me.reload() }}><I.refresh /> Refresh</button>
+        <RefreshButton onClick={() => { live.reload(); alarms.reload(); me.reload() }} loading={live.loading || alarms.loading || me.loading}
+          updated={Math.min(live.updated || 0, alarms.updated || 0, me.updated || 0) || null} />
       </div>
 
       {status?.node?.error && <div style={{ marginBottom: 14 }}><ErrorBox error={`Node connection: ${status.node.error}`} /></div>}

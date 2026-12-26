@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, Row } from '../api'
-import { Card, Empty, ErrorBox, fmtTime, KV, Sev, Spinner, StatusChip, Tabs, useAsync, SearchBox, download } from '../components/ui'
+import { RefreshButton, Card, Empty, ErrorBox, fmtTime, KV, Sev, Spinner, StatusChip, Tabs, useAsync, SearchBox, download } from '../components/ui'
 import { I } from '../icons'
 import { errText, shortDn, useEvents, useToast } from '../store'
 
@@ -31,7 +31,7 @@ export default function Alarms() {
 
 function Active() {
   const nav = useNavigate()
-  const { data, error, loading, reload } = useAsync(() => api.get('/api/alarms'), [], { interval: 30000 })
+  const { data, error, loading, reload, updated } = useAsync(() => api.get('/api/alarms'), [], { interval: 30000 })
   const [sel, setSel] = useState<Row | null>(null)
   useEvents((ev) => { if (ev.type === 'event' && /FmAlarm|alarm/i.test((ev.event?.dn || '') + ev.event?.type)) reload() })
   const s = data?.summary || {}
@@ -43,7 +43,7 @@ function Active() {
         ))}
         <span className="muted small" style={{ marginLeft: 8 }}>Last change {fmtTime(s.lastChanged)} · sequence #{s.lastSequenceNo ?? '—'}</span>
         <span style={{ flex: 1 }} />
-        <button className="btn sm" onClick={reload}>{loading ? <span className="spinner" /> : <I.refresh />} Refresh</button>
+        <RefreshButton className="btn sm" onClick={reload} loading={loading} updated={updated} />
       </div>
       {error && <div style={{ padding: 12 }}><ErrorBox error={error} onRetry={reload} /></div>}
       {!data && loading && <div style={{ padding: 16 }}><Spinner label="Reading alarm list…" /></div>}

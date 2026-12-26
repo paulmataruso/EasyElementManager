@@ -41,6 +41,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: any[] = [], opts: { inte
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [updated, setUpdated] = useState<number | null>(null)
   const seq = useRef(0)
   const run = useCallback(async () => {
     const my = ++seq.current
@@ -50,6 +51,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: any[] = [], opts: { inte
       if (my === seq.current) {
         setData(r)
         setError(null)
+        setUpdated(Date.now())
       }
     } catch (e) {
       if (my === seq.current) setError(errText(e))
@@ -65,7 +67,33 @@ export function useAsync<T>(fn: () => Promise<T>, deps: any[] = [], opts: { inte
       return () => clearInterval(t)
     }
   }, [run, opts.interval])
-  return { data, error, loading, reload: run, setData }
+  return { data, error, loading, reload: run, setData, updated }
+}
+
+/** Refresh button with feedback: spins while reading, then says when the data was read (so a refresh that finds
+ * nothing new is visibly done, not mistaken for a dead button). */
+export function RefreshButton({ onClick, loading, updated, label = 'Refresh', className = 'btn' }: {
+  onClick: () => void; loading: boolean; updated?: number | null; label?: string; className?: string
+}) {
+  const [asked, setAsked] = useState(false)
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (asked && !loading) {
+      setAsked(false)
+      setDone(true)
+      const t = setTimeout(() => setDone(false), 2500)
+      return () => clearTimeout(t)
+    }
+  }, [asked, loading])
+  const when = updated ? new Date(updated).toLocaleTimeString() : null
+  return (
+    <button className={className} disabled={asked && loading} aria-live="polite"
+      title={when ? `Read from the node at ${when}` : undefined}
+      onClick={() => { setDone(false); setAsked(true); onClick() }}>
+      {asked && loading ? <span className="spinner" /> : done ? <I.check /> : <I.refresh />}
+      {asked && loading ? 'Reading…' : done && when ? `Updated ${when}` : label}
+    </button>
+  )
 }
 
 // ------------------------------------------------------------------ small pieces
