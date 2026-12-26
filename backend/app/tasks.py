@@ -2705,118 +2705,13 @@ class CellIdNotAllowed(NotInModel):
 
 
 # ======================================================================= NR cells
+# The NR cell tasks (nr-pci, nr-tac, nr-arfcn, gnb-id and the rest of the "NR cells" category) live in tasks_nr_cell.py.
 class NrTask(Task):
     category = "NR cells"
     disruption = "service"
 
     def applicable(self, c):
         return None if c.of("GNBDUFunction") else "This node has no NR (no GNBDUFunction): add NR with the NR wizard on the Radio page first."
-
-
-@register
-class NrPci(NrTask):
-    id = "nr-pci"
-    title = "Change an NR cell's PCI"
-    purpose = "Set an NR cell's physical cell identity (0 to 1007); the cell is locked while it is applied."
-    target_label = "Which NR cell?"
-    keywords = "nr pci 5g physical cell id"
-
-    def targets(self, c):
-        return [opt(x, f"NRCellDU={rid(x)}", f"PCI {c.a(x).get('nRPCI')} · TAC {c.a(x).get('nRTAC')}",
-                    ((c.a(x).get("administrativeState") or "").lower(), "neutral")) for x in c.of("NRCellDU")]
-
-    def fields(self, c, t):
-        return [AF(c, c.q(t), "nRPCI", "pci", "NR PCI", c.a(t).get("nRPCI"), current=c.a(t).get("nRPCI"))]
-
-    def plan(self, c, t, v, p):
-        n = v.int("pci", 0, 1007)
-        if n is None:
-            return
-        if p.set(t, {"nRPCI": n}, c.read(t), label=f"NRCellDU={rid(t)}"):
-            p.lock(t, f"NRCellDU={rid(t)}", "The model allows nRPCI to change only while the cell is LOCKED.")
-        p.summary = f"NRCellDU={rid(t)} uses PCI {n}."
-
-
-@register
-class NrTac(NrPci):
-    id = "nr-tac"
-    title = "Change an NR cell's TAC"
-    purpose = "Set an NR cell's tracking area code; the cell is locked while it is applied."
-    keywords = "nr tac 5g tracking area"
-
-    def fields(self, c, t):
-        return [AF(c, c.q(t), "nRTAC", "tac", "NR TAC", c.a(t).get("nRTAC"), current=c.a(t).get("nRTAC"))]
-
-    def plan(self, c, t, v, p):
-        n = v.int("tac", 0, 16777215)
-        if n is None:
-            return
-        if p.set(t, {"nRTAC": n}, c.read(t), label=f"NRCellDU={rid(t)}"):
-            p.lock(t, f"NRCellDU={rid(t)}", "The model allows nRTAC to change only while the cell is LOCKED.")
-        p.summary = f"NRCellDU={rid(t)} uses TAC {n}."
-
-
-@register
-class NrArfcn(NrTask):
-    id = "nr-arfcn"
-    title = "Change an NR carrier's ARFCN"
-    purpose = "Set an NR sector carrier's downlink and uplink NR-ARFCN; carrier and cell are locked while it is applied."
-    target_label = "Which NR sector carrier?"
-    keywords = "nr arfcn 5g frequency channel"
-
-    def targets(self, c):
-        return [opt(x, f"NRSectorCarrier={rid(x)}", f"ARFCN {c.a(x).get('arfcnDL')}/{c.a(x).get('arfcnUL')} · {c.a(x).get('bSChannelBwDL')} MHz")
-                for x in c.of("NRSectorCarrier")]
-
-    def fields(self, c, t):
-        a = c.a(t)
-        return [AF(c, c.q(t), "arfcnDL", "dl", "Downlink NR-ARFCN", a.get("arfcnDL"), current=a.get("arfcnDL")),
-                AF(c, c.q(t), "arfcnUL", "ul", "Uplink NR-ARFCN", a.get("arfcnUL"), current=a.get("arfcnUL"),
-                   help="The same as the downlink for TDD bands.")]
-
-    def plan(self, c, t, v, p):
-        dl, ul = v.int("dl", 0, 3279165), v.int("ul", 0, 3279165)
-        if dl is None or ul is None:
-            return
-        for k, n in (("dl", dl), ("ul", ul)):
-            if n < 600000 and n % 20 and n % 6:
-                p.err("Below 600000 the NR-ARFCN must be a multiple of 20 (band n41: of 6).", k)
-            elif 600000 <= n < 2016667 and n % 2:
-                p.err("Between 600000 and 2016666 the NR-ARFCN must be even.", k)
-            elif n >= 2016667 and not n % 2:
-                p.err("Above 2016666 the NR-ARFCN must be odd.", k)
-        if p.set(t, {"arfcnDL": dl, "arfcnUL": ul}, c.read(t), label=f"NRSectorCarrier={rid(t)}"):
-            for cell in c.of("NRCellDU"):
-                if t in _refs(c.a(cell).get("nRSectorCarrierRef")):
-                    p.lock(cell, f"NRCellDU={rid(cell)}", "The NR cell must be locked before its carrier.")
-            p.lock(t, f"NRSectorCarrier={rid(t)}", "The model allows arfcnDL / arfcnUL to change only while the carrier is LOCKED.")
-        p.summary = f"NRSectorCarrier={rid(t)} uses NR-ARFCN {dl}/{ul}."
-        p.note("The SSB frequency (NRCellDU.ssbFrequency) and NR frequency relations may need to follow: check them afterwards.")
-
-
-@register
-class GnbId(NrTask):
-    id = "gnb-id"
-    title = "Change the gNodeB ID"
-    purpose = "Set the gNodeB identity of the DU and CU-CP functions (takes effect at node restart)."
-    keywords = "gnb id gnodeb nr 5g"
-
-    def fields(self, c, t):
-        du = c.of("GNBDUFunction")[0]
-        a = c.a(du)
-        return [AF(c, c.q(du), "gNBId", "id", "gNodeB ID", a.get("gNBId"), current=a.get("gNBId")),
-                AF(c, c.q(du), "gNBIdLength", "len", "gNodeB ID length (bits)", a.get("gNBIdLength") or 22, current=a.get("gNBIdLength"))]
-
-    def plan(self, c, t, v, p):
-        n, ln = v.int("id", 0, 4294967295), v.int("len", 22, 32)
-        if n is None or ln is None:
-            return
-        if n > 2 ** ln - 1:
-            p.err(f"With {ln} bits the ID is at most {2 ** ln - 1}.", "id")
-        for f in c.of("GNBDUFunction") + c.of("GNBCUCPFunction"):
-            p.set(f, {"gNBId": n, "gNBIdLength": ln}, c.read(f), label=short(f))
-        p.summary = f"gNodeB ID {n} ({ln} bits)."
-        p.warn("Takes effect at the next node restart. This task does not restart the node.", "danger")
 
 
 # ======================================================================= System
@@ -3665,18 +3560,28 @@ def start_undo(rt, rec: dict, dry: bool, user: str | None) -> dict:
         steps.append(("restore", "Put back the previous state"))
     steps.append(("verify", "Verify the old values are back"))
     expect = []
-    # an MO the run created (or anything under it) is deleted by the undo: no old values to expect on it
-    made = [d["dn"] for d in rec.get("diff") or [] if d["op"] == "create"]
+    # The undo restores each MO's state from before the run, so the first operation on a DN decides what to expect:
+    # created first -> gone (and no old values on it or under it); deleted first (maybe re-created later) -> exists,
+    # with no old values from the re-created copy.
+    first: dict[str, str] = {}
     for d in rec.get("diff") or []:
-        if d["op"] in ("set", "action") and any(d["dn"] == m or d["dn"].startswith(m + ",") for m in made):
+        first.setdefault(d["dn"], d["op"])
+    made = [dn for dn, op in first.items() if op == "create"]
+    seen: set[str] = set()
+    for d in rec.get("diff") or []:
+        if d["op"] in ("set", "action") and (first[d["dn"]] in ("create", "delete")
+                                             or any(d["dn"] == m or d["dn"].startswith(m + ",") for m in made)):
+            continue
+        if d["op"] in ("create", "delete"):
+            if d["dn"] not in seen:
+                seen.add(d["dn"])
+                expect.append({"dn": d["dn"], "exists": first[d["dn"]] != "create"})
             continue
         if d["op"] in ("set", "action"):
             attrs = {a["name"]: a["old"] for a in d["attrs"]}
             if d["op"] == "action":
                 attrs = {("earfcndl" if rcls(d["dn"]) == "EUtranCellFDD" else "earfcn") if k == "earfcn" else k: x for k, x in attrs.items()}
             expect.append({"dn": d["dn"], "attrs": attrs})
-        elif d["op"] in ("create", "delete"):
-            expect.append({"dn": d["dn"], "exists": d["op"] == "delete"})
     undo_rec: dict[str, Any] = {"id": None, "task": rec["task"], "title": f"Undo: {rec['title']}", "target": rec.get("target"),
                                 "dry": dry, "user": user, "summary": f"Undo of run {rec['id']}", "started": time.time(),
                                 "state": "running", "undo_of": rec["id"], "journal": [], "diff": [], "backup": None, "vault": None}
