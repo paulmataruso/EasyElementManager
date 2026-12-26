@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-26
+
 ### Added
 - **Changes page: change reports on demand.** Compare any two configurations: saved ones (read now, pin, name and
   note), automatic snapshots, the manager's read at each node backup, an imported JSON export, or the running
