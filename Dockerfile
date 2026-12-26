@@ -30,7 +30,8 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY backend/app ./app
 COPY --from=ui /ui/dist ./static
 
-ENV DATA_DIR=/data \
+ENV EEM_VERSION=${EEM_VERSION} \
+    DATA_DIR=/data \
     STATIC_DIR=/app/static \
     MOSHELL_PATH=/opt/moshell/moshell \
     APP_PORT=8090 \

@@ -24,6 +24,8 @@ from .netconf import (Codec, NetconfError, NetconfPool, localname, normalize_dn,
 log = logging.getLogger("node")
 
 PROGRESS_ATTRS = ("progressReport", "reportProgress", "progress", "asyncActionProgress")
+BACKUP_SNAPSHOT_KEEP = 30         # snapshots taken when this manager created a node backup (see changes.py)
+_meta_lock = threading.Lock()     # snapshot meta files: read-modify-write
 
 
 class EventHub:
@@ -264,18 +266,16 @@ class Node:
                 "mom": self.mom.version if self.mom else None, "count": len(mos), "mos": mos}
         path.write_bytes(gzip.compress(json.dumps(body, separators=(",", ":")).encode(), compresslevel=6))
         meta = {"id": sid, "ts": ts, "reason": reason, "count": len(mos), "size": path.stat().st_size}
+        if self.index.duration and self.index.ts == ts:
+            meta["read_s"] = round(self.index.duration, 1)   # the read started read_s before ts (change reports)
         (self.snap_dir / f"{sid}.meta.json").write_text(json.dumps(meta))
-        # housekeeping
-        snaps = self.list_snapshots()
+        # housekeeping: keep snapshot_keep automatic ones and BACKUP_SNAPSHOT_KEEP node-backup ones. Saved
+        # configurations (pinned) and snapshots an open change-detection record refers to (hold) are never removed.
+        snaps = [s for s in self.list_snapshots() if not s.get("pinned") and not s.get("hold")]
         keep = max(5, int(self.settings.snapshot_keep))
-        for s in snaps[keep:]:
-            if s.get("pinned"):
-                continue
-            for suffix in (".json.gz", ".meta.json"):
-                try:
-                    (self.snap_dir / f"{s['id']}{suffix}").unlink()
-                except FileNotFoundError:
-                    pass
+        doomed = [s for s in snaps if not s.get("backup")][keep:] + [s for s in snaps if s.get("backup")][BACKUP_SNAPSHOT_KEEP:]
+        for s in doomed:
+            self.delete_snapshot(s["id"])
         return sid
 
     def list_snapshots(self) -> list[dict]:
@@ -294,12 +294,32 @@ class Node:
         return json.loads(gzip.decompress((self.snap_dir / f"{sid}.json.gz").read_bytes()))
 
     def pin_snapshot(self, sid: str, pinned: bool, label: str | None = None) -> None:
-        p = self.snap_dir / f"{sid}.meta.json"
-        meta = json.loads(p.read_text())
-        meta["pinned"] = pinned
-        if label is not None:
-            meta["label"] = label
-        p.write_text(json.dumps(meta))
+        self.snapshot_meta(sid, pinned=pinned, **({"label": label} if label is not None else {}))
+
+    def snapshot_meta(self, sid: str, **fields) -> dict:
+        """Update a snapshot's meta fields (label, note, pinned, backup, hold...); a value of None removes the field."""
+        if not re.fullmatch(r"[0-9T]+", sid):
+            raise ValueError("bad snapshot id")
+        with _meta_lock:
+            p = self.snap_dir / f"{sid}.meta.json"
+            meta = json.loads(p.read_text())
+            for k, v in fields.items():
+                if v is None:
+                    meta.pop(k, None)
+                else:
+                    meta[k] = v
+            p.write_text(json.dumps(meta))
+            return meta
+
+    def delete_snapshot(self, sid: str) -> None:
+        """Remove a snapshot's files (this manager's copy only; nothing on the node)."""
+        if not re.fullmatch(r"[0-9T]+", sid):
+            raise ValueError("bad snapshot id")
+        for suffix in (".json.gz", ".meta.json"):
+            try:
+                (self.snap_dir / f"{sid}{suffix}").unlink()
+            except FileNotFoundError:
+                pass
 
     def diff_snapshots(self, a: str, b: str, config_only: bool = True) -> dict:
         sa = self.load_snapshot(a)["mos"] if a != "live" else self.index.mos
@@ -497,6 +517,28 @@ class Node:
                 known = {a["name"] for a in c.get("attributes", [])}
                 attrs = [a for a in attrs if a in known] or [c.get("key") or attrs[0]]
             todo.append((path, attrs))
+        # One filter that asks for a class and also for a class under it (FieldReplaceableUnit and
+        # FieldReplaceableUnit,SfpModule) makes COM return only the parents that have that child: units without
+        # an SFP vanish. Paths where one is an ancestor of another therefore go in separate requests.
+        def _norm(p: str) -> str:
+            return (p if p.startswith("ManagedElement") else "ManagedElement," + p).rstrip(",")
+        groups: list[list[tuple[str, list[str] | None]]] = []
+        for spec in sorted(todo, key=lambda t: _norm(t[0]).count(",")):
+            n = _norm(spec[0])
+            for g in groups:
+                if not any(n.startswith(_norm(o) + ",") or _norm(o).startswith(n + ",") for o, _ in g):
+                    g.append(spec)
+                    break
+            else:
+                groups.append([spec])
+        for todo in groups:
+            self._multi_fetch(todo, out)
+        if self.sim is not None:
+            self._sim_rows(specs, out)
+        return out
+
+    def _multi_fetch(self, todo: list[tuple[str, list[str] | None]], out: dict[str, list[dict]]) -> None:
+        """One RPC for paths of which none is an ancestor of another (see multi_get); fills out[path]."""
         for _ in range(10):
             if not todo:
                 break
@@ -530,9 +572,6 @@ class Node:
                 rows.sort(key=lambda r: _dn_sort_key(r["dn"]))
                 out[p] = rows
             break
-        if self.sim is not None:
-            self._sim_rows(specs, out)
-        return out
 
     def _sim_rows(self, specs: list[tuple[str, list[str] | None]], out: dict[str, list[dict]]) -> None:
         """Simulation mode: answer live reads with the simulated MOs too (the node does not have them)."""

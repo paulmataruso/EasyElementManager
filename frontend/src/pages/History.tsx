@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, q } from '../api'
 import { Card, CopyBtn, download, Empty, ErrorBox, fmtBytes, fmtTime, Modal, SearchBox, Spinner, StatusChip, Tabs, useAsync, useConfirm } from '../components/ui'
 import { ValueView } from '../components/Value'
@@ -14,7 +14,7 @@ export default function History() {
         <div><h1>History</h1><div className="sub">Every change and action made through this manager, every notification from the node, and full configuration snapshots</div></div>
       </div>
       <Card flush style={{ marginBottom: 14 }}>
-        <Tabs value={tab} onChange={setTab} tabs={[{ id: 'journal', label: 'Change journal' }, { id: 'events', label: 'Node events' }, { id: 'snapshots', label: 'Snapshots & diff' }]} />
+        <Tabs value={tab} onChange={setTab} tabs={[{ id: 'journal', label: 'Change journal' }, { id: 'events', label: 'Node events' }, { id: 'snapshots', label: 'Snapshots' }]} />
       </Card>
       {tab === 'journal' && <Journal />}
       {tab === 'events' && <Events />}
@@ -177,103 +177,18 @@ function Events() {
 }
 
 // ------------------------------------------------------------------ snapshots
+// Snapshots, saved configurations and the change report live on the Changes page now
 function Snapshots() {
-  const { data, error, reload } = useAsync<any[]>(() => api.get('/api/snapshots'), [])
-  const [a, setA] = useState('')
-  const [b, setB] = useState('live')
-  const [cfgOnly, setCfgOnly] = useState(true)
-  const [diff, setDiff] = useState<any>(null)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const toast = useToast()
-  useEvents((ev) => { if (ev.type === 'index') reload() })
-  useEffect(() => { if (!a && data && data.length > 1) setA(data[1].id) ; else if (!a && data?.length) setA(data[0].id) }, [data])
-  const run = async () => {
-    setBusy(true)
-    setErr(null)
-    try { setDiff(await api.get(`/api/snapshots/diff?${q({ a, b, config_only: cfgOnly })}`)) } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
-  }
-  const take = async () => {
-    try { await api.post('/api/index/refresh'); toast.push('info', 'Reading the full configuration from the node (about 30 s)…') } catch (e) { toast.push('error', errText(e)) }
-  }
-  const pin = async (s: any) => {
-    const label = s.pinned ? undefined : prompt('Label for this snapshot (optional)', s.label || '') ?? undefined
-    await api.post(`/api/snapshots/${s.id}/pin`, { pinned: !s.pinned, label })
-    reload()
-  }
-  const label = (s: any) => `${fmtTime(s.ts)}${s.label ? ` — ${s.label}` : ''} (${s.reason})`
+  const { data } = useAsync<any[]>(() => api.get('/api/snapshots'), [])
   return (
-    <div className="stack">
-      <Card title="Configuration snapshots" meta="full MO tree, taken on start, on schedule and after changes" flush actions={<button className="btn sm primary" onClick={take}><I.plus /> Take snapshot now</button>}>
-        {error && <div style={{ padding: 12 }}><ErrorBox error={error} /></div>}
-        {data && !data.length && <Empty>No snapshots yet</Empty>}
-        {data && data.length > 0 && (
-          <div className="table-wrap" style={{ maxHeight: 340 }}>
-            <table className="t compact">
-              <thead><tr><th>Taken</th><th>Reason</th><th>Label</th><th className="num">MOs</th><th className="num">Size</th><th /></tr></thead>
-              <tbody>
-                {data.map((s) => (
-                  <tr key={s.id}>
-                    <td className="small nowrap">{fmtTime(s.ts)}</td>
-                    <td className="small">{s.reason}</td>
-                    <td className="small">{s.pinned && <I.pin size={12} />} {s.label}</td>
-                    <td className="num small">{s.count?.toLocaleString()}</td>
-                    <td className="num small">{fmtBytes(s.size)}</td>
-                    <td className="right nowrap">
-                      <button className="btn ghost sm" title={s.pinned ? 'Unpin' : 'Pin (keep forever)'} onClick={() => pin(s)}><I.pin /></button>
-                      <button className="btn ghost sm" onClick={() => download(`/api/snapshots/${s.id}/export?fmt=json`)}>JSON</button>
-                      <button className="btn ghost sm" title="Configuration as moshell set commands" onClick={() => download(`/api/snapshots/${s.id}/export?fmt=mos`)}>.mos</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-      <Card title="Compare" actions={<div className="row nowrap">
-        <select value={a} onChange={(e) => setA(e.target.value)} aria-label="Older snapshot" style={{ maxWidth: 320 }}>{(data || []).map((s) => <option key={s.id} value={s.id}>{label(s)}</option>)}</select>
-        <span className="muted">→</span>
-        <select value={b} onChange={(e) => setB(e.target.value)} aria-label="Newer snapshot" style={{ maxWidth: 320 }}><option value="live">Live index (now)</option>{(data || []).map((s) => <option key={s.id} value={s.id}>{label(s)}</option>)}</select>
-        <label className="row small muted nowrap"><input type="checkbox" checked={cfgOnly} onChange={(e) => setCfgOnly(e.target.checked)} /> configuration only</label>
-        <button className="btn sm primary" onClick={run} disabled={!a || busy}>{busy ? <span className="spinner" /> : <I.diff />} Diff</button>
-      </div>}>
-        {err && <ErrorBox error={err} />}
-        {!diff && !err && <div className="muted">Choose two points in time. “Configuration only” ignores read-only state attributes (counters, operational states).</div>}
-        {diff && <DiffView d={diff} />}
-      </Card>
-    </div>
-  )
-}
-
-function DiffView({ d }: { d: any }) {
-  const nav = useNavigate()
-  const n = d.added.length + d.removed.length + d.changed.length
-  if (!n) return <StatusChip tone="good" label="No differences" />
-  return (
-    <div className="stack">
-      <div className="row small">
-        <span className="badge" style={{ color: 'var(--good-ink)' }}>+{d.added.length} added</span>
-        <span className="badge" style={{ color: '#ff8b8b' }}>−{d.removed.length} removed</span>
-        <span className="badge" style={{ color: 'var(--warning)' }}>~{d.changed.length} changed</span>
+    <Card title="Snapshots moved to Changes">
+      <div className="stack">
+        <div className="muted">Full configuration snapshots{data ? ` (${data.length} kept)` : ''}, saved configurations, imported exports and the comparison of any two of them, with who made each change, are on the Changes page.</div>
+        <div className="row">
+          <Link className="btn primary" to="/changes"><I.diff /> Compare configurations</Link>
+          <Link className="btn" to="/changes?tab=configs">Snapshots and saved configurations</Link>
+        </div>
       </div>
-      {d.added.length > 0 && <div><h3>Added MOs</h3>{d.added.map((x: string) => <div key={x} className="mono small" style={{ color: 'var(--good-ink)' }}>+ {shortDn(x)}</div>)}</div>}
-      {d.removed.length > 0 && <div><h3>Removed MOs</h3>{d.removed.map((x: string) => <div key={x} className="mono small" style={{ color: '#ff8b8b' }}>− {shortDn(x)}</div>)}</div>}
-      {d.changed.length > 0 && (
-        <table className="t compact">
-          <thead><tr><th>MO</th><th>Attribute</th><th>Before</th><th>After</th></tr></thead>
-          <tbody>
-            {d.changed.flatMap((c: any) => c.changes.map((x: any, i: number) => (
-              <tr key={`${c.dn}-${x.attr}`}>
-                <td className="mono small">{i === 0 && <a onClick={() => nav(`/config?dn=${encodeURIComponent(c.dn)}`)}>{shortDn(c.dn)}</a>}</td>
-                <td className="attr-name">{x.attr}</td>
-                <td style={{ color: '#ff9a9a' }}><ValueView value={x.old} compact /></td>
-                <td style={{ color: 'var(--good-ink)' }}><ValueView value={x.new} compact /></td>
-              </tr>
-            )))}
-          </tbody>
-        </table>
-      )}
-    </div>
+    </Card>
   )
 }

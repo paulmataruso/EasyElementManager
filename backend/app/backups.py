@@ -864,6 +864,11 @@ def create_on_node(rt, job: Job, name: str, user: str | None, step: str = "creat
     if bk is None:
         raise RuntimeError("the backup was created but cannot be found on the node")
     job.done(step, f"BrmBackup={bk['id']} created")
+    try:   # the manager's own full read at backup time (changes.py), in the background: never delays or fails this
+        from . import changes
+        changes.snapshot_for_backup(rt, bk.get("name") or name)
+    except Exception as e:
+        log.warning("snapshot for node backup %s not started: %s", name, e)
     return bk
 
 

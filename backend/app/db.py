@@ -114,6 +114,22 @@ CREATE TABLE IF NOT EXISTS kv (
     k TEXT PRIMARY KEY,
     v TEXT
 );
+
+-- change detection (changes.py): configuration changes between two snapshots that no journal entry explains
+CREATE TABLE IF NOT EXISTS config_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,            -- when detected
+    snap_a TEXT NOT NULL,        -- older snapshot id
+    snap_b TEXT NOT NULL,        -- newer snapshot id
+    ts_a REAL,
+    ts_b REAL,
+    count INTEGER NOT NULL,
+    areas TEXT,                  -- JSON {area: count}
+    items TEXT,                  -- JSON list of the changes (capped)
+    acked_ts REAL,
+    acked_by TEXT
+);
+CREATE INDEX IF NOT EXISTS config_changes_ts ON config_changes(ts);
 """
 
 

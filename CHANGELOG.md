@@ -7,6 +7,19 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Changes page: change reports on demand.** Compare any two configurations: saved ones (read now, pin, name and
+  note), automatic snapshots, the manager's read at each node backup, an imported JSON export, or the running
+  configuration read now. Each change shows the MO, attribute, before and after, grouped by area, and who made it:
+  the journal entry through this manager, "possibly a console command", or "not made through this manager".
+  Configuration only by default, with an "Include state" switch; values the node changes by itself are hidden.
+  Export the report as a standalone HTML page (prints to PDF), CSV or JSON.
+- **Detection of outside changes**: after each automatic snapshot, changes the journal does not explain are
+  recorded (also those made while the manager was down), the two snapshots are kept until you acknowledge the
+  record, and the Overview shows a notice that links to the report. On by default, per device.
+- **Site report** (Monitor → Site report): one printable document read fresh from the node: cover, summary,
+  hardware with SFPs and radios, software with releases, licences, cells and sectors, transport, alarms, backups
+  and recent changes. Sections can be switched off; Print / Save as PDF (A4 or Letter, page numbers) or download a
+  single offline HTML file.
 - **Upgrade packages with their release** on the File server and Software pages: each package shows its release
   (e.g. 24.Q2, read from the package description or its NMS file), whether it is complete, its MD5 check and
   whether it supports every unit on this node, with a per-unit table. Upload a package zip (plain or signed) and it is
@@ -25,6 +38,10 @@ All notable changes are listed here. The format follows
   units show an outline until you add your own photo (Equipment → Units → Add photo).
 
 ### Fixed
+- Reads that asked for a class and a class under it in one request (for example units and their SFP modules)
+  lost every parent without that child: the node answers such a request with only the parents that have it.
+  These paths are now read in separate requests.
+- The manager's version is available inside the container (`EEM_VERSION`), shown on the site report's cover.
 - Configuration on phones: the attribute table left the value column 0 px wide, and the attribute list had about
   120 px of height under the detail header. The Type column is hidden on phones and the page scrolls instead.
 - Upgrade task: real Ericsson packages write the product number as `CXP9024418_15` in their description; it is now

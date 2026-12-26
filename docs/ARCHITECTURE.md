@@ -56,8 +56,12 @@ all generated from it, so every class the node supports is reachable without per
 - Pages read individual MOs or subtrees over NETCONF, with short-lived caching.
 - NETCONF notifications (AVC, create/delete, alarms) keep the index and the UI current; the browser
   receives them over a WebSocket.
-- Automatic **snapshots** of the full configuration (`AUTO_SNAPSHOT_MINUTES`) feed the History page
-  (diff, export as JSON or moshell `.mos`).
+- Automatic **snapshots** of the full configuration (`AUTO_SNAPSHOT_MINUTES`) feed the Changes page:
+  change reports between any two configurations (saved, automatic, at a node backup, imported, or running
+  now), each change attributed to the journal entry that made it, and detection of changes made outside the
+  manager after each automatic snapshot. Snapshots also export as JSON or moshell `.mos`.
+- One NETCONF get never asks for a class together with a class under it: COM then returns only the parents
+  that have that child. `node.multi_get` splits such paths into separate requests.
 
 ### Write path
 
@@ -139,7 +143,10 @@ backend/app/          FastAPI application
   tasks*.py           guided tasks (wizards); tasks_ran / tasks_nr_* for the radio network and NR
   cfgfiles.py         configuration files: import to the changeset, export
   tasks_swup.py       guided software upgrade (SwM); sim_swm.py simulates SwM in simulation mode
-  fileserver.py       /api/fileserver: the SFTP server and the node's software paths
+  fileserver.py       /api/fileserver: the SFTP server, the node's software paths, upgrade packages
+  pkgcheck.py         upgrade package checks: release, format, MD5, hardware support; add/unpack jobs
+  changes.py          /api/changes: change reports, saved configurations, outside-change detection
+  report.py           /api/report/<section>: the printable site report (reads only)
   gear.py             /api/gear-images: hardware photos the user adds (data folder, not the repo)
   topology.py         configuration diagram for the Overview page
   mograph.py          whole-tree MO graph

@@ -20,6 +20,7 @@ const Software = lazy(() => import('./pages/Software'))
 const Backups = lazy(() => import('./pages/Backups'))
 const Licenses = lazy(() => import('./pages/Licenses'))
 const History = lazy(() => import('./pages/History'))
+const Changes = lazy(() => import('./pages/Changes'))
 const Terminals = lazy(() => import('./pages/Terminals'))
 const Files = lazy(() => import('./pages/Files'))
 const FileServer = lazy(() => import('./pages/FileServer'))
@@ -29,6 +30,7 @@ const Bulk = lazy(() => import('./pages/Bulk'))
 const ConfigFiles = lazy(() => import('./pages/ConfigFiles'))
 const MoGraph = lazy(() => import('./pages/MoGraph'))
 const Tasks = lazy(() => import('./pages/Tasks'))
+const Report = lazy(() => import('./pages/Report'))
 
 export default function App() {
   return (
@@ -63,6 +65,7 @@ const NAV: { group: string; items: { to: string; label: string; icon: keyof type
     { to: '/alarms', label: 'Alarms', icon: 'alarm' },
     { to: '/stats', label: 'Statistics', icon: 'chart' },
     { to: '/logs', label: 'Logs & diagnostics', icon: 'log' },
+    { to: '/report', label: 'Site report', icon: 'file' },
   ] },
   { group: 'Configure', items: [
     { to: '/radio', label: 'Radio & cells', icon: 'radio' },
@@ -79,6 +82,7 @@ const NAV: { group: string; items: { to: string; label: string; icon: keyof type
     { to: '/backups', label: 'Backups', icon: 'backup' },
     { to: '/licenses', label: 'Licenses', icon: 'key' },
     { to: '/history', label: 'History', icon: 'history' },
+    { to: '/changes', label: 'Changes', icon: 'diff' },
   ] },
   { group: 'Tools', items: [
     { to: '/terminals', label: 'Terminals', icon: 'terminal' },
@@ -202,6 +206,7 @@ function Shell() {
             <Route path="/backups" element={<Backups />} />
             <Route path="/licenses" element={<Licenses />} />
             <Route path="/history" element={<History />} />
+            <Route path="/changes" element={<Changes />} />
             <Route path="/terminals" element={<Terminals />} />
             <Route path="/files" element={<Files />} />
             <Route path="/fileserver" element={<FileServer />} />
@@ -211,6 +216,7 @@ function Shell() {
             <Route path="/cfgfiles" element={<ConfigFiles />} />
             <Route path="/mograph" element={<MoGraph />} />
             <Route path="/tasks" element={<Tasks />} />
+            <Route path="/report" element={<Report />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         </Suspense>

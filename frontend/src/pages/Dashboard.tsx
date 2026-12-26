@@ -72,6 +72,7 @@ export default function Dashboard() {
       </div>
 
       {status?.node?.error && <div style={{ marginBottom: 14 }}><ErrorBox error={`Node connection: ${status.node.error}`} /></div>}
+      <OutsideChanges />
 
       <Topology />
 
@@ -201,6 +202,22 @@ export default function Dashboard() {
 
 const idOf = (dn: string) => dn.split(',').slice(-1)[0].split('=')[1]
 const shortId = (dn: string) => dn.split(',').slice(-1)[0]
+
+/** Change detection (Changes page): configuration changes no journal entry explains, not yet acknowledged. */
+function OutsideChanges() {
+  const d = useAsync<any>(() => api.get('/api/changes/detected/summary').catch(() => null), [])
+  useEvents((ev) => { if (ev.type === 'config_changes') d.reload() })
+  const s = d.data
+  if (!s?.open) return null
+  return (
+    <div className="callout warn" role="status" style={{ marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+      <I.alertTri />
+      <div style={{ flex: '1 1 240px' }}>Configuration changed outside this manager: {s.changes} change{s.changes === 1 ? '' : 's'} between {fmtTime(s.t1)} and {fmtTime(s.t2)}</div>
+      <Link className="btn sm" to={`/changes?${q({ a: s.a, b: s.b })}`}>Show report</Link>
+      <Link className="btn sm ghost" to="/changes?tab=detected">Review</Link>
+    </div>
+  )
+}
 
 function Tile({ label, value, foot, to }: { label: string; value: React.ReactNode; foot?: React.ReactNode; to?: string }) {
   const inner = (

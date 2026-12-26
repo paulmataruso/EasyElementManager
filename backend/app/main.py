@@ -21,6 +21,8 @@ from . import tasks  # guided configuration tasks (wizards)
 from . import cfgfiles  # configuration files: import to the changeset, export
 from . import fileserver  # the embedded SFTP server and the node's software paths
 from . import gear  # hardware photos the user puts on this installation
+from . import changes  # configuration change reports and change detection
+from . import report  # site report (read-only aggregation for the printable report page)
 from .config import secret_key
 from .devices import DeviceManager
 from .sftp_server import SftpServer
@@ -49,6 +51,8 @@ app.include_router(tasks.router)        # device scoped: /api/tasks
 app.include_router(cfgfiles.router)     # device scoped: /api/cfgfiles
 app.include_router(fileserver.router)   # device scoped: /api/fileserver
 app.include_router(gear.router)         # device scoped (login): /api/gear-images
+app.include_router(changes.router)      # device scoped: /api/changes
+app.include_router(report.router)       # device scoped: /api/report/<section>
 app.include_router(api.router)          # device scoped
 app.include_router(ws.router)
 
@@ -72,9 +76,11 @@ def _auto_snapshots() -> None:
                 continue
             try:
                 rt.bind()
-                node.refresh_index("auto")
+                r = node.refresh_index("auto")
             except Exception as e:
                 log.warning("auto snapshot for %s failed: %s", rt.id, e)
+                continue
+            changes.after_auto_snapshot(rt, r.get("snapshot"))   # change detection: never raises
 
 
 @app.on_event("startup")

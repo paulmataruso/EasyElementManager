@@ -1,0 +1,177 @@
+/* Site report (/report). One document, three looks:
+   - on screen, in the app's theme (the tokens below map to the app's);
+   - printed: a light paper style, only while the report page is mounted (Report.tsx puts .rpt-on on <html>);
+   - the downloaded HTML file (<html class="rpt-on rpt-file">): the same paper style on screen too.
+   This file is also inlined as text into the downloaded file: no imports and no external resources in it. */
+
+.rpt-doc {
+  --r-bg: var(--surface-2);
+  --r-panel: rgba(148, 172, 214, 0.05);
+  --r-ink: var(--ink);
+  --r-ink-2: var(--ink-2);
+  --r-ink-3: var(--ink-3);
+  --r-line: var(--hairline);
+  --r-line-2: var(--hairline-2);
+  --r-head: rgba(148, 172, 214, 0.07);
+  --r-good: var(--good-ink);
+  --r-warn: var(--warning);
+  --r-bad: var(--critical-ink);
+  --r-sans: var(--sans);
+  --r-mono: var(--mono);
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 36px 44px 44px;
+  background: var(--r-bg);
+  color: var(--r-ink);
+  border: 1px solid var(--r-line-2);
+  border-radius: 14px;
+  font: 13px/1.5 var(--r-sans);
+  min-width: 0;
+}
+html.rpt-file .rpt-doc {
+  --r-bg: #fff; --r-panel: #f6f7f9; --r-ink: #111827; --r-ink-2: #374151; --r-ink-3: #4b5563;
+  --r-line: #e3e7ed; --r-line-2: #c8d0db; --r-head: #f1f4f8;
+  --r-good: #166534; --r-warn: #8a4b00; --r-bad: #b42318;
+  --r-sans: "Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --r-mono: "Fira Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+html.rpt-file, html.rpt-file body { margin: 0; background: #e9edf2; }
+html.rpt-file .rpt-file-main { padding: 24px 12px; }
+
+/* ---------------------------------------------------------------- document parts */
+.rpt-doc h1, .rpt-doc h2, .rpt-doc h3 { margin: 0; font-weight: 600; color: var(--r-ink); letter-spacing: 0; }
+.rpt-head { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between;
+  padding-bottom: 10px; margin-bottom: 26px; border-bottom: 2px solid var(--r-ink); font-size: 12px; color: var(--r-ink-3); }
+.rpt-head b { color: var(--r-ink); font-weight: 600; letter-spacing: 0.02em; }
+.rpt-sec { margin-top: 34px; min-width: 0; }
+.rpt-sec.rpt-first { margin-top: 0; }
+.rpt-sec > h2 { font-size: 18px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--r-line-2); margin-bottom: 14px; }
+.rpt-sec > h2 .rpt-when { margin-left: auto; font-size: 11.5px; font-weight: 400; color: var(--r-ink-3); }
+.rpt-doc h3 { font-size: 13.5px; margin: 20px 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.rpt-doc h3 .rpt-count { font-weight: 400; color: var(--r-ink-3); font-size: 12px; }
+.rpt-note { color: var(--r-ink-3); font-size: 12px; margin: 6px 0 0; }
+.rpt-empty { color: var(--r-ink-3); margin: 4px 0 10px; font-style: italic; }
+.rpt-na { color: var(--r-ink-3); font-style: italic; }
+.rpt-mono { font-family: var(--r-mono); font-size: 0.92em; font-variant-ligatures: none; }
+.rpt-err { color: var(--r-bad); }
+.rpt-loading { color: var(--r-ink-3); display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+
+/* cover */
+.rpt-title { font-size: 34px !important; line-height: 1.15; margin: 4px 0 4px !important; overflow-wrap: anywhere; }
+.rpt-subtitle { font-size: 15px; color: var(--r-ink-2); margin-bottom: 20px; }
+
+/* key / value grid */
+.rpt-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; margin: 0; }
+.rpt-kv > div { display: grid; grid-template-columns: minmax(120px, 38%) minmax(0, 1fr); gap: 12px; padding: 5px 0;
+  border-bottom: 1px solid var(--r-line); break-inside: avoid; }
+.rpt-kv dt { color: var(--r-ink-3); }
+.rpt-kv dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.rpt-kv.one { grid-template-columns: minmax(0, 1fr); }
+
+/* summary tiles */
+.rpt-glance { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
+.rpt-tile { border: 1px solid var(--r-line-2); border-left: 4px solid var(--r-line-2); border-radius: 8px; padding: 9px 12px;
+  background: var(--r-panel); break-inside: avoid; min-width: 0; }
+.rpt-tile .k { font-size: 11.5px; color: var(--r-ink-3); }
+.rpt-tile .v { font-size: 19px; font-weight: 600; margin: 1px 0; overflow-wrap: anywhere; }
+.rpt-tile .v small { font-size: 12.5px; font-weight: 400; color: var(--r-ink-3); margin-left: 4px; }
+.rpt-tile .f { font-size: 11.5px; color: var(--r-ink-2); overflow-wrap: anywhere; }
+.rpt-tile.good { border-left-color: var(--r-good); }
+.rpt-tile.warn { border-left-color: var(--r-warn); }
+.rpt-tile.bad { border-left-color: var(--r-bad); }
+
+/* state words keep their text; colour only adds to it */
+.rpt-st { font-weight: 500; white-space: nowrap; }
+.rpt-st.good { color: var(--r-good); }
+.rpt-st.warn { color: var(--r-warn); }
+.rpt-st.bad { color: var(--r-bad); }
+
+/* tables */
+.rpt-tw { overflow-x: auto; max-width: 100%; margin-bottom: 6px; }
+.rpt-t { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.rpt-t th { text-align: left; font-weight: 600; color: var(--r-ink-2); background: var(--r-head); padding: 6px 8px;
+  border-bottom: 1px solid var(--r-line-2); vertical-align: bottom; }
+.rpt-t th .rpt-u { font-weight: 400; color: var(--r-ink-3); white-space: nowrap; }
+.rpt-t td { padding: 5px 8px; border-bottom: 1px solid var(--r-line); vertical-align: top; overflow-wrap: break-word; min-width: 0; }
+.rpt-t td.num, .rpt-t th.num { text-align: right; }
+.rpt-t td.nw { white-space: nowrap; }
+.rpt-t td .sub { color: var(--r-ink-3); font-size: 0.92em; }
+.rpt-t.dense { font-size: 11.5px; }
+.rpt-t.dense td { padding: 3px 8px; }
+
+/* long plain lists (inactive features) */
+.rpt-list { list-style: none; margin: 0; padding: 0; columns: 2 300px; column-gap: 28px; font-size: 11.5px; }
+.rpt-list li { break-inside: avoid; padding: 2px 0; border-bottom: 1px solid var(--r-line); display: flex; gap: 8px; }
+.rpt-list li .rpt-mono { flex: none; color: var(--r-ink-2); }
+.rpt-list li .sub { color: var(--r-ink-3); margin-left: auto; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- the page around it (screen only) */
+.rpt-page { max-width: none; }
+.rpt-controls { margin: 0 auto 16px; max-width: 1120px; padding: 12px 14px; border-radius: var(--radius-lg); }
+.rpt-controls .rpt-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rpt-controls .rpt-bar .grow { flex: 1; }
+.rpt-secs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.rpt-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border-radius: 14px;
+  border: 1px solid var(--hairline-2); background: rgba(148, 172, 214, 0.06); font-size: 12.5px; cursor: pointer; user-select: none; }
+.rpt-chip input { margin: 0; accent-color: var(--accent); }
+.rpt-chip.off { color: var(--ink-3); background: transparent; }
+.rpt-chip .rpt-cs { font-size: 11.5px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 4px; }
+.rpt-chip .rpt-cs.ok { color: var(--good-ink); }
+.rpt-chip .rpt-cs.err { color: var(--critical-ink); }
+.rpt-chip .rpt-cs svg { width: 12px; height: 12px; }
+.rpt-chip button { all: unset; cursor: pointer; color: var(--accent-ink); font-size: 11.5px; }
+.rpt-opts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12.5px; color: var(--ink-2); align-items: center; }
+.rpt-opts label { display: inline-flex; align-items: center; gap: 6px; }
+.rpt-opts input[type="search"] { height: 28px; min-width: 0; width: 220px; max-width: 100%; }
+.rpt-sec-tools { float: right; margin: -2px 0 0 10px; }
+
+@media (max-width: 760px) {
+  .rpt-doc { padding: 18px 14px 24px; border-radius: 10px; }
+  .rpt-kv { grid-template-columns: minmax(0, 1fr); }
+  .rpt-kv > div { grid-template-columns: minmax(96px, 40%) minmax(0, 1fr); }
+  .rpt-title { font-size: 26px !important; }
+  .rpt-glance { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .rpt-sec > h2 .rpt-when { margin-left: 0; width: 100%; }
+}
+
+/* ---------------------------------------------------------------- print */
+@media print {
+  html.rpt-on .rpt-doc {
+    --r-bg: #fff; --r-panel: #f6f7f9; --r-ink: #111827; --r-ink-2: #374151; --r-ink-3: #4b5563;
+    --r-line: #e3e7ed; --r-line-2: #c8d0db; --r-head: #f1f4f8;
+    --r-good: #166534; --r-warn: #8a4b00; --r-bad: #b42318;
+    --r-sans: "Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --r-mono: "Fira Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; font-size: 9pt; box-shadow: none;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  /* the app around the report disappears; the scrolling shell becomes plain flow so pages can break */
+  html.rpt-on, html.rpt-on body, html.rpt-on #root { height: auto !important; background: #fff !important; color: #111827; }
+  html.rpt-on body::before { display: none !important; }
+  html.rpt-on .sidebar, html.rpt-on .topbar, html.rpt-on .drawer, html.rpt-on .toasts, html.rpt-on .nav-scrim,
+  html.rpt-on .modal-back, html.rpt-on .rpt-noprint, html.rpt-on .rpt-controls { display: none !important; }
+  html.rpt-on .shell { display: block !important; height: auto !important; }
+  html.rpt-on .main { overflow: visible !important; height: auto !important; }
+  html.rpt-on .page { padding: 0 !important; max-width: none !important; }
+  html.rpt-file .rpt-file-main { padding: 0; }
+
+  .rpt-sec { break-before: page; margin-top: 0; }
+  .rpt-sec.rpt-first, .rpt-sec.rpt-cont { break-before: auto; }
+  .rpt-sec.rpt-cont { margin-top: 18pt; }
+  .rpt-sec > h2 { font-size: 14pt; }
+  .rpt-doc h3 { font-size: 10.5pt; margin-top: 12pt; }
+  .rpt-doc h2, .rpt-doc h3 { break-after: avoid; page-break-after: avoid; }
+  .rpt-head { font-size: 8pt; margin-bottom: 14pt; }
+  .rpt-title { font-size: 24pt !important; }
+  .rpt-tw { overflow: visible !important; }
+  .rpt-t { font-size: 7.6pt; }
+  .rpt-t.dense { font-size: 7.2pt; }
+  .rpt-t th, .rpt-t td { padding: 2.5pt 4pt; }
+  .rpt-t thead { display: table-header-group; }
+  .rpt-t tr, .rpt-kv > div, .rpt-tile, .rpt-list li { break-inside: avoid; page-break-inside: avoid; }
+  .rpt-glance { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6pt; }
+  .rpt-tile .v { font-size: 13pt; }
+  .rpt-list { font-size: 7.4pt; columns: 2; }
+  .rpt-kv { font-size: 8.6pt; }
+}
