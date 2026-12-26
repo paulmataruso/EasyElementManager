@@ -6,7 +6,27 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Upgrade packages with their release** on the File server and Software pages: each package shows its release
+  (e.g. 24.Q2, read from the package description or its NMS file), whether it is complete, its MD5 check and
+  whether it supports every unit on this node, with a per-unit table. Upload a package zip (plain or signed) and it is
+  checked (signature manifest, description, files, MD5, hardware) before it is unpacked on the server; a package
+  that fails is not added and the reason is shown. The upgrade task only offers packages that pass. File lists in
+  the upgrade folder show the release too.
+- **Radio pictures on cells**: the Overview's Cells card and the Radio page's sector table show the radio unit
+  behind each cell or sector, with its picture and name.
+- **Fields with several items as small tables**: in an MO's attributes (and staged changes), a struct such as
+  `productData` is a member/value table, and a list of structs (such as `additionalPlmnList`) is a table with one
+  row per item. Member descriptions show on hover. On phones the member names sit above their values.
+
+### Changed
+- A bundled hardware photo is only shown for the exact model it shows. The Radio 4479 photo no longer stands in
+  for other radios (such as the Radio 2208), and the AIR photo, whose exact model is unknown, was removed. Other
+  units show an outline until you add your own photo (Equipment → Units → Add photo).
+
 ### Fixed
+- Configuration on phones: the attribute table left the value column 0 px wide, and the attribute list had about
+  120 px of height under the detail header. The Type column is hidden on phones and the page scrolls instead.
 - Upgrade task: real Ericsson packages write the product number as `CXP9024418_15` in their description; it is now
   read as `CXP9024418/15`, so the task names the upgrade package the way the node does (`UpgradePackage=CXP9024418/15-…`).
 

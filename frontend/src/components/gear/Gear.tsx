@@ -136,7 +136,7 @@ export function gearSource(g: Gear, index: GearIndex | null, failed: Set<string>
     }
   }
   const b = BUNDLED[g.family]
-  if (b && !failed.has(b.src)) return { kind: 'bundled', src: b.src, photo: b }
+  if (b && (!b.models || b.models.test(g.keys[0] || '')) && !failed.has(b.src)) return { kind: 'bundled', src: b.src, photo: b }
   return { kind: 'none' }
 }
 

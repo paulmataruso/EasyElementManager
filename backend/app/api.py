@@ -593,11 +593,64 @@ def transfer_list(sub: str = ""):
     if not base.exists():
         return {"sub": sub, "entries": []}
     out = []
+    pkgs = base.resolve() == (troot() / "upgrade").resolve()
     for p in sorted(base.iterdir(), key=lambda x: (not x.is_dir(), x.name)):
         st = p.stat()
-        out.append({"name": p.name, "dir": p.is_dir(), "size": st.st_size, "mtime": st.st_mtime,
-                    "path": str(p.relative_to(troot()))})
+        e = {"name": p.name, "dir": p.is_dir(), "size": st.st_size, "mtime": st.st_mtime,
+             "path": str(p.relative_to(troot()))}
+        if pkgs and not p.name.startswith(".") and (p.is_dir() or p.suffix.lower() == ".zip"):
+            e["release"] = _pkg_release(p)
+        out.append(e)
     return {"sub": sub, "entries": out}
+
+
+def _pkg_release(p: Path) -> str | None:
+    """System release of an upgrade package (folder or zip), from its description, its NMS file or its name."""
+    from .pkgcheck import release_from
+    from .tasks_swup import read_package
+    try:
+        pr = read_package(p).get("product") or {}
+        if pr.get("release"):
+            return pr["release"]
+        if p.is_file() and zipfile.is_zipfile(p):          # a signed delivery: NMS_<id>.xml names the release
+            with zipfile.ZipFile(p) as z:
+                nms = next((n for n in z.namelist() if "/" not in n and n.upper().startswith("NMS_")), None)
+                if nms:
+                    return release_from(z.read(nms)[:4000].decode("latin-1", "replace"), p.name)
+    except Exception:
+        pass
+    return release_from(p.name)
+
+
+@router.get("/cell-radios")
+@guard
+def cell_radios(request: Request):
+    """The radio units behind each cell and each sector (SectorEquipmentFunction), for pictures and labels:
+    EUtranCellFDD/TDD.sectorCarrierRef -> SectorCarrier.sectorFunctionRef, NRCellDU.nRSectorCarrierRef ->
+    NRSectorCarrier.sectorEquipmentFunctionRef, then the sector's RF branches -> FieldReplaceableUnit."""
+    from . import nr
+    node = S(request).node
+    with node.index.lock:
+        mos = dict(node.index.mos)
+    sectors = {dn: nr.radio_units(mos, dn) for dn in mos if dn.rsplit(",", 1)[-1].startswith("SectorEquipmentFunction=")}
+    cells: dict[str, list] = {}
+    for dn, m in mos.items():
+        last, a = dn.rsplit(",", 1)[-1], (m or {}).get("a") or {}
+        if last.startswith(("EUtranCellFDD=", "EUtranCellTDD=")):
+            ref, back = "sectorCarrierRef", "sectorFunctionRef"
+        elif last.startswith("NRCellDU="):
+            ref, back = "nRSectorCarrierRef", "sectorEquipmentFunctionRef"
+        else:
+            continue
+        units, seen = [], set()
+        for sc in nr._refs(a.get(ref)):
+            for sef in nr._refs(((mos.get(sc) or {}).get("a") or {}).get(back)):
+                for u in sectors.get(sef, []):
+                    if u["dn"] not in seen:
+                        seen.add(u["dn"])
+                        units.append(u)
+        cells[dn] = units
+    return {"cells": cells, "sectors": sectors}
 
 
 @router.get("/transfer/download")

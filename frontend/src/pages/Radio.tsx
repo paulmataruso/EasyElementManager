@@ -11,6 +11,7 @@ import NrWizard, { NrLicencePanel } from '../components/NrWizard'
 import NrNeighbours from '../components/nr/NrNeighbours'
 import NrLinks from '../components/nr/NrLinks'
 import '../styles/nr.css'
+import { RadiosOf } from '../components/gear/Radios'
 
 // ------------------------------------------------------------------ renderers
 const bw = (v: any) => (v ? `${v / 1000} MHz` : '—')
@@ -102,6 +103,7 @@ const TABS: TabSpec[] = [
         { attr: 'txDirection', label: 'Direction' }, { attr: 'sectorEquipmentFunctionRef', label: 'Sector equipment' }, { attr: 'reservedBy', label: 'Used by' },
       ] },
       { cls: 'RmeSectorEquipmentFunction:SectorEquipmentFunction', title: 'Sector equipment functions', lock: true, cols: [
+        { attr: 'rfBranchRef', label: 'Radio', render: (_v, row) => <RadiosOf dn={row.dn} kind="sector" /> },
         adm, op, { attr: 'eUtranFqBands', label: 'LTE bands', render: (v) => bands(v, 'B') }, { attr: 'nRFqBands', label: 'NR bands', render: (v) => bands(v, 'n') },
         { attr: 'availableHwOutputPower', label: 'HW power', num: true, render: mwToW }, { attr: 'configuredOutputPower', label: 'Configured', num: true, render: mwToW },
         { attr: 'mixedModeRadio', label: 'Shared radio' }, { attr: 'rfBranchRef', label: 'RF branches', render: refsShort(2) }, { attr: 'reservedBy', label: 'Used by', render: refsShort(1) },

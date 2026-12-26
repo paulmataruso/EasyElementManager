@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
-import { TransferBrowser, Uploader } from '../components/Transfer'
+import { PackageList } from '../components/Packages'
 import { ago, Card, CopyBtn, Empty, ErrorBox, Field, fmtBytes, fmtTime, KV, Modal, Spinner, State, StatusChip, useAsync } from '../components/ui'
 import { I } from '../icons'
 import '../styles/fileserver.css'
@@ -106,11 +106,11 @@ export default function FileServer() {
             )}
           </Card>
 
-          <TransferBrowser sub="upgrade" title="Upgrade packages on this server"
-            extra={<Uploader sub="upgrade" extract accept=".zip" label="Upload package (.zip)" onDone={reload} />} />
+          <PackageList />
           <div className="callout"><I.info /><div className="small">
-            A package is a zip from Ericsson SW Gateway (for example <span className="mono">CXP9024418_15-R20S07.zip</span>). It is unpacked into a folder here.
-            For the running package the folder must be <span className="mono">upgrade/&lt;package id with / as _&gt;</span>, as shown above.
+            Add a package as Ericsson delivers it: the .zip, plain or signed (join split <span className="mono">.zip.001/.002</span> parts or RAR volumes into the zip first).
+            It is added only if it is complete, every file matches its md5sum (and a signed zip matches its SHA-256 manifest), and it supports this node's hardware.
+            It goes into <span className="mono">upgrade/&lt;package id with / as _&gt;-&lt;revision&gt;</span>, the folder the node is pointed at above.
             Upgrades start on the <Link to="/software">Software</Link> page. Other folders (logs, backups, ESI): <Link to="/files">Files</Link>.
           </div></div>
 

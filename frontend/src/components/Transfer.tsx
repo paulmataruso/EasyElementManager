@@ -3,6 +3,7 @@ import { api, q, withDevice } from '../api'
 import { I } from '../icons'
 import { errText, useToast } from '../store'
 import { Card, download, Empty, fmtBytes, fmtTime, useAsync, useConfirm } from './ui'
+import '../styles/packages.css'
 
 /** sftp:// URI (and password) the node can use to reach a path in this manager's transfer area. */
 export async function nodeUri(path: string): Promise<{ uri: string; password: string }> {
@@ -58,7 +59,7 @@ export function TransferBrowser({ sub, title, onPick, pickLabel, extra }: { sub:
           <tbody>
             {data.entries.map((f: any) => (
               <tr key={f.path} className={f.dir ? 'clickable' : ''} onClick={() => f.dir && setCur(f.path)}>
-                <td className="mono small">{f.dir ? <><I.folder size={13} /> {f.name}/</> : f.name}</td>
+                <td className="mono small">{f.dir ? <><I.folder size={13} /> {f.name}/</> : f.name}{f.release && <span className="pk-rel sm" title="System release, from the package description">{f.release}</span>}</td>
                 <td className="num small">{f.dir ? '' : fmtBytes(f.size)}</td>
                 <td className="small muted">{fmtTime(f.mtime)}</td>
                 <td className="right nowrap" onClick={(e) => e.stopPropagation()}>

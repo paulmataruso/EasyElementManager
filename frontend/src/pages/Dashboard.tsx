@@ -6,6 +6,7 @@ import { RefreshButton, ago, Card, Empty, ErrorBox, fmtNum, fmtTime, KV, Sev, Sp
 import { ValueView } from '../components/Value'
 import Topology from '../components/Topology'
 import { GearPic } from '../components/gear/Gear'
+import { RadioPics, useRadioMap } from '../components/gear/Radios'
 import { I } from '../icons'
 import { shortDn, useEvents, useStatus } from '../store'
 
@@ -34,6 +35,7 @@ export default function Dashboard() {
     return { fdd, tdd, nr, fru, mme, clk, ref, up, sctp, clim, em, nrsc }
   }, [], { interval: 60000 })
   const alarms = useAsync(() => api.get('/api/alarms'), [], { interval: 30000 })
+  const radios = useRadioMap()
   useEvents((ev) => { if (ev.type === 'event' && /FmAlarm/.test(ev.event?.dn || '')) alarms.reload() })
 
   const a = me.data?.attributes || {}
@@ -118,7 +120,7 @@ export default function Dashboard() {
           {L && !cells.length && <Empty>No cells configured</Empty>}
           {cells.length > 0 && (
             <table className="t">
-              <thead><tr><th>Cell</th><th>Type</th><th>Admin</th><th>Operational</th><th className="num">(E)ARFCN</th><th className="num">BW</th><th className="num">PCI</th></tr></thead>
+              <thead><tr><th>Cell</th><th>Radio</th><th className="cell-type">Type</th><th>Admin</th><th>Operational</th><th className="num">(E)ARFCN</th><th className="num">BW</th><th className="num">PCI</th></tr></thead>
               <tbody>
                 {cells.map((c) => {
                   const at = c.attributes
@@ -126,7 +128,8 @@ export default function Dashboard() {
                   return (
                     <tr key={c.dn} className="clickable" onClick={() => nav(`/config?dn=${encodeURIComponent(c.dn)}`)}>
                       <td className="mono">{idOf(c.dn)}</td>
-                      <td className="muted">{c.kind}</td>
+                      <td><RadioPics units={radios ? radios.cells[c.dn] || [] : null} /></td>
+                      <td className="muted cell-type">{c.kind}</td>
                       <td><State v={at.administrativeState} /></td>
                       <td><State v={at.operationalState} />{at.availabilityStatus?.length ? <div className="small muted">{[].concat(at.availabilityStatus).join(', ')}</div> : null}</td>
                       <td className="num">{c.earfcn ?? '—'}</td>

@@ -433,8 +433,8 @@ function AttrTable({ dn, cls, mo }: { dn: string; cls: ClassDef; mo: MoData }) {
           onClose={() => { const n = picking.name; setPicking(null); refocus(n) }} />
       )}
       <table className="t attr-table">
-        <colgroup><col style={{ width: '28%' }} /><col /><col style={{ width: 170 }} /><col style={{ width: 92 }} /></colgroup>
-        <thead><tr><th>Attribute</th><th>Value</th><th>Type</th><th /></tr></thead>
+        <colgroup><col className="c-name" /><col /><col className="c-type" /><col className="c-flags" /></colgroup>
+        <thead><tr><th>Attribute</th><th>Value</th><th className="type-td">Type</th><th className="flags-td" /></tr></thead>
         <tbody>
           {attrs.map((a) => {
             const v = mo.attributes[a.name]
@@ -525,10 +525,10 @@ function AttrTable({ dn, cls, mo }: { dn: string; cls: ClassDef; mo: MoData }) {
                     {canEdit && !isEditing && <I.edit className="ed-affordance" aria-hidden="true" />}
                     </div>
                   </td>
-                  {!isEditing && <td className="small muted mono"><span className="type-cell" title={`${typeLabel(a.type)}${a.type.unit ? ` (${a.type.unit})` : ''}${a.type.derived ? `\n${a.type.derived}` : ''}`}>{typeLabel(a.type)}{a.type.unit ? ` (${a.type.unit})` : ''}</span></td>}
-                  <td className="right nowrap">
+                  {!isEditing && <td className="small muted mono type-td"><span className="type-cell" title={`${typeLabel(a.type)}${a.type.unit ? ` (${a.type.unit})` : ''}${a.type.derived ? `\n${a.type.derived}` : ''}`}>{typeLabel(a.type)}{a.type.unit ? ` (${a.type.unit})` : ''}</span></td>}
+                  <td className="right nowrap flags-td">
                     {isPending && !isEditing && <button className="btn ghost sm icon" title="Revert staged change" aria-label={`Revert ${a.name}`} onClick={() => cs.removeAttr(dn, a.name)}><I.undo /></button>}
-                    {a.restricted && !a.readOnly && <span className="faint small" title="Restricted attributes can only be given at creation">create-only</span>}
+                    {a.restricted && !a.readOnly && <span className="faint small create-only" title="Restricted attributes can only be given at creation">create-only</span>}
                   </td>
                 </tr>
                 {expanded === a.name && (

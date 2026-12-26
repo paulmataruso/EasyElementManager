@@ -375,6 +375,24 @@ pre.out.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .val .numv { color: #a5d4ff; }
 .val .str { color: var(--ink); }
 .struct-v { display: grid; grid-template-columns: max-content 1fr; gap: 1px 10px; }
+/* fields with several items (structs, sequences) in full views: small tables (components/Value.tsx MiniTable).
+   ".t" rules also match these nested cells, so each rule here is scoped to win over them. */
+.mini-wrap { display: block; max-width: 100%; overflow-x: auto; }
+table.mini-t { display: table; width: auto; table-layout: auto; border-collapse: separate; border-spacing: 0; font-size: 12.5px; line-height: 1.45;
+  margin: 1px 0; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 6px; overflow: hidden; }
+table.mini-t > * > tr > th, table.mini-t > * > tr > td { position: static; padding: 3px 9px; text-align: left; vertical-align: top;
+  border-bottom: 1px solid var(--hairline); background: transparent; overflow-wrap: normal; }
+table.mini-t > * > tr:last-child > th, table.mini-t > * > tr:last-child > td { border-bottom: 0; }
+table.mini-t > thead > tr > th, table.mini-t.mini-kv > tbody > tr > th { color: var(--ink-3); font-weight: 500; font-size: 12px; white-space: nowrap; background: var(--surface-2); }
+table.mini-t > * > tr > th[title] { cursor: help; text-decoration: underline dotted var(--hairline-2); text-underline-offset: 3px; }
+table.mini-t > * > tr > .num { text-align: right; width: 1%; }
+.t tbody tr:hover table.mini-t td { background: transparent; }
+table.mini-t table.mini-t { margin: 0; }
+@media (max-width: 720px) {   /* phones: a struct's member names sit above their values */
+  table.mini-t.mini-kv, table.mini-t.mini-kv > tbody, table.mini-t.mini-kv > tbody > tr, table.mini-t.mini-kv > tbody > tr > * { display: block; }
+  table.mini-t.mini-kv > tbody > tr > th { border-bottom: 0; padding-bottom: 0; background: transparent; font-size: 11.5px; }
+  table.mini-t.mini-kv > tbody > tr > td { overflow-wrap: anywhere; }
+}
 .struct-v > span:nth-child(odd) { color: var(--ink-3); }
 .changed-row td { background: rgba(245, 177, 10, 0.08) !important; }
 .pending-val { color: var(--warning); }

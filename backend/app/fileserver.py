@@ -8,14 +8,18 @@ whether they point here, and points them here through the journal (so the change
 
 import ipaddress
 import logging
+import os
+import secrets
 import shutil
 import time
+import zipfile
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from . import logs as logsvc
+from . import pkgcheck
 from .api import guard, S
 from .config import DATA_DIR, sftp_credentials
 from .devices import current_user, device_ctx
@@ -224,3 +228,132 @@ def fileserver_point(request: Request, body: PointBody, user: str = Depends(curr
         safe_path(r["folder"]).mkdir(parents=True, exist_ok=True)
     res = rt.node.apply_changes(changes, user, body.comment or "Software paths to this manager's file server")
     return {"changes": summary, **(res if isinstance(res, dict) else {"result": res})}
+
+
+# ======================================================================= upgrade packages
+# Release, format, md5 and hardware checks (pkgcheck.py); adding a package runs as a job and only a package that
+# passes is unpacked where the node can see it.
+def _pkg_ctx(rt):
+    from .tasks import Ctx
+    from .tasks_swup import previous
+    units = pkgcheck.node_units(rt.node)
+    try:
+        run = previous(Ctx(rt, live=False))
+    except Exception:            # node not connected yet: no running software known
+        run = {"key": None, "text": None}
+    base = pkgcheck.baseline_desc(rt.troot, run["key"])
+    return units, run, base, pkgcheck.Md5Cache(rt.dir / "pkgcheck.json")
+
+
+def _pkg_key(number: str | None, revision: str | None) -> tuple | None:
+    from .tasks_swup import _key
+    return _key({"number": number, "revision": revision}) if number and revision else None
+
+
+@router.get("/packages")
+@guard
+def packages(request: Request):
+    """The upgrade packages on this server (folders and zips in upgrade/) with release and check verdicts."""
+    rt = S(request)
+    units, run, base, cache = _pkg_ctx(rt)
+    on_node: dict = {}
+    for dn, mo in list((getattr(rt.node.index, "mos", None) or {}).items()):
+        if dn.startswith(SWM + ",UpgradePackage=") and str(mo.get("q") or "").endswith("UpgradePackage"):
+            ad = (mo.get("a") or {}).get("administrativeData") or {}
+            ad = (ad[0] if ad else {}) if isinstance(ad, list) else ad
+            k = _pkg_key(ad.get("productNumber"), ad.get("productRevision"))
+            if k:
+                on_node[k] = {"dn": dn, "id": dn.rsplit("=", 1)[-1], "state": (mo.get("a") or {}).get("state")}
+    folder = rt.troot / pkgcheck.SUB
+    entries = sorted(folder.iterdir(), key=lambda e: e.name.lower()) if folder.is_dir() else []
+    dirs = {e.name for e in entries if e.is_dir()}
+    out = []
+    for e in entries:
+        if e.name.startswith(".") or not (e.is_dir() or (e.is_file() and e.suffix.lower() == ".zip")):
+            continue
+        d = pkgcheck.describe(e, units, base, cache)
+        k = _pkg_key(d.get("number"), d.get("revision"))
+        d.update(path=f"{pkgcheck.SUB}/{e.name}", mtime=e.stat().st_mtime,
+                 running=bool(k and run.get("key") and k == run["key"]), on_node=on_node.get(k))
+        if d["kind"] == "zip" and k:
+            f = pkgcheck.folder_name(*k)
+            d["unpacked_as"] = f"{pkgcheck.SUB}/{f}" if f in dirs else None
+        out.append(d)
+    try:
+        free = shutil.disk_usage(rt.troot).free
+    except OSError:
+        free = None
+    return {"packages": out, "units": units, "running": run.get("text"),
+            "baseline": f"{pkgcheck.SUB}/{pkgcheck.folder_name(*run['key'])}" if base is not None else None,
+            "jobs": pkgcheck.recent_jobs(rt.id), "free": free}
+
+
+@router.post("/packages")
+@guard
+def package_upload(request: Request, file: UploadFile = File(...), user: str = Depends(current_user)):
+    """Add a package from an upload (the zip as Ericsson delivers it, plain or signed). Returns the job."""
+    rt = S(request)
+    name = os.path.basename(file.filename or "package.zip")
+    if not name.lower().endswith(".zip"):
+        raise HTTPException(400, "Upload the package as delivered: a .zip file (join split .zip.001/.002 parts first).")
+    work = rt.dir / "incoming"
+    work.mkdir(parents=True, exist_ok=True)
+    tmp = work / f"upload-{secrets.token_hex(4)}.zip"
+    with open(tmp, "wb") as f:
+        shutil.copyfileobj(file.file, f, 1 << 20)
+    if not zipfile.is_zipfile(tmp):
+        tmp.unlink()
+        raise HTTPException(400, f"{name} is not a zip file.")
+    units, run, base, cache = _pkg_ctx(rt)
+    j = pkgcheck.start_add(rt.id, tmp, rt.troot, work, units, base, cache, user, delete_source=True, label=name)
+    return {"job": pkgcheck.job_view(j["id"])}
+
+
+class PkgPath(BaseModel):
+    path: str
+
+
+def _pkg_path(rt, path: str):
+    if not path.startswith(pkgcheck.SUB + "/") or path.count("/") != 1 or ".." in path:
+        raise HTTPException(400, "choose a package in upgrade/")
+    p = safe_path(path)
+    if not p.exists():
+        raise HTTPException(404, f"{path} is not there any more")
+    return p
+
+
+@router.post("/packages/unpack")
+@guard
+def package_unpack(request: Request, body: PkgPath, user: str = Depends(current_user)):
+    """Check and unpack a zip that is already in upgrade/ (e.g. copied there over SFTP). The zip is kept."""
+    rt = S(request)
+    p = _pkg_path(rt, body.path)
+    if not (p.is_file() and zipfile.is_zipfile(p)):
+        raise HTTPException(400, f"{body.path} is not a zip")
+    units, run, base, cache = _pkg_ctx(rt)
+    work = rt.dir / "incoming"
+    work.mkdir(parents=True, exist_ok=True)
+    j = pkgcheck.start_add(rt.id, p, rt.troot, work, units, base, cache, user, delete_source=False, label=p.name)
+    return {"job": pkgcheck.job_view(j["id"])}
+
+
+@router.post("/packages/verify")
+@guard
+def package_verify(request: Request, body: PkgPath, user: str = Depends(current_user)):
+    """Check every file of a package folder against the md5sum in its description."""
+    rt = S(request)
+    p = _pkg_path(rt, body.path)
+    if not p.is_dir():
+        raise HTTPException(400, f"{body.path} is not a package folder")
+    j = pkgcheck.start_verify(rt.id, p, pkgcheck.Md5Cache(rt.dir / "pkgcheck.json"), user)
+    return {"job": pkgcheck.job_view(j["id"])}
+
+
+@router.get("/packages/jobs/{jid}")
+@guard
+def package_job(request: Request, jid: str):
+    rt = S(request)
+    j = pkgcheck.job_view(jid)
+    if not j or j["device"] != rt.id:
+        raise HTTPException(404, "no such job")
+    return j

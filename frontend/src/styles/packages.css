@@ -1,0 +1,44 @@
+/* Upgrade packages list (components/Packages.tsx) and the release badge in file listings */
+.pk-rel {
+  display: inline-block; padding: 1px 7px; border-radius: 6px; font: 600 12px/1.5 var(--mono, ui-monospace, monospace);
+  color: var(--accent-ink); background: var(--accent-wash); border: 1px solid var(--accent-line); white-space: nowrap;
+}
+.pk-rel.sm { margin-left: 8px; font-size: 11px; padding: 0 6px; }
+.pk-wrap { overflow-x: auto; }
+.pk-table td { vertical-align: top; }
+.pk-name { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.pk-state, .pk-checks { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
+.pk-checks { margin-top: 0; }
+.pk-detail > td { background: color-mix(in srgb, var(--surface-2, #0f1a2b) 60%, transparent); }
+.pk-det { display: grid; gap: 8px; padding: 4px 2px 8px; }
+.pk-probs { margin: 0; padding-left: 18px; color: var(--critical-ink, #ff9a9a); font-size: 13px; }
+.pk-hw-wrap { overflow-x: auto; }
+.pk-hw { max-width: 760px; }
+.pk-job { padding: 10px 14px; border-bottom: 1px solid var(--hairline, rgba(255,255,255,.08)); display: grid; gap: 6px; }
+.pk-job .row { gap: 8px; flex-wrap: wrap; }
+.pk-pct { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pk-bar { height: 6px; border-radius: 3px; background: var(--hairline, rgba(255,255,255,.08)); overflow: hidden; }
+.pk-bar > span { display: block; height: 100%; background: var(--accent, #4c8dff); transition: width .4s ease; }
+.pk-failed { margin: 10px 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--critical, #ff5c5c) 45%, transparent);
+  background: color-mix(in srgb, var(--critical, #ff5c5c) 10%, transparent); display: grid; gap: 6px; }
+.pk-failed .row { gap: 8px; align-items: center; }
+.pk-failed ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.pk-foot { padding: 8px 14px 10px; border-top: 1px solid var(--hairline, rgba(255,255,255,.08)); }
+@media (max-width: 720px) {
+  .pk-table .pk-size { display: none; }
+  /* phones: each package is a block - name and release on top, the checks under them, the buttons last */
+  table.pk-table > thead { display: none; }
+  table.pk-table, table.pk-table > tbody { display: block; }
+  table.pk-table > tbody > tr:not(.pk-detail) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 10px 12px;
+    border-bottom: 1px solid var(--hairline); }
+  table.pk-table > tbody > tr:not(.pk-detail) > td { display: block; padding: 0; border: 0; }
+  table.pk-table > tbody > tr:not(.pk-detail) > td.pk-size { display: none; }
+  table.pk-table > tbody > tr:not(.pk-detail):hover { background: rgba(96, 165, 250, 0.05); }
+  table.pk-table > tbody > tr:not(.pk-detail):hover > td { background: transparent; }
+  table.pk-table > tbody > tr:not(.pk-detail) > td:nth-child(4) { grid-column: 1 / -1; }
+  table.pk-table > tbody > tr:not(.pk-detail) > td:nth-child(5) { grid-column: 1 / -1; text-align: left; }
+  table.pk-table > tbody > tr:not(.pk-detail) > td:nth-child(5):empty { display: none; }
+  table.pk-table > tbody > tr.pk-detail { display: block; }
+  table.pk-table > tbody > tr.pk-detail > td { display: block; }
+}
+@media (prefers-reduced-motion: reduce) { .pk-bar > span { transition: none; } }

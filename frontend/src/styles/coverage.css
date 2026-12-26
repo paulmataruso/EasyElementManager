@@ -11,6 +11,20 @@
 .tree-node .new { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--good-ink, var(--good)); }
 .detail-scroll { flex: 1 1 0; min-height: 0; overflow: auto; }
 table.t.attr-table { table-layout: fixed; }
+table.t.attr-table col.c-name { width: 28%; }
+table.t.attr-table col.c-type { width: 170px; }
+table.t.attr-table col.c-flags { width: 92px; }
+/* phones: the fixed Type and flags columns left the value column 0 px wide. Drop Type (it is on the Model tab)
+   and keep a narrow column for the revert button. */
+@media (max-width: 720px) {
+  table.t.attr-table col.c-name { width: 36%; }
+  table.t.attr-table col.c-type { width: 0; }
+  table.t.attr-table col.c-flags { width: 40px; }
+  table.t.attr-table .type-td { padding: 0; border-left: 0; border-right: 0; overflow: hidden; font-size: 0; }
+  table.t.attr-table .type-td > * { display: none; }
+  table.t.attr-table .flags-td { padding-left: 2px; padding-right: 4px; }
+  table.t.attr-table .create-only { display: none; }
+}
 .attr-table td { overflow-wrap: anywhere; }
 .attr-table td.val-cell > .val-box { max-width: 100%; overflow-x: auto; }
 .attr-table .type-cell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
@@ -94,3 +108,15 @@ kbd { font: 500 10px/1 var(--mono); padding: 2px 5px; border-radius: 4px; border
 .attr-table td.val-cell .ref-go { position: absolute; right: 26px; top: 50%; margin-top: -13px; opacity: 0.7; }
 .attr-table td.val-cell:not(.editable) .ref-go { position: static; margin: 0 0 0 6px; vertical-align: middle; }
 .attr-table td.val-cell.editable > .val-box:has(.ref-go) { padding-right: 58px; }
+
+/* phones: the Configuration page fitted tree + detail into one screen height, which left about 120 px for the
+   attributes under the detail header. Let the page scroll instead: the tree keeps its own scroll, capped at
+   45% of the screen, and the detail pane takes the height it needs. */
+@media (max-width: 720px) {
+  .page.full:has(> .browser) { height: auto; }
+  .page.full > .browser { flex: none; grid-template-rows: auto auto; }
+  .page.full > .browser > .tree-pane { height: max(240px, 42vh); }
+  .browser > .detail-pane { overflow: visible; }
+  .browser > .detail-pane > .card > .card-body { flex: none; }
+  .browser .detail-scroll { flex: none; overflow: visible; }
+}

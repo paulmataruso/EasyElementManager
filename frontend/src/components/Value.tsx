@@ -11,12 +11,70 @@ export function ValueView({ value, type, compact }: { value: any; type?: TypeDef
   return <span className="val"><V value={value} type={type} compact={compact} depth={0} /></span>
 }
 
+type Member = { name: string; type: TypeDef; description?: string }
+
+/** Struct members in model order (then any extra keys the value has), with their types and descriptions. */
+function membersOf(mom: ReturnType<typeof useMom>, t: TypeDef | undefined, keys: string[]): Member[] {
+  const sd = t?.kind === 'struct' ? mom.structDef(t) : undefined
+  const known: Member[] = sd ? (sd.members as any[]).filter((m) => keys.includes(m.name)) : []
+  const seen = new Set(known.map((m) => m.name))
+  return [...known, ...keys.filter((k) => !seen.has(k)).map((k) => ({ name: k, type: undefined as any }))]
+}
+
+/** A field that holds several items, as a small table: a struct (member | value), a sequence of structs (one row per
+ *  item, one column per member) or a sequence of plain values (# | value). */
+function MiniTable({ value, type, depth }: { value: any; type?: TypeDef; depth: number }) {
+  const mom = useMom()
+  const [open, setOpen] = useState(false)
+  if (!Array.isArray(value)) {
+    const ms = membersOf(mom, type, Object.keys(value))
+    return (
+      <span className="mini-wrap"><table className="mini-t mini-kv"><tbody>
+        {ms.map((m) => (
+          <tr key={m.name}>
+            <th scope="row" title={m.description ? summary(m.description, 300) : undefined}>{m.name}</th>
+            <td><V value={value[m.name]} type={m.type} depth={depth + 1} /></td>
+          </tr>
+        ))}
+      </tbody></table></span>
+    )
+  }
+  const inner = type?.kind === 'sequence' ? type.of : type
+  const limit = 25
+  const shown = open ? value : value.slice(0, limit)
+  const more = value.length > shown.length && <a onClick={() => setOpen(true)}>show all {value.length}</a>
+  if (value.every((x) => x && typeof x === 'object' && !Array.isArray(x))) {
+    const keys: string[] = []
+    value.forEach((x) => Object.keys(x).forEach((k) => { if (!keys.includes(k)) keys.push(k) }))
+    const ms = membersOf(mom, inner, keys)
+    return (
+      <span className="mini-wrap"><table className="mini-t">
+        <thead><tr><th className="num">#</th>{ms.map((m) => <th key={m.name} title={m.description ? summary(m.description, 300) : undefined}>{m.name}</th>)}</tr></thead>
+        <tbody>{shown.map((x, i) => (
+          <tr key={i}><td className="num faint">{i + 1}</td>{ms.map((m) => <td key={m.name}><V value={x[m.name]} type={m.type} depth={depth + 1} /></td>)}</tr>
+        ))}</tbody>
+      </table>{more}</span>
+    )
+  }
+  return (
+    <span className="mini-wrap"><table className="mini-t">
+      <tbody>{shown.map((x, i) => (
+        <tr key={i}><td className="num faint">{i + 1}</td><td><V value={x} type={inner} depth={depth + 1} /></td></tr>
+      ))}</tbody>
+    </table>{more}</span>
+  )
+}
+
 function V({ value, type, compact, depth }: { value: any; type?: TypeDef; compact?: boolean; depth: number }) {
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
   const kind = type?.kind
   if (value === null || value === undefined) return <span className="null">unset</span>
   if (kind === 'password') return <span className="faint">••••••••</span>
+  // full views (an MO's attributes): every field with several items is a small table; compact views keep one line
+  if (!compact && typeof value === 'object' && (Array.isArray(value) ? value.length > 1 || (value.length === 1 && value[0] && typeof value[0] === 'object') : Object.keys(value).length > 0)) {
+    return <MiniTable value={value} type={type} depth={depth} />
+  }
   if (Array.isArray(value)) {
     if (!value.length) return <span className="null">empty</span>
     const inner = type?.kind === 'sequence' ? type.of : type

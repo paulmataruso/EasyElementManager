@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Row } from '../api'
 import { ActionDialog, MoTable, ProgressView } from '../components/Mo'
-import { TransferBrowser, Uploader } from '../components/Transfer'
+import { PackageList } from '../components/Packages'
 import { State } from '../components/ui'
 import { ValueView } from '../components/Value'
 import { I } from '../icons'
@@ -56,10 +56,8 @@ export default function Software() {
           </span>
         )} toolbar={() => <button className="btn sm" onClick={() => setAct({ dn: SWM, action: 'createUpgradePackage' })}><I.plus /> Create from URI…</button>} />
 
-        <TransferBrowser sub="upgrade" title="Upgrade packages on this manager's file server" pickLabel="Upgrade…"
-          onPick={(p) => upgrade(p)}
-          extra={<Uploader sub="upgrade" extract accept=".zip" label="Upload UP (.zip)" onDone={() => setKey(key + 1)} />} />
-        <div className="callout"><I.info /><div className="small">Upload an upgrade package zip: it is unpacked on this manager's <Link to="/fileserver">file server</Link>, where the node downloads it over SFTP.
+        <PackageList title="Upgrade packages on this manager's file server" pickLabel="Upgrade…" onPick={(p) => upgrade(p)} />
+        <div className="callout"><I.info /><div className="small">Add an upgrade package zip: it is checked (complete, md5sums, this node's hardware) and unpacked on this manager's <Link to="/fileserver">file server</Link>, where the node downloads it over SFTP.
           Click <b>Upgrade…</b> on the package folder for the guided upgrade (prepare, verify, activate, confirm; a backup is taken before the activation).
           Activation restarts the node. The buttons on each package run single steps; <b>Create from URI…</b> creates a package from any other server.</div></div>
       </div>

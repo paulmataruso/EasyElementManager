@@ -92,6 +92,9 @@ def _xml_product(data: bytes) -> dict | None:
         n = _ln(el)
         if n in ("type", "description", "date") and (el.text or "").strip():
             out.setdefault(n, el.text.strip())
+    from .pkgcheck import release_from
+    hw = next((el.get("index") for el in root.iter() if _ln(el) == "hwswcompatibility" and el.get("index")), None)
+    out["release"] = release_from(hw, out.get("description"))
     steps = []
     for el in root.iter():
         if _ln(el) in ("activationstep", "step") and (_ln(el) == "activationstep" or _ln(el.getparent()) == "activationsteps"):
@@ -176,6 +179,14 @@ def transfer_packages(base: Path) -> list[dict]:
         info["zip_too"] = e.is_dir() and (folder / f"{e.name}.zip").exists()
         out.append(info)
     return out
+
+
+def package_check(c: Ctx, pkg: dict) -> dict:
+    """pkgcheck's release / format / hardware / md5 verdicts for a package in the transfer area."""
+    from . import pkgcheck as pc
+    run = previous(c)
+    base = pc.baseline_desc(c.rt.troot, run["key"])
+    return pc.describe(c.rt.troot / pkg["path"], pc.node_units(c.node), base, pc.Md5Cache(c.rt.dir / "pkgcheck.json"))
 
 
 # ======================================================================= node facts
@@ -420,6 +431,7 @@ class SwUpgrade(Task):
             k = _key(pr)
             bits = [pkg["path"], _size(pkg["size"]) + (f" in {pkg['files']} file{'' if pkg['files'] == 1 else 's'}" if pkg["kind"] == "dir"
                                                        else " zip, extracted when used")]
+            chk = package_check(c, pkg)
             if pr and pr.get("description"):
                 bits.append(pr["description"])
             if pr and pr.get("from_name"):
@@ -438,7 +450,16 @@ class SwUpgrade(Task):
             elif not k:
                 why = (f"Not an upgrade package: {pkg.get('problem') or 'unreadable'}, and no product number and revision in "
                        "its name.")
-            out.append(opt(pkg["path"], _pname(pr, pkg["name"]), " · ".join(bits), state, ["Transfer area"], disabled=why))
+            elif chk["format"].get("unpack"):
+                why, state = "A zip: unpack it on the File server page first (it is checked as it is unpacked).", ("zip", "warning")
+            elif chk["format"].get("problems") or (chk.get("hardware") or {}).get("problems") or (chk.get("md5") or {}).get("state") == "failed":
+                why = "Fails the package checks: " + "; ".join(
+                    (chk["format"].get("problems") or []) + ((chk.get("hardware") or {}).get("problems") or [])
+                    + (["damaged files (md5sum)"] if (chk.get("md5") or {}).get("state") == "failed" else []))
+                state = ("fails checks", "critical")
+            rel = (pr or {}).get("release") or chk.get("release")
+            label = _pname(pr, pkg["name"]) + (f" · {rel}" if rel else "")
+            out.append(opt(pkg["path"], label, " · ".join(bits), state, ["Transfer area"], disabled=why))
         return out
 
     def live(self, c, t):
@@ -569,6 +590,20 @@ class SwUpgrade(Task):
                 p.warn(f"{pkg['path']} has no package description this manager can read ({pkg.get('problem')}): the "
                        f"product and revision ({new}) come from its name. The node decides whether it is an upgrade "
                        "package (createUpgradePackage fails if not).")
+            chk = package_check(c, pkg)
+            if chk["format"].get("unpack"):
+                p.err(f"{pkg['path']} is a zip: unpack it on the File server page first, where it is checked (format, md5sums, "
+                      "hardware) as it is unpacked.")
+            for x in chk["format"].get("problems") or []:
+                p.err(f"{pkg['path']}: {x}.")
+            for x in (chk.get("hardware") or {}).get("problems") or []:
+                p.err(f"{pkg['path']} {x}. The node's software must support all of its hardware.")
+            m5 = (chk.get("md5") or {}).get("state")
+            if m5 == "failed":
+                p.err(f"{pkg['path']}: some files do not match their md5sum (damaged). Delete it and add the package again.")
+            elif m5 == "unverified":
+                p.note(f"The md5sums of {pkg['path']} were not verified on this manager (Verify on the File server page); the "
+                       "node also checks each file as it downloads it.")
             if run["key"] and src.get("key") and run["key"][0] != src["key"][0]:
                 p.warn(f"A different product than the running software ({src['key'][0]} instead of {run['key'][0]}): make "
                        "sure this package is meant for this node.")

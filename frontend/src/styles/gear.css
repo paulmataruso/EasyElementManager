@@ -90,3 +90,8 @@
 }
 .t tr.gear-row td > .st { vertical-align: middle; }
 .gear-card .gc-photo { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* radios behind a cell or sector (components/gear/Radios.tsx) */
+.radio-pics { display: inline-flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.radio-pic { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+@media (max-width: 720px) { .cell-type { display: none; } }
