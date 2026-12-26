@@ -639,7 +639,16 @@ class NetconfPool:
 
         return self.call(fn, timeout=timeout)
 
+    # Simulation mode (node.SIM_ENV) sets this: nothing but reads may reach the node.
+    block_writes: str | None = None
+    READ_RPCS = frozenset({"get", "get-config", "get-schema", "close-session"})
+
+    def _guard(self, what: str) -> None:
+        if self.block_writes and what not in self.READ_RPCS:
+            raise NetconfError(f"{self.block_writes}: '{what}' was not sent to the node")
+
     def edit_config(self, config_el, timeout: int | None = None):
+        self._guard("edit-config")
         xml = etree.tostring(config_el).decode()
 
         def fn(m):
@@ -659,6 +668,8 @@ class NetconfPool:
 
     def dispatch(self, rpc_el, timeout: int | None = None):
         """An <action> (or any other RPC) on its own session: see oneshot."""
+        self._guard(localname(rpc_el))
+
         def fn(m):
             r = m.dispatch(rpc_el)
             return r.xml
@@ -669,6 +680,7 @@ class NetconfPool:
         el = to_ele(xml_text)
         if localname(el) == "rpc":
             el = el[0]
+        self._guard(localname(el))
 
         def fn(m):
             try:

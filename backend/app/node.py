@@ -139,6 +139,19 @@ def _dn_sort_key(dn: str):
     return (c, [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", v)])
 
 
+# Simulation mode, for development and tests only. Set EEM_SIMULATE to a JSON file of extra MOs ({dn: attributes},
+# or {"mos": {...}}): they are merged into the index as if the node had them (a 5G site on a node without one, say).
+# While it is set, nothing but reads reaches the node: edits and actions are checked the way the node would check
+# them and applied to the in-memory copy only, journaled as "[simulated]", so plans, task runs and undo can be
+# exercised end to end. The NETCONF pool refuses every write as a second guard.
+SIM_ENV = "EEM_SIMULATE"
+SIM_BLOCK = "Simulation mode (EEM_SIMULATE is set): writes go to the simulated copy only"
+
+
+def _depth(dn: str) -> int:
+    return len(split_dn(dn))
+
+
 class Node:
     def __init__(self, settings: Settings, hub: EventHub, data_dir: Path | None = None,
                  bind=None) -> None:
@@ -159,6 +172,8 @@ class Node:
         self.ready = threading.Event()
         self.init_error: str | None = None
         self._no_instance: dict[str, set[str]] = {}
+        self.sim: dict[str, dict | None] | None = None   # simulation mode: DN -> attributes (None: deleted)
+        self.sim_errors: list[str] = []
         self.snap_dir = self.data_dir / "snapshots"
         self.snap_dir.mkdir(parents=True, exist_ok=True)
 
@@ -174,6 +189,7 @@ class Node:
                                     size=self.settings.netconf_pool_size, timeout=120)
             self.mom = self.mom_mgr.load(n.host, n.https_port, n.username, n.password)
             self.codec = Codec(self.mom)
+            self._sim_load()
             self.init_error = None
             self.ready.set()
             log.info("node context ready")
@@ -183,6 +199,7 @@ class Node:
                 try:
                     snap = self.load_snapshot(latest[0]["id"])
                     self.index.load(snap["mos"], snap["ts"])
+                    self._sim_merge()
                     self.index_status = "loaded from snapshot"
                 except Exception as e:
                     log.warning("cannot load snapshot: %s", e)
@@ -222,7 +239,8 @@ class Node:
             self.index.duration = ts - t0
             self.index_status = "ready"
             self.index_error = None
-            sid = self.save_snapshot(mos, ts, reason)
+            sid = self.save_snapshot(mos, ts, reason)   # snapshots hold the real node only
+            self._sim_merge()
             self.hub.publish({"type": "index", "ts": ts, "count": len(mos), "snapshot": sid})
             return {"status": "ok", "count": len(mos), "seconds": round(ts - t0, 1), "snapshot": sid}
         except Exception as e:
@@ -309,6 +327,8 @@ class Node:
     def get_mo(self, dn: str, attrs: list[str] | None = None, children: bool = True) -> dict:
         self.require()
         dn = normalize_dn(dn)
+        if self.sim is not None:
+            return self._sim_get(dn, attrs, children)
         q = self.codec.class_of(dn)
         if q is None:
             raise NetconfError(f"Unknown class path in {dn}")
@@ -597,6 +617,8 @@ class Node:
     def apply_changes(self, changes: list[dict], user: str | None, comment: str | None = None,
                       undo_of: int | None = None) -> dict:
         self.require()
+        if self.sim is not None:
+            return self._sim_apply(changes, user, comment, undo_of)
         ch = self.validate_changes(changes)
         # capture previous state for undo/audit
         before: list[dict] = []
@@ -646,6 +668,175 @@ class Node:
         self.changed_ts = time.time()
         self._settle([c["dn"] for c in ch if c["op"] != "delete"])
         return {"ok": True, "journal": jid, "xml": xml, "reply": reply}
+
+    # ------------------------------------------------------------ simulation mode (SIM_ENV)
+    def _sim_load(self) -> None:
+        import os
+        path = os.environ.get(SIM_ENV)
+        if not path:
+            return
+        self.pool.block_writes = SIM_BLOCK
+        self.sim, self.sim_errors = {}, []
+        try:
+            data = json.loads(Path(path).read_text())
+        except Exception as e:
+            self.sim_errors.append(f"cannot read {path}: {e}")
+            log.error("simulation: cannot read %s: %s", path, e)
+            return
+        mos = data.get("mos", data) if isinstance(data, dict) else {}
+        for raw in sorted(mos, key=_depth):
+            dn, a = normalize_dn(raw), dict(mos[raw] or {})
+            q = self.codec.class_of(dn)
+            if q is None:
+                self.sim_errors.append(f"{dn}: not a class path in this node's model (skipped)")
+                continue
+            unknown = [k for k in a if self.mom.attr(q, k) is None]
+            if unknown:
+                self.sim_errors.append(f"{dn}: no attribute {', '.join(unknown)} in the model (skipped)")
+                continue
+            writable = {k: v for k, v in a.items() if not (self.mom.attr(q, k) or {}).get("readOnly")}
+            try:   # checked like a create: names, mandatory attributes, value encoding
+                ch = self.validate_changes([{"op": "create", "dn": dn, "attrs": writable}])
+                self.codec.edit_config([{k: v for k, v in c.items() if k != "q"} for c in ch])
+            except Exception as e:
+                self.sim_errors.append(f"{dn}: {str(e).replace('change #1: ', '')}")
+            key = self._key_attr(q)
+            if key and key not in a:
+                a[key] = split_dn(dn)[-1][1]
+            self.sim[dn] = a
+        log.warning("SIMULATION MODE: %d simulated MOs from %s; writes stay in memory (%d problems)",
+                    len(self.sim), path, len(self.sim_errors))
+        for e in self.sim_errors:
+            log.warning("simulation: %s", e)
+
+    def _key_attr(self, q: str | None) -> str | None:
+        c = self.mom.cls(q) if q else None
+        return next((x["name"] for x in (c or {}).get("attributes", []) if x.get("key")), None)
+
+    def _sim_merge(self) -> None:
+        """Lay the simulated MOs (and simulated edits of real ones) over a freshly loaded index."""
+        if self.sim is None:
+            return
+        with self.index.lock:
+            for dn in sorted(self.sim, key=_depth):
+                a = self.sim[dn]
+                if a is None:
+                    self.index.remove(dn)
+                else:
+                    self.index.upsert(dn, self.codec.class_of(dn), dict(a), merge=False)
+
+    def _sim_get(self, dn: str, attrs: list[str] | None, children: bool) -> dict:
+        with self.index.lock:
+            m = self.index.mos.get(dn)
+            if m is None:
+                raise NetconfError(f"MO not found: {dn}", {"tag": "not-found"})
+            a = dict(m.get("a") or {})
+            kids = list(self.index.children.get(dn, [])) if children else []
+            q = m.get("q") or self.codec.class_of(dn)
+        if attrs:
+            a = {k: a.get(k) for k in attrs}
+        c = self.mom.cls(q)
+        out = []
+        for k in kids:
+            cls, cid = split_dn(k)[-1]
+            out.append({"class": cls, "id": cid, "q": (self.index.mos.get(k) or {}).get("q")})
+        return {"dn": dn, "class": c["name"] if c else None, "q": q, "mim": c["mim"] if c else None, "attributes": a,
+                "children": sorted(out, key=lambda x: (x["class"], _dn_sort_key(f"{x['class']}={x['id']}"))),
+                "ts": time.time(), "simulated": True}
+
+    def _ref_attrs(self, q: str | None) -> set[str]:
+        c = self.mom.cls(q) if q else None
+        return {x["name"] for x in (c or {}).get("attributes", []) if '"moRef"' in json.dumps(x.get("type") or {})}
+
+    @staticmethod
+    def _ref_values(v: Any) -> list[str]:
+        if isinstance(v, str):
+            return [v] if v.startswith("ManagedElement=") else []
+        if isinstance(v, list):
+            return [x for x in v if isinstance(x, str) and x.startswith("ManagedElement=")]
+        return []
+
+    def _sim_apply(self, changes: list[dict], user: str | None, comment: str | None, undo_of: int | None) -> dict:
+        """An edit-config against the simulated copy: the node's checks, then applied in memory, never sent."""
+        ch = self.validate_changes(changes)
+        self.codec.edit_config([{k: v for k, v in c.items() if k != "q"} for c in ch])   # same encoding as a real edit
+        masked = self._masked(ch)
+        xml = pretty(self.codec.edit_config([{k: v for k, v in c.items() if k != "q"} for c in masked]))
+        summary = "[simulated] " + "; ".join(_summ(c) for c in masked)
+        if len(summary) > 400:
+            summary = summary[:400] + "…"
+        req = [{k: v for k, v in c.items() if k != "q"} for c in masked]
+        before: list[dict] = []
+        errs: list[str] = []
+        with self.index.lock:
+            have = {dn: dict((m or {}).get("a") or {}) for dn, m in self.index.mos.items()}
+        after = dict(have)
+        for c in ch:
+            dn, op = c["dn"], c["op"]
+            p = parent_dn(dn)
+            if op == "create":
+                before.append({"dn": dn, "attrs": None})
+                if dn in after:
+                    errs.append(f"{dn} already exists")
+                elif p and p not in after:
+                    errs.append(f"cannot create {dn}: its parent {p} does not exist")
+                else:
+                    key = self._key_attr(c["q"])
+                    after[dn] = {**({key: split_dn(dn)[-1][1]} if key else {}), **c["attrs"]}
+            elif op == "set":
+                if dn not in after:
+                    errs.append(f"cannot set {dn}: it does not exist")
+                else:
+                    before.append({"dn": dn, "attrs": {k: after[dn].get(k) for k in c["attrs"]}})
+                    after[dn] = {**after[dn], **c["attrs"]}
+            else:
+                if dn not in after:
+                    errs.append(f"cannot delete {dn}: it does not exist")
+                else:
+                    sub = [d for d in after if d.startswith(dn + ",")]
+                    before.append({"dn": dn, "attrs": after[dn], "subtree": sub[:500]})
+                    for d in [dn] + sub:
+                        after.pop(d, None)
+        # references: every changed reference must point at an MO that exists once the edit is applied, and nothing
+        # left may still point into a deleted subtree (the node refuses both)
+        for c in ch:
+            if c["op"] == "delete":
+                continue
+            for k in self._ref_attrs(c["q"]) & set(c["attrs"]):
+                for r in self._ref_values(c["attrs"][k]):
+                    if normalize_dn(r) not in after:
+                        errs.append(f"{c['dn']}.{k} points at {r}, which does not exist")
+        gone = [c["dn"] for c in ch if c["op"] == "delete"]
+        if gone:
+            for dn, a in after.items():
+                q = (self.index.mos.get(dn) or {}).get("q") or self.codec.class_of(dn)
+                for k in self._ref_attrs(q) & set(a):
+                    for r in self._ref_values(a[k]):
+                        if any(r == g or r.startswith(g + ",") for g in gone):
+                            errs.append(f"cannot delete {r}: {dn}.{k} still refers to it")
+        if errs:
+            msg = "[simulated] the node would refuse this edit: " + "; ".join(dict.fromkeys(errs))
+            jid = db.journal_add("edit", summary, user=user, request=req, before=before, xml=xml, ok=False, error=msg,
+                                 comment=comment, undo_of=undo_of)
+            self.hub.publish({"type": "journal", "id": jid, "ok": False})
+            raise NetconfError(msg, {"journal": jid, "simulated": True})
+        with self.index.lock:
+            for c in ch:
+                dn = c["dn"]
+                if c["op"] == "delete":
+                    for d in [d for d in self.index.mos if d == dn or d.startswith(dn + ",")]:
+                        self.sim[d] = None
+                    self.index.remove(dn)
+                else:
+                    self.index.upsert(dn, c["q"], dict(after[dn]), merge=False)
+                    self.sim[dn] = dict(after[dn])
+        jid = db.journal_add("edit", summary, user=user, request=req, before=before, xml=xml,
+                             result="simulated: applied to the in-memory copy, not sent", ok=True, comment=comment,
+                             undo_of=undo_of)
+        self.hub.publish({"type": "journal", "id": jid, "ok": True, "summary": summary})
+        self.hub.publish({"type": "mo", "dns": [c["dn"] for c in ch], "why": "simulated edit"})
+        self.changed_ts = time.time()
+        return {"ok": True, "journal": jid, "xml": xml, "reply": "simulated: not sent to the node", "simulated": True}
 
     # re-reads after a write, in seconds from the write
     SETTLE_AT = (5.0, 20.0, 60.0)
@@ -708,6 +899,16 @@ class Node:
         c = self.mom.cls(q)
         if not c or not any(a["name"] == action for a in c["actions"]):
             raise NetconfError(f"{c['name'] if c else dn} has no action '{action}'")
+        if self.sim is not None:
+            if dn not in self.index.mos:
+                raise NetconfError(f"[simulated] MO not found: {dn}", {"tag": "not-found"})
+            self.codec.action(dn, action, params)   # the same encoding a real action gets
+            safe = {k: ("********" if "pass" in k.lower() else v) for k, v in (params or {}).items()}
+            summary = f"[simulated] action {dn.split(',', 1)[-1]}.{action}({', '.join(f'{k}={v}' for k, v in safe.items())})"
+            jid = db.journal_add("action", summary, user=user, request={"dn": dn, "action": action, "params": safe},
+                                 xml="", result="simulated: not sent to the node", ok=True)
+            self.hub.publish({"type": "journal", "id": jid, "ok": True, "summary": summary})
+            return {"ok": True, "journal": jid, "result": True, "reply": "simulated: not sent to the node"}
         el = self.codec.action(dn, action, params)
         xml = pretty(el)
         safe_params = {k: ("********" if "pass" in k.lower() else v) for k, v in (params or {}).items()}

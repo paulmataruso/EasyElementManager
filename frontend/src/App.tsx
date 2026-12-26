@@ -25,6 +25,7 @@ const Files = lazy(() => import('./pages/Files'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Coverage = lazy(() => import('./pages/Coverage'))
 const Bulk = lazy(() => import('./pages/Bulk'))
+const ConfigFiles = lazy(() => import('./pages/ConfigFiles'))
 const MoGraph = lazy(() => import('./pages/MoGraph'))
 const Tasks = lazy(() => import('./pages/Tasks'))
 
@@ -69,6 +70,7 @@ const NAV: { group: string; items: { to: string; label: string; icon: keyof type
     { to: '/config', label: 'Configuration (MOs)', icon: 'tree' },
     { to: '/mograph', label: 'MO graph', icon: 'layers' },
     { to: '/bulk', label: 'Bulk edit', icon: 'bulk' },
+    { to: '/cfgfiles', label: 'Config files', icon: 'file' },
     { to: '/tasks', label: 'Tasks', icon: 'wand' },
   ] },
   { group: 'Maintain', items: [
@@ -161,6 +163,12 @@ function Shell() {
           <span className={`led led-ev ${sock.connected ? 'live' : 'warning'}`} title={sock.connected ? 'Live event stream connected' : 'Live event stream disconnected'}>
             <i aria-hidden="true" /><span className="led-k">Events</span> <b>{sock.connected ? 'live' : 'offline'}</b>
           </span>
+          {status?.simulation && (
+            <span className="led warning" role="status"
+              title={`Simulation mode: ${status.simulation.mos} simulated MOs are mixed into the index, and changes are applied to an in-memory copy only. Nothing is sent to the node.${status.simulation.errors.length ? ' Problems: ' + status.simulation.errors.join('; ') : ''}`}>
+              <i aria-hidden="true" /><span className="led-k">Simulation</span> <b>{status.simulation.mos} MOs · writes stay local</b>
+            </span>
+          )}
           {alarmSummary && (
             <NavLink to="/alarms" className={`led ${sevMax === 'critical' || sevMax === 'serious' ? 'critical' : sevMax === 'warning' ? 'warning' : sevMax === 'info' ? 'info' : 'good'}`} title="Active alarms" style={{ textDecoration: 'none' }}>
               <i aria-hidden="true" /><span className="led-k">Alarms</span> <b>{alarmSummary.total || 'none'}</b>
@@ -197,6 +205,7 @@ function Shell() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/coverage" element={<Coverage />} />
             <Route path="/bulk" element={<Bulk />} />
+            <Route path="/cfgfiles" element={<ConfigFiles />} />
             <Route path="/mograph" element={<MoGraph />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="*" element={<Navigate to="/" />} />

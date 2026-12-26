@@ -38,19 +38,8 @@ OTHER_RAT_RELS = ("UtranFreqRelation", "UtranTDDFreqRelation", "GeranFreqGroupRe
 
 CC_FEATURE = {3: "ca_3cc", 4: "ca_4cc", 5: "ca_5cc", 6: "ca_6cc", 7: "ca_7cc"}
 
-# NR bands (3GPP TS 38.104 table 5.2-1; FR1 + the common FR2 bands): (band, duplex, DL MHz low, high, UL low, high)
-NR_BANDS: list[tuple] = [
-    (1, "FDD", 2110, 2170, 1920, 1980), (2, "FDD", 1930, 1990, 1850, 1910), (3, "FDD", 1805, 1880, 1710, 1785),
-    (5, "FDD", 869, 894, 824, 849), (7, "FDD", 2620, 2690, 2500, 2570), (8, "FDD", 925, 960, 880, 915),
-    (12, "FDD", 729, 746, 699, 716), (14, "FDD", 758, 768, 788, 798), (20, "FDD", 791, 821, 832, 862),
-    (25, "FDD", 1930, 1995, 1850, 1915), (26, "FDD", 859, 894, 814, 849), (28, "FDD", 758, 803, 703, 748),
-    (30, "FDD", 2350, 2360, 2305, 2315), (66, "FDD", 2110, 2200, 1710, 1780), (70, "FDD", 1995, 2020, 1695, 1710),
-    (71, "FDD", 617, 652, 663, 698), (34, "TDD", 2010, 2025, None, None), (38, "TDD", 2570, 2620, None, None),
-    (39, "TDD", 1880, 1920, None, None), (40, "TDD", 2300, 2400, None, None), (41, "TDD", 2496, 2690, None, None),
-    (48, "TDD", 3550, 3700, None, None), (50, "TDD", 1432, 1517, None, None), (77, "TDD", 3300, 4200, None, None),
-    (78, "TDD", 3300, 3800, None, None), (79, "TDD", 4400, 5000, None, None), (257, "TDD", 26500, 29500, None, None),
-    (258, "TDD", 24250, 27500, None, None), (260, "TDD", 37000, 40000, None, None), (261, "TDD", 27500, 28350, None, None),
-]
+# NR bands (3GPP TS 38.104 table 5.2-1): shared with the NR tasks
+from .nr import NR_BANDS  # noqa: E402
 
 
 # ======================================================================= small helpers

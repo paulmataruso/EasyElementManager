@@ -18,6 +18,7 @@ from . import api, devices, ws
 from . import backups, coverage, metrics, mograph, topology  # feature routers
 from . import hardware, prereq  # hardware discovery + prerequisite resolver
 from . import tasks  # guided configuration tasks (wizards)
+from . import cfgfiles  # configuration files: import to the changeset, export
 from .config import secret_key
 from .devices import DeviceManager
 from .sftp_server import SftpServer
@@ -43,6 +44,7 @@ app.include_router(mograph.router)      # device scoped
 app.include_router(hardware.router)     # device scoped: /api/hardware
 app.include_router(prereq.router)       # device scoped: /api/prereq
 app.include_router(tasks.router)        # device scoped: /api/tasks
+app.include_router(cfgfiles.router)     # device scoped: /api/cfgfiles
 app.include_router(api.router)          # device scoped
 app.include_router(ws.router)
 

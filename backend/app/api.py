@@ -95,6 +95,9 @@ def status(request: Request):
                 "mims": len(node.mom.mims) if node.mom else 0},
         "index": {"status": node.index_status, "error": node.index_error, "ts": node.index.ts,
                   "count": len(node.index.mos), "duration": node.index.duration},
+        # development only (node.SIM_ENV): simulated MOs are in the index and writes never reach the node
+        "simulation": ({"mos": sum(1 for v in node.sim.values() if v is not None), "errors": node.sim_errors[:50]}
+                       if node.sim is not None else None),
         "notifications": {"status": st.notify.status, "error": st.notify.error, "count": st.notify.count,
                           "last": st.notify.last_event, "since": st.notify.connected_since},
         "sftp_server": {"port": node.settings.sftp_server_port, "error": st.sftpd.error,

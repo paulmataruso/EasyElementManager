@@ -907,7 +907,8 @@ def need_feature(c: Ctx, p: "Plan", key: str, why: str, required: bool = True, f
     return row
 
 
-CATEGORIES = ["Network moves", "Transport and IP", "Core network (S1)", "LTE cells", "Neighbours, CA and EN-DC", "NR cells", "System"]
+CATEGORIES = ["Network moves", "Transport and IP", "Core network (S1)", "LTE cells", "Neighbours, CA and EN-DC", "NR cells",
+              "NR core and neighbours", "NR site", "System"]
 
 
 def register(cls):
@@ -3499,6 +3500,10 @@ def _take_backup(rt, job, st: dict, name: str, label: str, dry: bool, user: str 
         job.done("export", "Rehearsal: would export it to this manager's vault over SFTP")
         job.done("files", "Rehearsal: would wait for the files")
         job.done("record", "Rehearsal: would record them with their sha256")
+    elif rt.node.sim is not None:
+        job.skip("backup", "Simulation mode: the run changes an in-memory copy only, so no backup was created")
+        for k, _ in VAULT_STEPS:
+            job.skip(k, "Simulation mode: nothing to export")
     elif bk._dry_lock():
         job.skip("backup", "Dry-run lock is active on this manager (test mode): no backup was created")
         for k, _ in VAULT_STEPS:
@@ -3876,3 +3881,5 @@ def run_ep(request: Request, tid: str, body: RunBody):
 
 # the radio network tasks (carrier aggregation, EN-DC, X2 neighbours, modulation) register themselves into TASKS
 from . import tasks_ran  # noqa: E402,F401
+# NR (5G): cell settings, core / neighbours, and site lifecycle (add, move, remove)
+from . import tasks_nr_cell, tasks_nr_net, tasks_nr_site  # noqa: E402,F401
