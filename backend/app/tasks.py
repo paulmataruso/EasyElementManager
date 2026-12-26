@@ -3665,7 +3665,11 @@ def start_undo(rt, rec: dict, dry: bool, user: str | None) -> dict:
         steps.append(("restore", "Put back the previous state"))
     steps.append(("verify", "Verify the old values are back"))
     expect = []
+    # an MO the run created (or anything under it) is deleted by the undo: no old values to expect on it
+    made = [d["dn"] for d in rec.get("diff") or [] if d["op"] == "create"]
     for d in rec.get("diff") or []:
+        if d["op"] in ("set", "action") and any(d["dn"] == m or d["dn"].startswith(m + ",") for m in made):
+            continue
         if d["op"] in ("set", "action"):
             attrs = {a["name"]: a["old"] for a in d["attrs"]}
             if d["op"] == "action":

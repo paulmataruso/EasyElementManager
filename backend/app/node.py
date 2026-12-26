@@ -519,13 +519,26 @@ class Node:
             for p, _ in todo:
                 rows = []
                 for dn, q, el in self.codec.iter_class(data, p):
+                    if self.sim is not None and dn in self.sim:
+                        continue   # simulated (created, edited or deleted): the index copy wins, added below
                     mo = self.codec.decode_mo(el, q)
                     self.index.upsert(dn, q, mo["attributes"])
                     rows.append({"dn": dn, "attributes": mo["attributes"]})
                 rows.sort(key=lambda r: _dn_sort_key(r["dn"]))
                 out[p] = rows
             break
+        if self.sim is not None:
+            self._sim_rows(specs, out)
         return out
+
+    def _sim_rows(self, specs: list[tuple[str, list[str] | None]], out: dict[str, list[dict]]) -> None:
+        """Simulation mode: answer live reads with the simulated MOs too (the node does not have them)."""
+        for path, attrs in specs:
+            norm = (path if path.startswith("ManagedElement") else "ManagedElement," + path).rstrip(",")
+            extra = [{"dn": dn, "attributes": {k: a.get(k) for k in attrs} if attrs else dict(a)}
+                     for dn, a in list(self.sim.items()) if a is not None and class_path(dn) == norm]
+            if extra:
+                out[path] = sorted((out.get(path) or []) + extra, key=lambda r: _dn_sort_key(r["dn"]))
 
     def search(self, text: str, mode: str = "dn", limit: int = 500) -> list[dict]:
         text = text.strip()

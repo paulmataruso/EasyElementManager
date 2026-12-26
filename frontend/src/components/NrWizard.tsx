@@ -200,10 +200,11 @@ export function NrLicencePanel({ compact, mode }: { compact?: boolean; mode?: st
 type Facts = {
   sctp: Row[]; addr: Row[]; ifs: Row[]; profiles: Row[]; sef: Row[]; lteSc: Row[]; enb: Row | null
   lteCells: Row[]; mme: Row[]; nrFuncs: Row[]; existing: Set<string>; lic: Lic[]
+  nrNets: Row[]; nrFreqs: Row[]
 }
 const tbl = (cls: string, attrs: string, live = true) => api.get<Row[]>(`/api/table?${q({ cls, attrs, live })}`)
 async function loadFacts(): Promise<Facts> {
-  const [sctp, addr, ifs, profiles, sef, lteSc, enb, fdd, tdd, mme, du, cucp, cuup, found, lic] = await Promise.all([
+  const [sctp, addr, ifs, profiles, sef, lteSc, enb, fdd, tdd, mme, du, cucp, cuup, found, lic, nrNets, nrFreqs] = await Promise.all([
     tbl('RtnSctp:SctpEndpoint', 'localIpAddress,portNumber,sctpProfile,reservedBy,operationalState'),
     tbl('RtnL3InterfaceIPv4:AddressIPv4', 'address,usedAddress,reservedBy'),
     tbl('RtnL3InterfaceIPv4:InterfaceIPv4', 'encapsulation,mtu,operationalState,userLabel', false),
@@ -219,11 +220,14 @@ async function loadFacts(): Promise<Facts> {
     tbl('GNBCUUP:GNBCUUPFunction', 'gNBId,gNBIdLength,endpointResourceRef', false),
     api.get<{ dn: string }[]>(`/api/search?${q({ q: 'GNBDUFunction=|GNBCUCPFunction=|GNBCUUPFunction=|GUtraNetwork=|Transport=1,Sctp|AddressIPv4=|SectorEquipmentFunction=|^ManagedElement=1,ENodeBFunction=[^,]+(,EUtranCell(FDD|TDD)=[^,]+)?$', mode: 'dn', limit: 5000 })}`),
     loadLicences().catch(() => [] as Lic[]),
+    tbl('GNBCUCP:NRNetwork', 'simpleNRFreqSmtc', false),
+    tbl('GNBCUCP:NRFrequency', 'arfcnValueNRDl,smtcScs', false),
   ])
   const keep = (cls: string) => (r: Row) => !(r as any).q || (r as any).q === cls
   const nrFuncs = [...du.filter(keep('GNBDU:GNBDUFunction')), ...cucp.filter(keep('GNBCUCP:GNBCUCPFunction')), ...cuup.filter(keep('GNBCUUP:GNBCUUPFunction'))]
   return {
     sctp, addr, ifs, profiles, sef, lteSc, enb: enb[0] || null, lteCells: [...fdd, ...tdd], mme, nrFuncs, lic,
+    nrNets: nrNets.filter(keep('GNBCUCP:NRNetwork')), nrFreqs: nrFreqs.filter(keep('GNBCUCP:NRFrequency')),
     // every found DN plus all its ancestors, so parent checks see Transport=1, NodeSupport=1, ...
     existing: new Set(found.flatMap((x) => { const p = x.dn.split(','); return p.map((_, i) => p.slice(0, i + 1).join(',')) })),
   }
@@ -381,7 +385,27 @@ const clean = (a: Record<string, any>) => Object.fromEntries(Object.entries(a).f
 
 function sctpDn(p: SctpPick) { return p.mode === 'existing' ? p.dn : `${ME},Transport=1,SctpEndpoint=${p.name}` }
 
-function buildPlan(s: S, f: Facts): Item[] {
+type Smtc = { per: number; off: number; dur: number }
+/** NRFrequency SMTC defaults from the model (periodicity / offset / duration): they are part of the frequency's RDN. */
+function smtcDefaults(mom: Mom): Smtc {
+  const d = (n: string, fb: number) => { const v = mom.cls('GNBCUCP:NRFrequency')?.attributes.find((a) => a.name === n)?.type.default; return v === undefined || v === null ? fb : Number(v) }
+  return { per: d('smtcPeriodicity', 20), off: d('smtcOffset', 0), dur: d('smtcDuration', 5) }
+}
+
+/** The NRFrequency for an SSB: an existing one with the same SSB and SCS, else a new one named as the model requires:
+ *  arfcnValueNRDl-smtcScs-smtcPeriodicity-smtcOffset-smtcDuration, or arfcnValueNRDl-smtcScs when NRNetwork.simpleNRFreqSmtc is true. */
+function nrFrequency(f: Facts, nrNet: string, ssb: number | null, scs: number | null, smtc: Smtc): { dn: string; attrs: Record<string, any>; reuse: boolean } | null {
+  if (ssb === null || !scs) return null
+  const have = f.nrFreqs.find((r) => r.dn.startsWith(nrNet + ',') && Number(r.attributes.arfcnValueNRDl) === ssb && Number(r.attributes.smtcScs) === scs)
+  if (have) return { dn: have.dn, attrs: {}, reuse: true }
+  const simple = f.nrNets.find((r) => r.dn === nrNet)?.attributes.simpleNRFreqSmtc === true
+  return simple
+    ? { dn: `${nrNet},NRFrequency=${ssb}-${scs}`, attrs: { arfcnValueNRDl: ssb, smtcScs: scs }, reuse: false }
+    : { dn: `${nrNet},NRFrequency=${ssb}-${scs}-${smtc.per}-${smtc.off}-${smtc.dur}`, reuse: false,
+        attrs: { arfcnValueNRDl: ssb, smtcScs: scs, smtcPeriodicity: smtc.per, smtcOffset: smtc.off, smtcDuration: smtc.dur } }
+}
+
+function buildPlan(s: S, f: Facts, smtc: Smtc): Item[] {
   const items: Item[] = []
   const ex = (dn: string) => f.existing.has(dn)
   const add = (it: Item) => {
@@ -394,7 +418,6 @@ function buildPlan(s: S, f: Facts): Item[] {
   const plmn = { mcc: s.mcc, mnc: s.mnc }
   const scs = s.scs
   const ssb = s.ssbAuto ? null : s.ssb
-  const freqId = ssb !== null && scs ? `${ssb}-${scs}` : null
   const tdd = bandsAt(s.arfcnDL, s.bw).some((b) => b.duplex === 'TDD')
 
   // 2 · transport: a new address and new SCTP endpoints first (they are referenced below)
@@ -443,10 +466,12 @@ function buildPlan(s: S, f: Facts): Item[] {
     attrs: { ipv4Address1: s.amfIp1, ipv4Address2: s.amfIp2, defaultAmf: s.amfDefault, administrativeState: 'LOCKED' } })
   // 5 · NR frequency + NR cell (CU)
   const nrNet = `${cucp},NRNetwork=1`
-  const nrFreq = freqId ? `${nrNet},NRFrequency=${freqId}` : null
-  if (nrFreq) {
+  const fq = nrFrequency(f, nrNet, ssb, scs, smtc)
+  const nrFreq = fq?.dn ?? null
+  if (fq) {
     add({ key: 'cucp.net', step: 5, title: 'NR network', op: 'create', dn: nrNet, q: 'GNBCUCP:NRNetwork', attrs: {} })
-    add({ key: 'cucp.freq', step: 5, title: 'NR frequency of the cell SSB', op: 'create', dn: nrFreq, q: 'GNBCUCP:NRFrequency', attrs: { arfcnValueNRDl: ssb, smtcScs: scs } })
+    add({ key: 'cucp.freq', step: 5, title: 'NR frequency of the cell SSB', op: 'create', dn: fq.dn, q: 'GNBCUCP:NRFrequency', attrs: fq.attrs,
+      ...(fq.reuse ? { skip: 'an NRFrequency with this SSB and SCS exists: reused' } : {}) })
   }
   add({ key: 'cucp.cell', step: 5, title: 'NR cell (CU-CP)', op: 'create', dn: `${cucp},NRCellCU=${s.cellMo}`, q: 'GNBCUCP:NRCellCU',
     attrs: { cellLocalId: s.cellLocalId, nRFrequencyRef: nrFreq, userLabel: s.userLabel } })
@@ -1247,7 +1272,7 @@ function StepCell({ s, set, f, plan }: StepProps) {
       )}
       <div className="small muted">
         New cells are created with <span className="mono">administrativeState=LOCKED</span>. NRCellCU gets <span className="mono">nRFrequencyRef</span> to
-        {s.ssbAuto ? ' no NRFrequency (automatic SSB)' : <> <span className="mono">NRNetwork=1,NRFrequency={s.ssb}-{s.scs}</span>, created with it</>}.
+        {s.ssbAuto ? ' no NRFrequency (automatic SSB)' : <> <span className="mono">{shortDn(plan.find((i) => i.key === 'cucp.freq')?.dn || '').split(',').slice(-2).join(',')}</span>, {plan.find((i) => i.key === 'cucp.freq')?.skip ? 'reused' : 'created with it'}</>}.
       </div>
       <ModelPanel items={plan.filter((i) => i.step === 5)} s={s} set={set} />
     </div>
@@ -1339,7 +1364,8 @@ export default function NrWizard({ onClose }: { onClose: () => void }) {
   useEffect(() => { saved = s }, [s])
   const set = (p: Partial<S>) => setS((cur) => (cur ? { ...cur, ...p } : cur))
   const f = useMemo(() => (facts.data ? withNewAddr(facts.data, s) : null), [facts.data, s?.newAddr])
-  const plan = useMemo(() => (s && f ? buildPlan(s, f) : []), [s, f])
+  const smtc = useMemo(() => smtcDefaults(mom), [mom.mom])
+  const plan = useMemo(() => (s && f ? buildPlan(s, f, smtc) : []), [s, f, smtc])
   const issues = useMemo(() => (s && f && mom.mom ? computeIssues(s, f, plan, mom) : []), [s, f, plan, mom.mom])
   const changes: Change[] = useMemo(() => plan.filter((i) => !i.skip).map((i) => ({ op: i.op, dn: i.dn, attrs: i.attrs })), [plan])
   const errors = issues.filter((i) => i.level === 'error')

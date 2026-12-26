@@ -77,7 +77,7 @@ const DISRUPTION: Record<Disruption, { label: string; tone: Tone; text: string }
 }
 const CAT_ICON: Record<string, keyof typeof I> = {
   'Network moves': 'network', 'Transport and IP': 'network', 'Core network (S1)': 'server', 'LTE cells': 'radio', 'NR cells': 'radio', System: 'settings',
-  'Neighbours, CA and EN-DC': 'layers',
+  'Neighbours, CA and EN-DC': 'layers', 'NR core and neighbours': 'server', 'NR site': 'package',
 }
 
 // ======================================================================= helpers
@@ -133,7 +133,7 @@ export default function Tasks() {
   const tid = sp.get('task')
   const open = (id: string | null, extra: Record<string, string> = {}) =>
     setSp(() => { const n = new URLSearchParams(); if (id) n.set('task', id); for (const [k, v] of Object.entries(extra)) n.set(k, v); return n })
-  return tid ? <Wizard key={tid + (sp.get('run') || '')} tid={tid} runId={sp.get('run')} onClose={() => open(null)} />
+  return tid ? <Wizard key={tid + (sp.get('run') || '')} tid={tid} runId={sp.get('run')} initialTarget={sp.get('target')} onClose={() => open(null)} />
     : <CatalogPage onOpen={(id) => open(id)} onRun={(r) => open(r.task, { run: r.id })} />
 }
 
@@ -226,7 +226,7 @@ function History({ runs, onOpen }: { runs: Run[]; onOpen: (r: Run) => void }) {
 type WStep = 'target' | 'values' | 'review' | 'run' | 'result'
 const STEP_LABEL: Record<WStep, string> = { target: 'Choose what to change', values: 'Enter the new values', review: 'Review', run: 'Run', result: 'Result' }
 
-function Wizard({ tid, runId, onClose }: { tid: string; runId: string | null; onClose: () => void }) {
+function Wizard({ tid, runId, initialTarget, onClose }: { tid: string; runId: string | null; initialTarget?: string | null; onClose: () => void }) {
   const toast = useToast()
   const confirm = useConfirm()
   const [target, setTarget] = useState<string | null>(null)
@@ -244,7 +244,7 @@ function Wizard({ tid, runId, onClose }: { tid: string; runId: string | null; on
   const seq = useRef(0)
 
   // ---- load the form (and the targets)
-  const loadForm = async (t: string | null) => {
+  const loadForm = async (t: string | null, fallback = false) => {
     setFormErr(null)
     try {
       const f: Form = await api.get(`${API}/${tid}/form?${q({ target: t })}`)
@@ -257,7 +257,11 @@ function Wizard({ tid, runId, onClose }: { tid: string; runId: string | null; on
         setVals(v)
         setStep('values')
       }
-    } catch (e) { setFormErr(errText(e)) }
+    } catch (e) {
+      // a deep link (?target=) to a target that is no longer valid: ask for the target instead
+      if (fallback) { setTarget(null); return loadForm(null) }
+      setFormErr(errText(e))
+    }
   }
   useEffect(() => {
     if (runId) {
@@ -266,6 +270,9 @@ function Wizard({ tid, runId, onClose }: { tid: string; runId: string | null; on
         setStep(r.job?.state === 'running' ? 'run' : 'result')
         api.get(`${API}/${tid}/form?${q({ target: r.run.target })}`).then(setForm).catch(() => {})
       }).catch((e) => setFormErr(errText(e)))
+    } else if (initialTarget) {
+      setTarget(initialTarget)
+      loadForm(initialTarget, true)
     } else loadForm(null)
   }, [tid, runId])
 
@@ -783,7 +790,7 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
       {!!plan.features?.length && (
         <section className="tsk-box">
           <h3>Licences and features it relies on</h3>
-          <ul className="tsk-list">
+          <ul className="tsk-list feats">
             {plan.features.map((x) => (
               <li key={x.key}><StatusChip tone={x.tone} label={x.state} /><span><b>{x.name}</b> <span className="faint mono">{x.key}</span> <span className="muted">for {x.why}{x.required ? '' : ' (optional)'}</span>
                 {x.action === 'activate' && x.offer && <span className="small"> Activated in its own step right after the backup, before the main change.</span>}
