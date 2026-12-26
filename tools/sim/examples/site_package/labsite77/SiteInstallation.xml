@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up test data for the Config files import. -->
+<RbsSiteInstallationFile xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="SiteInstallation.xsd">
+   <Format revision="K"/>
+   <InstallationData tnPort="TN_A" vlanId="100">
+      <OamIpConfigurationData ipAddress="192.0.2.77" defaultRouter0="192.0.2.1" subnetMask="255.255.255.0"/>
+      <SmrsData/>
+   </InstallationData>
+</RbsSiteInstallationFile>

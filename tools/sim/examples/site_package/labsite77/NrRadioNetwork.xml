@@ -1,0 +1,85 @@
+<!-- Made-up test data for the Config files import: a template (nodeConfiguration) with %placeholders% that the
+     CIQ sheet next to it fills in. -->
+<hello xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+   <capabilities>
+      <capability>urn:ietf:params:netconf:base:1.0</capability>
+   </capabilities>
+</hello>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Create the F1 SCTP endpoint of the DU">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <Transport>
+               <transportId>1</transportId>
+               <SctpEndpoint>
+                  <sctpEndpointId>labsite77_F1</sctpEndpointId>
+                  <portNumber>38472</portNumber>
+                  <sctpProfile>ManagedElement=1,Transport=1,SctpProfile=LTE</sctpProfile>
+                  <localIpAddress>ManagedElement=1,Transport=1,Router=UP,InterfaceIPv4=1,AddressIPv4=1</localIpAddress>
+               </SctpEndpoint>
+            </Transport>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Create GNBDUFunction with one NR cell">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <GNBDUFunction>
+               <gNBDUFunctionId>1</gNBDUFunctionId>
+               <gNBId>%gNBId%</gNBId>
+               <!--Substitution variable="gNBId" area="NR" description="gNodeB identity, unique in the PLMN."-->
+               <gNBIdLength>22</gNBIdLength>
+               <gNBDUId>1</gNBDUId>
+               <TermPointToGNBCUCP>
+                  <termPointToGNBCUCPId>1</termPointToGNBCUCPId>
+                  <ipv4Address>%f1_cucp_address%</ipv4Address>
+                  <!--Substitution variable="f1_cucp_address" area="NR" description="Address the DU reaches the CU-CP over F1."-->
+               </TermPointToGNBCUCP>
+               <NRSectorCarrier>
+                  <nRSectorCarrierId>labsite77_S1</nRSectorCarrierId>
+                  <arfcnDL>640000</arfcnDL>
+                  <arfcnUL>640000</arfcnUL>
+                  <bSChannelBwDL>20</bSChannelBwDL>
+                  <bSChannelBwUL>20</bSChannelBwUL>
+                  <sectorEquipmentFunctionRef>ManagedElement=1,NodeSupport=1,SectorEquipmentFunction=1</sectorEquipmentFunctionRef>
+               </NRSectorCarrier>
+               <NRCellDU>
+                  <nRCellDUId>labsite77_1</nRCellDUId>
+                  <cellLocalId>1</cellLocalId>
+                  <nRPCI>%pci%</nRPCI>
+                  <!--Substitution variable="pci" area="NR" description="Physical cell identity of the NR cell, 0..1007."-->
+                  <nRTAC>7</nRTAC>
+                  <pLMNIdList>
+                     <mcc>001</mcc>
+                     <mnc>01</mnc>
+                  </pLMNIdList>
+                  <nRSectorCarrierRef>ManagedElement=1,GNBDUFunction=1,NRSectorCarrier=labsite77_S1</nRSectorCarrierRef>
+                  <ssbFrequency>639936</ssbFrequency>
+                  <ssbSubCarrierSpacing>30</ssbSubCarrierSpacing>
+                  <subCarrierSpacing>30</subCarrierSpacing>
+               </NRCellDU>
+            </GNBDUFunction>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Close Session">
+   <close-session/>
+</rpc>
+]]>]]>

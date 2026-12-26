@@ -1,0 +1,115 @@
+<!-- Made-up test data for the Config files import: NETCONF operations against the simulated NR site of
+     tools/sim/nr_site.py (gNodeB 1001). Each rpc exercises one case the analysis must report. -->
+<hello xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+   <capabilities>
+      <capability>urn:ietf:params:netconf:base:1.0</capability>
+   </capabilities>
+</hello>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0"
+     xmlns:xc="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Merge: new values on existing MOs">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <GNBDUFunction>
+               <gNBDUFunctionId>1</gNBDUFunctionId>
+               <userLabel>Lab gNodeB DU</userLabel>
+               <NRCellDU>
+                  <nRCellDUId>1</nRCellDUId>
+                  <nRPCI>111</nRPCI>
+                  <nRTAC>1</nRTAC>
+               </NRCellDU>
+               <NRCellDU>
+                  <nRCellDUId>2</nRCellDUId>
+                  <userLabel xc:operation="delete"/>
+                  <bogusAttribute>7</bogusAttribute>
+               </NRCellDU>
+            </GNBDUFunction>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0"
+     xmlns:xc="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Create, delete and remove">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <GNBCUCPFunction>
+               <gNBCUCPFunctionId>1</gNBCUCPFunctionId>
+               <NRCellCU xc:operation="create">
+                  <nRCellCUId>1</nRCellCUId>
+                  <cellLocalId>1</cellLocalId>
+               </NRCellCU>
+               <NRCellCU>
+                  <nRCellCUId>1</nRCellCUId>
+                  <NRCellRelation xc:operation="delete">
+                     <nRCellRelationId>2002-1</nRCellRelationId>
+                  </NRCellRelation>
+                  <NRCellRelation xc:operation="create">
+                     <nRCellRelationId>2002-9</nRCellRelationId>
+                     <nRCellRef>ManagedElement=1,GNBCUCPFunction=1,NRNetwork=1,ExternalGNBCUCPFunction=315010-2002,ExternalNRCellCU=2002-9</nRCellRef>
+                     <nRFreqRelationRef>ManagedElement=1,GNBCUCPFunction=1,NRCellCU=1,NRFreqRelation=1</nRFreqRelationRef>
+                  </NRCellRelation>
+               </NRCellCU>
+               <NRCellCU>
+                  <nRCellCUId>2</nRCellCUId>
+                  <NRCellRelation xc:operation="remove">
+                     <nRCellRelationId>9</nRCellRelationId>
+                  </NRCellRelation>
+               </NRCellCU>
+               <TermPointToAmf xc:operation="replace">
+                  <termPointToAmfId>1</termPointToAmfId>
+                  <ipv4Address1>10.0.51.41</ipv4Address1>
+               </TermPointToAmf>
+               <NRNetwork>
+                  <nRNetworkId>1</nRNetworkId>
+                  <NRFrequency>
+                     <nRFrequencyId>387870-15</nRFrequencyId>
+                     <smtcScs>30</smtcScs>
+                  </NRFrequency>
+               </NRNetwork>
+            </GNBCUCPFunction>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="An action (listed, never run)">
+   <action xmlns="urn:com:ericsson:ecim:1.0">
+      <data>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <SystemFunctions>
+               <systemFunctionsId>1</systemFunctionsId>
+               <BrM>
+                  <brMId>1</brMId>
+                  <BrmBackupManager>
+                     <brmBackupManagerId>1</brmBackupManagerId>
+                     <createBackup>
+                        <name>before-labsite77</name>
+                     </createBackup>
+                  </BrmBackupManager>
+               </BrM>
+            </SystemFunctions>
+         </ManagedElement>
+      </data>
+   </action>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Close Session">
+   <close-session/>
+</rpc>
+]]>]]>

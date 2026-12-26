@@ -1,0 +1,262 @@
+<!-- Made-up test data for the Config files import (tools/sim/examples): a one-cell NR site "labsite77" on the lab
+     Baseband 5216 layout (Router=UP, SctpProfile=LTE, SectorEquipmentFunction=2). Not from any real network. -->
+<hello xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+   <capabilities>
+      <capability>urn:ietf:params:netconf:base:1.0</capability>
+   </capabilities>
+</hello>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Create SCTP endpoints for F1 and NG">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <Transport>
+               <transportId>1</transportId>
+               <SctpEndpoint>
+                  <sctpEndpointId>labsite77_F1_DU</sctpEndpointId>
+                  <portNumber>38472</portNumber>
+                  <sctpProfile>ManagedElement=1,Transport=1,SctpProfile=LTE</sctpProfile>
+                  <localIpAddress>ManagedElement=1,Transport=1,Router=UP,InterfaceIPv4=1,AddressIPv4=1</localIpAddress>
+               </SctpEndpoint>
+               <SctpEndpoint>
+                  <sctpEndpointId>labsite77_F1_CUCP</sctpEndpointId>
+                  <portNumber>38473</portNumber>
+                  <sctpProfile>ManagedElement=1,Transport=1,SctpProfile=LTE</sctpProfile>
+                  <localIpAddress>ManagedElement=1,Transport=1,Router=UP,InterfaceIPv4=1,AddressIPv4=1</localIpAddress>
+               </SctpEndpoint>
+               <SctpEndpoint>
+                  <sctpEndpointId>labsite77_NG</sctpEndpointId>
+                  <portNumber>38412</portNumber>
+                  <sctpProfile>ManagedElement=1,Transport=1,SctpProfile=LTE</sctpProfile>
+                  <localIpAddress>ManagedElement=1,Transport=1,Router=UP,InterfaceIPv4=1,AddressIPv4=1</localIpAddress>
+               </SctpEndpoint>
+            </Transport>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Create GNBDUFunction">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <GNBDUFunction>
+               <gNBDUFunctionId>1</gNBDUFunctionId>
+               <gNBId>4242</gNBId>
+               <gNBIdLength>22</gNBIdLength>
+               <gNBDUId>1</gNBDUId>
+               <gNBDUName>labsite77-DU</gNBDUName>
+               <endpointResourceRef>ManagedElement=1,GNBDUFunction=1,EndpointResource=1</endpointResourceRef>
+               <EndpointResource>
+                  <endpointResourceId>1</endpointResourceId>
+                  <LocalSctpEndpoint>
+                     <localSctpEndpointId>F1</localSctpEndpointId>
+                     <interfaceUsed>F1</interfaceUsed>
+                     <sctpEndpointRef>ManagedElement=1,Transport=1,SctpEndpoint=labsite77_F1_DU</sctpEndpointRef>
+                  </LocalSctpEndpoint>
+                  <LocalIpEndpoint>
+                     <localIpEndpointId>F1</localIpEndpointId>
+                     <addressRef>ManagedElement=1,Transport=1,Router=UP,InterfaceIPv4=1,AddressIPv4=1</addressRef>
+                     <interfaceList>F1</interfaceList>
+                  </LocalIpEndpoint>
+               </EndpointResource>
+               <TermPointToGNBCUCP>
+                  <termPointToGNBCUCPId>1</termPointToGNBCUCPId>
+                  <administrativeState>UNLOCKED</administrativeState>
+                  <ipv4Address>10.0.2.55</ipv4Address>
+               </TermPointToGNBCUCP>
+            </GNBDUFunction>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Create NRSectorCarrier and CommonBeamforming">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <GNBDUFunction>
+               <gNBDUFunctionId>1</gNBDUFunctionId>
+               <NRSectorCarrier>
+                  <nRSectorCarrierId>labsite77_S1</nRSectorCarrierId>
+                  <arfcnDL>388000</arfcnDL>
+                  <arfcnUL>372000</arfcnUL>
+                  <bSChannelBwDL>20</bSChannelBwDL>
+                  <bSChannelBwUL>20</bSChannelBwUL>
+                  <configuredMaxTxPower>100</configuredMaxTxPower>
+                  <administrativeState>LOCKED</administrativeState>
+                  <sectorEquipmentFunctionRef>ManagedElement=1,NodeSupport=1,SectorEquipmentFunction=2</sectorEquipmentFunctionRef>
+                  <CommonBeamforming>
+                     <commonBeamformingId>1</commonBeamformingId>
+                  </CommonBeamforming>
+               </NRSectorCarrier>
+            </GNBDUFunction>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Create NRCellDU with nRSectorCarrierRef">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <GNBDUFunction>
+               <gNBDUFunctionId>1</gNBDUFunctionId>
+               <NRCellDU>
+                  <nRCellDUId>labsite77_1</nRCellDUId>
+                  <cellLocalId>1</cellLocalId>
+                  <nRPCI>90</nRPCI>
+                  <nRTAC>7</nRTAC>
+                  <pLMNIdList>
+                     <mcc>001</mcc>
+                     <mnc>01</mnc>
+                  </pLMNIdList>
+                  <nRSectorCarrierRef>ManagedElement=1,GNBDUFunction=1,NRSectorCarrier=labsite77_S1</nRSectorCarrierRef>
+                  <ssbFrequency>387870</ssbFrequency>
+                  <ssbSubCarrierSpacing>15</ssbSubCarrierSpacing>
+                  <subCarrierSpacing>15</subCarrierSpacing>
+               </NRCellDU>
+            </GNBDUFunction>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Recommended parameters for NRCellDU">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <GNBDUFunction>
+               <gNBDUFunctionId>1</gNBDUFunctionId>
+               <NRCellDU>
+                  <nRCellDUId>labsite77_1</nRCellDUId>
+                  <ssbPeriodicity>20</ssbPeriodicity>
+                  <secondaryCellOnly>false</secondaryCellOnly>
+                  <userLabel>labsite77 n2 cell</userLabel>
+               </NRCellDU>
+            </GNBDUFunction>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Create GNBCUCPFunction">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <GNBCUCPFunction>
+               <gNBCUCPFunctionId>1</gNBCUCPFunctionId>
+               <gNBId>4242</gNBId>
+               <gNBIdLength>22</gNBIdLength>
+               <pLMNId>
+                  <mcc>001</mcc>
+                  <mnc>01</mnc>
+               </pLMNId>
+               <gNBCUName>labsite77-CU</gNBCUName>
+               <endpointResourceRef>ManagedElement=1,GNBCUCPFunction=1,EndpointResource=1</endpointResourceRef>
+               <EndpointResource>
+                  <endpointResourceId>1</endpointResourceId>
+                  <LocalSctpEndpoint>
+                     <localSctpEndpointId>F1</localSctpEndpointId>
+                     <interfaceUsed>F1</interfaceUsed>
+                     <sctpEndpointRef>ManagedElement=1,Transport=1,SctpEndpoint=labsite77_F1_CUCP</sctpEndpointRef>
+                  </LocalSctpEndpoint>
+                  <LocalSctpEndpoint>
+                     <localSctpEndpointId>NG</localSctpEndpointId>
+                     <interfaceUsed>NG</interfaceUsed>
+                     <sctpEndpointRef>ManagedElement=1,Transport=1,SctpEndpoint=labsite77_NG</sctpEndpointRef>
+                  </LocalSctpEndpoint>
+               </EndpointResource>
+               <TermPointToAmf>
+                  <termPointToAmfId>1</termPointToAmfId>
+                  <ipv4Address1>10.20.30.40</ipv4Address1>
+                  <defaultAmf>true</defaultAmf>
+                  <administrativeState>UNLOCKED</administrativeState>
+               </TermPointToAmf>
+               <NRNetwork>
+                  <nRNetworkId>1</nRNetworkId>
+                  <NRFrequency>
+                     <nRFrequencyId>387870-15</nRFrequencyId>
+                     <arfcnValueNRDl>387870</arfcnValueNRDl>
+                     <smtcScs>15</smtcScs>
+                  </NRFrequency>
+               </NRNetwork>
+               <NRCellCU>
+                  <nRCellCUId>labsite77_1</nRCellCUId>
+                  <cellLocalId>1</cellLocalId>
+                  <nRFrequencyRef>ManagedElement=1,GNBCUCPFunction=1,NRNetwork=1,NRFrequency=387870-15</nRFrequencyRef>
+               </NRCellCU>
+            </GNBCUCPFunction>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Create GNBCUUPFunction (ECIM namespaces)">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement xmlns="urn:com:ericsson:ecim:ComTop">
+            <managedElementId>1</managedElementId>
+            <GNBCUUPFunction xmlns="urn:com:ericsson:ecim:GNBCUUP">
+               <gNBCUUPFunctionId>1</gNBCUUPFunctionId>
+               <gNBId>4242</gNBId>
+               <gNBIdLength>22</gNBIdLength>
+               <pLMNIdList>
+                  <mcc>001</mcc>
+                  <mnc>01</mnc>
+               </pLMNIdList>
+               <endpointResourceRef>ManagedElement=1,GNBCUUPFunction=1,EndpointResource=1</endpointResourceRef>
+               <EndpointResource>
+                  <endpointResourceId>1</endpointResourceId>
+                  <LocalIpEndpoint>
+                     <localIpEndpointId>1</localIpEndpointId>
+                     <addressRef>ManagedElement=1,Transport=1,Router=UP,InterfaceIPv4=1,AddressIPv4=1</addressRef>
+                     <interfaceList>NG</interfaceList>
+                     <interfaceList>F1</interfaceList>
+                  </LocalIpEndpoint>
+               </EndpointResource>
+            </GNBCUUPFunction>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Close Session">
+   <close-session/>
+</rpc>
+]]>]]>

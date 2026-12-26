@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up test data for the Config files import: a plain <config> document with ECIM namespaces. -->
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+   <ManagedElement xmlns="urn:com:ericsson:ecim:ComTop">
+      <managedElementId>1</managedElementId>
+      <userLabel>Lab node (plain config test)</userLabel>
+      <ENodeBFunction xmlns="urn:com:ericsson:ecim:Lrat">
+         <eNodeBFunctionId>1</eNodeBFunctionId>
+         <EUtranCellTDD>
+            <eUtranCellTDDId>1</eUtranCellTDDId>
+            <userLabel>LTE B48 lab cell</userLabel>
+            <endcAllowedPlmnList>
+               <mcc>1</mcc>
+               <mnc>1</mnc>
+               <mncLength>2</mncLength>
+            </endcAllowedPlmnList>
+         </EUtranCellTDD>
+      </ENodeBFunction>
+      <SystemFunctions xmlns="urn:com:ericsson:ecim:ComSysM">
+         <systemFunctionsId>1</systemFunctionsId>
+         <Lm xmlns="urn:com:ericsson:ecim:RcsLM">
+            <lmId>1</lmId>
+            <FeatureState>
+               <featureStateId>CXC9999999</featureStateId>
+               <featureState>ACTIVATED</featureState>
+            </FeatureState>
+         </Lm>
+      </SystemFunctions>
+   </ManagedElement>
+</config>

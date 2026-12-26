@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up test data for the Config files import: 3GPP Bulk CM for the LTE side of EN-DC towards gNodeB 4242
+     (labsite77), on the lab node's eNodeB. Enum values are partly given as numbers, as OSS exports do. -->
+<bulkCmConfigDataFile xmlns:xn="genericNrm.xsd" xmlns:es="EricssonSpecificAttributes.xsd" xmlns="configData.xsd">
+   <fileHeader fileFormatVersion="32.615 V4.5" vendorName="Ericsson"/>
+   <configData dnPrefix="Undefined">
+      <xn:SubNetwork id="LAB">
+         <xn:MeContext id="labenb01">
+            <xn:ManagedElement id="1">
+               <xn:VsDataContainer id="1">
+                  <xn:attributes>
+                     <xn:vsDataType>vsDataSystemFunctions</xn:vsDataType>
+                     <xn:vsDataFormatVersion/>
+                     <es:vsDataSystemFunctions/>
+                  </xn:attributes>
+                  <xn:VsDataContainer id="1">
+                     <xn:attributes>
+                        <xn:vsDataType>vsDataLm</xn:vsDataType>
+                        <xn:vsDataFormatVersion/>
+                        <es:vsDataLm/>
+                     </xn:attributes>
+                     <xn:VsDataContainer id="CXC4012218" modifier="update">
+                        <xn:attributes>
+                           <xn:vsDataType>vsDataFeatureState</xn:vsDataType>
+                           <xn:vsDataFormatVersion/>
+                           <es:vsDataFeatureState>
+                              <es:featureState>1</es:featureState>
+                           </es:vsDataFeatureState>
+                        </xn:attributes>
+                     </xn:VsDataContainer>
+                  </xn:VsDataContainer>
+               </xn:VsDataContainer>
+               <xn:VsDataContainer id="1">
+                  <xn:attributes>
+                     <xn:vsDataType>vsDataENodeBFunction</xn:vsDataType>
+                     <xn:vsDataFormatVersion/>
+                     <es:vsDataENodeBFunction/>
+                  </xn:attributes>
+                  <xn:VsDataContainer id="1" modifier="create">
+                     <xn:attributes>
+                        <xn:vsDataType>vsDataGUtraNetwork</xn:vsDataType>
+                        <xn:vsDataFormatVersion/>
+                        <es:vsDataGUtraNetwork>
+                           <es:gUtraNetworkId>1</es:gUtraNetworkId>
+                        </es:vsDataGUtraNetwork>
+                     </xn:attributes>
+                     <xn:VsDataContainer id="639936-30" modifier="create">
+                        <xn:attributes>
+                           <xn:vsDataType>vsDataGUtranSyncSignalFrequency</xn:vsDataType>
+                           <xn:vsDataFormatVersion/>
+                           <es:vsDataGUtranSyncSignalFrequency>
+                              <es:arfcn>639936</es:arfcn>
+                              <es:smtcScs>30</es:smtcScs>
+                              <es:band>48</es:band>
+                           </es:vsDataGUtranSyncSignalFrequency>
+                        </xn:attributes>
+                     </xn:VsDataContainer>
+                     <xn:VsDataContainer id="00101-4242" modifier="create">
+                        <xn:attributes>
+                           <xn:vsDataType>vsDataExternalGNodeBFunction</xn:vsDataType>
+                           <xn:vsDataFormatVersion/>
+                           <es:vsDataExternalGNodeBFunction>
+                              <es:gNodeBId>4242</es:gNodeBId>
+                              <es:gNodeBIdLength>22</es:gNodeBIdLength>
+                              <es:gNodeBPlmnId>
+                                 <es:mcc>1</es:mcc>
+                                 <es:mnc>1</es:mnc>
+                                 <es:mncLength>2</es:mncLength>
+                              </es:gNodeBPlmnId>
+                           </es:vsDataExternalGNodeBFunction>
+                        </xn:attributes>
+                        <xn:VsDataContainer id="1" modifier="create">
+                           <xn:attributes>
+                              <xn:vsDataType>vsDataTermPointToGNB</xn:vsDataType>
+                              <xn:vsDataFormatVersion/>
+                              <es:vsDataTermPointToGNB>
+                                 <es:ipAddress>10.0.2.55</es:ipAddress>
+                                 <es:administrativeState>1</es:administrativeState>
+                              </es:vsDataTermPointToGNB>
+                           </xn:attributes>
+                        </xn:VsDataContainer>
+                        <xn:VsDataContainer id="4242-1" modifier="create">
+                           <xn:attributes>
+                              <xn:vsDataType>vsDataExternalGUtranCell</xn:vsDataType>
+                              <xn:vsDataFormatVersion/>
+                              <es:vsDataExternalGUtranCell>
+                                 <es:localCellId>1</es:localCellId>
+                                 <es:physicalLayerCellIdGroup>30</es:physicalLayerCellIdGroup>
+                                 <es:physicalLayerSubCellId>0</es:physicalLayerSubCellId>
+                                 <es:nRTAC>7</es:nRTAC>
+                                 <es:gUtranSyncSignalFrequencyRef>SubNetwork=LAB,MeContext=labenb01,ManagedElement=1,ENodeBFunction=1,GUtraNetwork=1,GUtranSyncSignalFrequency=639936-30</es:gUtranSyncSignalFrequencyRef>
+                              </es:vsDataExternalGUtranCell>
+                           </xn:attributes>
+                        </xn:VsDataContainer>
+                     </xn:VsDataContainer>
+                  </xn:VsDataContainer>
+                  <xn:VsDataContainer id="1">
+                     <xn:attributes>
+                        <xn:vsDataType>vsDataEUtranCellTDD</xn:vsDataType>
+                        <xn:vsDataFormatVersion/>
+                        <es:vsDataEUtranCellTDD/>
+                     </xn:attributes>
+                     <xn:VsDataContainer id="639936-30" modifier="create">
+                        <xn:attributes>
+                           <xn:vsDataType>vsDataGUtranFreqRelation</xn:vsDataType>
+                           <xn:vsDataFormatVersion/>
+                           <es:vsDataGUtranFreqRelation>
+                              <es:gUtranSyncSignalFrequencyRef>ManagedElement=1,ENodeBFunction=1,GUtraNetwork=1,GUtranSyncSignalFrequency=639936-30</es:gUtranSyncSignalFrequencyRef>
+                           </es:vsDataGUtranFreqRelation>
+                        </xn:attributes>
+                        <xn:VsDataContainer id="4242-1" modifier="create">
+                           <xn:attributes>
+                              <xn:vsDataType>vsDataGUtranCellRelation</xn:vsDataType>
+                              <xn:vsDataFormatVersion/>
+                              <es:vsDataGUtranCellRelation>
+                                 <es:neighborCellRef>ManagedElement=1,ENodeBFunction=1,GUtraNetwork=1,ExternalGNodeBFunction=00101-4242,ExternalGUtranCell=4242-1</es:neighborCellRef>
+                              </es:vsDataGUtranCellRelation>
+                           </xn:attributes>
+                        </xn:VsDataContainer>
+                     </xn:VsDataContainer>
+                  </xn:VsDataContainer>
+               </xn:VsDataContainer>
+            </xn:ManagedElement>
+         </xn:MeContext>
+      </xn:SubNetwork>
+   </configData>
+   <fileFooter dateTime="2026-12-26T10:00:00+00:00"/>
+</bulkCmConfigDataFile>

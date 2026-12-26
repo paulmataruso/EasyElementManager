@@ -1,0 +1,4 @@
+Parameter;Area;Description;labsite77
+gNBId;NR;"gNodeB identity, unique in the PLMN.";4242
+f1_cucp_address;NR;"Address the DU reaches the CU-CP over F1.";10.0.2.55
+pci;NR;"Physical cell identity of the NR cell, 0..1007.";

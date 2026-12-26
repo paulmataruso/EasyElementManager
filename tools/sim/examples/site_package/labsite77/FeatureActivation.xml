@@ -1,0 +1,40 @@
+<!-- Made-up test data for the Config files import: feature activation (optionalFeature). -->
+<hello xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+   <capabilities>
+      <capability>urn:ietf:params:netconf:base:1.0</capability>
+   </capabilities>
+</hello>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Feature activation">
+   <edit-config>
+      <target>
+         <running/>
+      </target>
+      <config>
+         <ManagedElement>
+            <managedElementId>1</managedElementId>
+            <SystemFunctions>
+               <systemFunctionsId>1</systemFunctionsId>
+               <Lm>
+                  <lmId>1</lmId>
+                  <FeatureState><!--already active on the lab node: no change expected-->
+                     <featureStateId>CXC4011922</featureStateId>
+                     <featureState>ACTIVATED</featureState>
+                  </FeatureState>
+                  <FeatureState>
+                     <featureStateId>CXC4012218</featureStateId>
+                     <featureState>ACTIVATED</featureState>
+                  </FeatureState>
+               </Lm>
+            </SystemFunctions>
+         </ManagedElement>
+      </config>
+   </edit-config>
+</rpc>
+]]>]]>
+
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="Close Session">
+   <close-session/>
+</rpc>
+]]>]]>

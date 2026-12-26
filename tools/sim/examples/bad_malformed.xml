@@ -1,0 +1,8 @@
+<!-- Test data: malformed XML (the NRCellDU element is never closed). The import must refuse it. -->
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+   <ManagedElement><managedElementId>1</managedElementId>
+      <GNBDUFunction><gNBDUFunctionId>1</gNBDUFunctionId>
+         <NRCellDU><nRCellDUId>1</nRCellDUId><nRPCI>5</nRPCI>
+      </GNBDUFunction>
+   </ManagedElement>
+</config>

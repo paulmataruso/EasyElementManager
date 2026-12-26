@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up test data for the Config files import: an integration package for the invented site labsite77. -->
+<nodeInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="NodeInfo.xsd">
+   <name>labsite77</name>
+   <nodeIdentifier>20.Q4-R1A01</nodeIdentifier>
+   <ipAddress>0.0.0.0</ipAddress>
+   <nodeType>RadioNode</nodeType>
+   <autoIntegration>
+      <upgradePackageName>RadioNode 20.Q4 (lab)</upgradePackageName>
+   </autoIntegration>
+   <license>
+      <installLicense>false</installLicense>
+   </license>
+   <users>
+      <secureUser>
+         <name>labmaint</name>
+         <password>NotARealPassword1!</password>
+      </secureUser>
+   </users>
+   <artifacts>
+      <siteInstallation>SiteInstallation.xml</siteInstallation>
+      <configurations>
+         <remoteNodeConfiguration>1_BulkCmGnbInEnb.xml</remoteNodeConfiguration>
+         <nodeConfiguration>NrRadioNetwork.xml</nodeConfiguration>
+         <optionalFeature>FeatureActivation.xml</optionalFeature>
+      </configurations>
+   </artifacts>
+</nodeInfo>

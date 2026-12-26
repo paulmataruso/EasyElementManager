@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!-- Test data: an entity expansion attempt ("billion laughs"). The import must refuse it without expanding. -->
+<!DOCTYPE config [
+  <!ENTITY a "aaaaaaaaaa">
+  <!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">
+  <!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">
+  <!ENTITY d "&c;&c;&c;&c;&c;&c;&c;&c;&c;&c;">
+  <!ENTITY e "&d;&d;&d;&d;&d;&d;&d;&d;&d;&d;">
+  <!ENTITY f "&e;&e;&e;&e;&e;&e;&e;&e;&e;&e;">
+  <!ENTITY ext SYSTEM "file:///etc/passwd">
+]>
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+   <ManagedElement><managedElementId>1</managedElementId><userLabel>&f;&ext;</userLabel></ManagedElement>
+</config>

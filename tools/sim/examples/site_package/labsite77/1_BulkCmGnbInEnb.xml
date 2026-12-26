@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up test data for the Config files import: remoteNodeConfiguration, written for the LTE anchor node. -->
+<bulkCmConfigDataFile xmlns:xn="genericNrm.xsd" xmlns:es="EricssonSpecificAttributes.xsd" xmlns="configData.xsd">
+   <fileHeader fileFormatVersion="32.615 V4.5" vendorName="Ericsson"/>
+   <configData dnPrefix="Undefined">
+      <xn:SubNetwork id="LAB">
+         <xn:ManagedElement id="labenb01">
+            <xn:VsDataContainer id="1">
+               <xn:attributes>
+                  <xn:vsDataType>vsDataENodeBFunction</xn:vsDataType>
+                  <xn:vsDataFormatVersion/>
+                  <es:vsDataENodeBFunction/>
+               </xn:attributes>
+               <xn:VsDataContainer id="1" modifier="create">
+                  <xn:attributes>
+                     <xn:vsDataType>vsDataGUtraNetwork</xn:vsDataType>
+                     <xn:vsDataFormatVersion/>
+                     <es:vsDataGUtraNetwork/>
+                  </xn:attributes>
+                  <xn:VsDataContainer id="labsite77" modifier="create">
+                     <xn:attributes>
+                        <xn:vsDataType>vsDataExternalGNodeBFunction</xn:vsDataType>
+                        <xn:vsDataFormatVersion/>
+                        <es:vsDataExternalGNodeBFunction>
+                           <es:gNodeBId>%gNBId%</es:gNodeBId>
+                           <es:gNodeBIdLength>22</es:gNodeBIdLength>
+                           <es:gNodeBPlmnId>
+                              <es:mcc>1</es:mcc>
+                              <es:mnc>1</es:mnc>
+                              <es:mncLength>2</es:mncLength>
+                           </es:gNodeBPlmnId>
+                        </es:vsDataExternalGNodeBFunction>
+                     </xn:attributes>
+                  </xn:VsDataContainer>
+               </xn:VsDataContainer>
+            </xn:VsDataContainer>
+         </xn:ManagedElement>
+      </xn:SubNetwork>
+   </configData>
+   <fileFooter dateTime="2026-12-26T10:00:00+00:00"/>
+</bulkCmConfigDataFile>
