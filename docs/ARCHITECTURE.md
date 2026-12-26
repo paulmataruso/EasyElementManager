@@ -160,6 +160,8 @@ frontend/src/         React + TypeScript (Vite)
   App.tsx             device shell: sidebar, top bar, routes
   pages/              one file per page (Dashboard, Config, Radio, Stats, Backups, …)
   components/         shared components (MO editors, topology, charts, NR wizard, …)
+                      topo/ContextMenu.tsx: the diagram's right-click menu; offers only what the node's model
+                      allows, and writes through the same confirmations as the rest of the app
   styles.css          theme tokens and base styles; styles/ holds page-specific CSS
 deploy/
   prometheus/         prometheus.yml and the backfill-importing entrypoint

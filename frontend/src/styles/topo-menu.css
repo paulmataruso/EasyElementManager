@@ -1,0 +1,85 @@
+/* Live topology context menu (components/topo/ContextMenu.tsx) and the diagram hooks it needs. Tokens only. */
+
+/* ---- diagram side */
+/* link lines take a right-click / long press on a band 14 screen pixels wide at any zoom: the canvas is scaled
+   down to fit narrow screens (under 0.2 on a phone), and a band of fixed canvas width would be too thin to hit */
+.tp-hitline { fill: none; stroke: transparent; stroke-width: calc(14px / var(--tp-scale, 1)); pointer-events: stroke; cursor: context-menu; }
+/* a long press opens the menu: no text selection or iOS callout on the elements */
+.tp-canvas [data-tpm] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* ---- the menu */
+.tpm {
+  position: fixed; z-index: 70;
+  width: min(300px, calc(100vw - 16px));
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--surface-3) 94%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid var(--hairline-2);
+  box-shadow: 0 24px 54px -18px var(--page), 0 3px 10px -2px color-mix(in oklab, var(--page) 70%, transparent),
+    inset 0 1px 0 color-mix(in oklab, var(--ink) 8%, transparent);
+  color: var(--ink); font-size: 13px; line-height: 1.35;
+  /* no entry fade: an opacity animation on a backdrop-filtered element can stay stuck at its first frame */
+}
+
+.tpm-head { padding: 8px 10px 9px; border-bottom: 1px solid var(--hairline); margin-bottom: 3px; min-width: 0; }
+.tpm-kind { display: flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 500; color: var(--accent-ink); min-width: 0; }
+.tpm-kind .mono { margin-left: auto; font-size: 10.5px; font-weight: 400; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tpm-title { margin-top: 3px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.tpm-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; }
+.tpm-state:empty { display: none; }
+.tpm-adm { font-size: 11px; color: var(--ink-3); }
+.tpm-al { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--warning); }
+.tpm-al.crit { color: var(--critical-ink); }
+.tpm-al svg { width: 12px; height: 12px; }
+.tpm-dn { margin-top: 5px; font-size: 10.5px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tpm-list { outline: none; }
+.tpm-group { padding: 2px 0; }
+.tpm-group + .tpm-group { border-top: 1px solid var(--hairline); margin-top: 3px; padding-top: 4px; }
+.tpm-glabel { padding: 4px 10px 3px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-4); }
+.tpm-sep { height: 1px; margin: 4px 8px; background: color-mix(in oklab, var(--critical) 32%, var(--hairline)); }
+
+.tpm-item {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 5px 10px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.tpm-item:focus { outline: none; }
+.tpm-item.cur, .tpm-item:focus { background: color-mix(in oklab, var(--accent) 17%, transparent); }
+.tpm-list:focus-within .tpm-item:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.tpm-ic { flex: none; width: 16px; display: inline-grid; place-items: center; color: var(--ink-3); }
+.tpm-ic svg { width: 15px; height: 15px; }
+.tpm-ic .spinner { width: 13px; height: 13px; }
+.tpm-l { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tpm-l .mono { font-size: 12px; }
+.tpm-hint { flex: 0 1 auto; min-width: 0; max-width: 48%; margin-left: 6px; font-size: 11px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tpm-more { flex: none; width: 14px; height: 14px; color: var(--ink-4); }
+.tpm-two { display: flex; flex-direction: column; min-width: 0; }
+.tpm-two > span, .tpm-two > small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tpm-two > small { font-size: 11px; color: var(--ink-4); }
+
+/* service-affecting: drawn in the fault colour, after a divider of their own */
+.tpm-item.danger { color: var(--critical-ink); }
+.tpm-item.danger .tpm-ic { color: var(--critical); }
+.tpm-item.danger.cur, .tpm-item.danger:focus { background: color-mix(in oklab, var(--critical) 17%, transparent); }
+.tpm-item.danger .tpm-hint { color: color-mix(in oklab, var(--critical-ink) 70%, var(--ink-4)); }
+
+/* not available: still focusable (so the reason can be read), never runs */
+.tpm-item[aria-disabled="true"] { color: var(--ink-4); cursor: default; }
+.tpm-item[aria-disabled="true"] .tpm-ic { color: var(--ink-4); opacity: 0.8; }
+.tpm-item[aria-disabled="true"].cur, .tpm-item[aria-disabled="true"]:focus { background: color-mix(in oklab, var(--ink) 6%, transparent); }
+.tpm-item[aria-disabled="true"] .tpm-hint.why { font-style: italic; }
+
+/* fingers: taller rows */
+@media (pointer: coarse) {
+  .tpm-item { min-height: 42px; }
+  .tpm { width: min(320px, calc(100vw - 16px)); }
+}
+
+/* the element's alarms dialog */
+.tpm-alarms { display: grid; gap: 10px; }
+.tpm-alarm { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--radius); background: var(--surface-1); }
+.tpm-alarm .mono { overflow-wrap: anywhere; }

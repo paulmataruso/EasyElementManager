@@ -6,6 +6,18 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-26
+
+### Added
+- **Right-click menu on the topology diagram.** Right-click, long-press, or press the Context Menu key (or
+  Shift+F10) on any box, port light or link line for its common tasks: lock, unlock and soft-lock; restart a radio
+  (typed confirmation) or the node (an extra warning first); the unit's alarms; its other model actions; the matching
+  task wizards (PCI, EARFCN, TAC, speed and duplex, NTP and MME addresses, NR cell tasks, …); and links to its
+  Configuration page, its app page and everything connected to it. Items appear only when the node's model allows
+  them; the rest are greyed with the reason. Service-affecting items are red, sit below a divider, and are never the
+  first focused item. Every change goes through the app's usual confirmation and is journaled and undoable. The same
+  menu is on the Table view rows.
+
 ## [2.5.0] - 2026-12-26
 
 ### Added

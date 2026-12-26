@@ -17,6 +17,7 @@ export type Graph = { nodes: GNode[]; edges: GEdge[]; layers: { id: number; key:
 export const RANK: Record<Tone, number> = { good: 0, neutral: 1, warning: 2, critical: 3 }
 export const worst = (a: Tone, b: Tone): Tone => (RANK[a] >= RANK[b] ? a : b)
 export const uniq = <T,>(xs: T[]) => Array.from(new Set(xs))
+export const toneWord = (t: Tone) => (t === 'good' ? 'OK' : t === 'warning' ? 'Warning' : t === 'critical' ? 'Fault' : 'Configured')
 
 export const KIND: Record<string, string> = {
   mme: 'MME', amf: 'AMF', x2: 'X2 peer', x2nr: 'EN-DC peer', xn: 'Xn peer', ntp: 'NTP server', sync: 'Sync reference',
@@ -25,7 +26,7 @@ export const KIND: Record<string, string> = {
   gnbcucp: 'gNB-CU-CP function', gnbcuup: 'gNB-CU-UP function', nodeb: 'NodeB function', bts: 'BTS function', clock: 'Radio equipment clock',
   tnport: 'TN port', syncport: 'Sync port', riport: 'RI port', radio: 'Radio unit', iru: 'Indoor radio unit', radiodot: 'Radio Dot',
   sector: 'Sector equipment', carrier: 'Sector carrier', nrcarrier: 'NR sector carrier', lte: 'LTE cell', nr: 'NR cell',
-  cellgroup: 'Cell group', placeholder: 'Cells', more: 'More cells',
+  cellgroup: 'Cell group', placeholder: 'Cells', more: 'More cells', sfp: 'SFP module', rilink: 'RI link',
 }
 
 

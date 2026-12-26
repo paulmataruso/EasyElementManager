@@ -11,57 +11,19 @@ import { useEvents } from '../store'
 import { ago, ErrorBox, Spinner, StatusChip, useAsync } from './ui'
 import '../styles/topology.css'
 
-import { Tone, Alarms, GNode, GEdge, Graph, RANK, worst, uniq, KIND, VLink, View, ROW_RANK, buildView, GROUP_AT, GROUP_MIN, GROUP_SHOW, groupCells } from './topo/model'
+import { Tone, Alarms, GNode, GEdge, Graph, RANK, worst, uniq, KIND, VLink, View, ROW_RANK, buildView, GROUP_AT, GROUP_MIN, GROUP_SHOW, groupCells, toneWord } from './topo/model'
+import { KindIcon } from './topo/icons'
+import { MenuHow, MenuLink, MenuReq, TopoMenuHost, taskCatalog } from './topo/ContextMenu'
 import { measureCtx, measured, textW, cardTag, headNeed, HEAD, SIDE, PAD_Y, CARD_H, CARD_H_DENSE, PORTS_H, ROW_H, ROWS_PAD, GAP_Y, DUMMY_H, DENSE_AT, Box, Seg, Lay, anchorOf, pav } from './topo/geom'
 import { VARIANTS, variantById, type LayoutVariant } from './topo/variants'
 
 // the layout a user picked (saved only on an explicit pick, so a new default reaches everyone else)
 const LAYOUT_KEY = 'topo.layout'
+// screen readers: how to reach an element's context menu
+const MENU_HINT = 'Shift+F10 or the Context Menu key for actions'
 export type { Tone, GNode, GEdge, Graph } from './topo/model'
 export { buildView } from './topo/model'
 
-// ---------------------------------------------------------------- icons (topology only)
-const ic = (d: React.ReactNode) => ({ size = 16 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7}
-    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
-)
-const TI: Record<string, (p: { size?: number }) => React.ReactElement> = {
-  core: ic(<><path d="M7 18.5a4.5 4.5 0 0 1-.7-8.95 6 6 0 0 1 11.5-1.3A4.2 4.2 0 0 1 17.2 18.5z" /><path d="M9.5 14.5h5" /></>),
-  tower: ic(<><path d="M12 11v10M8.5 21L12 11l3.5 10M9.7 17.5h4.6" /><circle cx="12" cy="8" r="1.5" /><path d="M8.6 4.6a4.8 4.8 0 0 0 0 6.8M15.4 4.6a4.8 4.8 0 0 1 0 6.8" /></>),
-  clock: ic(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>),
-  satellite: ic(<><path d="M10.5 6.5l7 7-3 3-7-7z" /><path d="M12.5 4.5l2-2 3 3-2 2M6.5 10.5l-2 2 3 3 2-2" /><path d="M14.5 19a4.5 4.5 0 0 0 4.5-4.5M14.5 22A7.5 7.5 0 0 0 22 14.5" /></>),
-  router: ic(<><circle cx="12" cy="12" r="8.5" /><path d="M9.5 9.5L7 7m0 0v2.4M7 7h2.4M14.5 14.5L17 17m0 0v-2.4m0 2.4h-2.4M14.5 9.5L17 7m0 0h-2.4M17 7v2.4M9.5 14.5L7 17m0 0h2.4M7 17v-2.4" /></>),
-  link: ic(<><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>),
-  globe: ic(<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.6 3.5 5.4 3.5 8.5s-1.1 5.9-3.5 8.5C9.6 17.9 8.5 15.1 8.5 12s1.1-5.9 3.5-8.5z" /></>),
-  route: ic(<><path d="M12 3v18M12 5h6l2 2.5-2 2.5h-6M12 12H6l-2 2.5L6 17h6" /></>),
-  iface: ic(<><rect x="4" y="6" width="16" height="12" rx="2" /><path d="M8 10v4M12 10v4M16 10v4" /></>),
-  tag: ic(<><path d="M3.5 12.5V4.5h8l9 9-8 8z" /><circle cx="7.8" cy="8.8" r="1.2" /></>),
-  bbu: ic(<><rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6 10h5M6 14h3" /><circle cx="15" cy="12" r=".9" /><circle cx="18" cy="12" r=".9" /></>),
-  cpu: ic(<><rect x="6" y="6" width="12" height="12" rx="2" /><rect x="9.5" y="9.5" width="5" height="5" rx="1" /><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" /></>),
-  pulse: ic(<path d="M3 12h4l2-5.5 4 11 2-5.5h6" />),
-  eth: ic(<><path d="M5 4.5h14v10.5h-3V19H8v-4H5z" /><path d="M9 8v2.5M12 8v2.5M15 8v2.5" /></>),
-  fiber: ic(<><circle cx="6.5" cy="12" r="3" /><circle cx="17.5" cy="12" r="3" /><path d="M9.5 12h5" /></>),
-  radio: ic(<><rect x="7.5" y="9" width="9" height="12" rx="1.5" /><path d="M10.5 13h3M10.5 16h3" /><path d="M9 6a4.5 4.5 0 0 1 6 0M6.5 3.5a8 8 0 0 1 11 0" /></>),
-  hub: ic(<><rect x="3" y="7" width="18" height="7" rx="1.5" /><path d="M7 10.5h.01M10 10.5h.01" /><path d="M7 14v3.5M12 14v3.5M17 14v3.5" /><circle cx="7" cy="19.5" r="1.3" /><circle cx="12" cy="19.5" r="1.3" /><circle cx="17" cy="19.5" r="1.3" /></>),
-  dot: ic(<><circle cx="12" cy="12" r="3" /><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4" /></>),
-  sector: ic(<><path d="M12 13L5.6 6.6a9 9 0 0 1 12.8 0z" /><path d="M12 13v8" /></>),
-  wave: ic(<path d="M2.5 12c1.6-4 3.2-4 4.8 0s3.2 4 4.8 0 3.2-4 4.8 0 3.2 4 4.6 0" />),
-  hex: ic(<><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" /><circle cx="12" cy="12" r="2.2" /></>),
-  hexnr: ic(<><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" /><path d="M12 7.5l3.9 2.25v4.5L12 16.5l-3.9-2.25v-4.5z" /></>),
-}
-const KIND_ICON: Record<string, string> = {
-  mme: 'core', amf: 'core', x2: 'tower', x2nr: 'tower', xn: 'tower', ntp: 'clock', sync: 'satellite',
-  router: 'router', sctp: 'link', ipv4: 'globe', ipv6: 'globe', route: 'route', interface: 'iface', vlan: 'tag', lagport: 'tag', bridge: 'tag',
-  baseband: 'bbu', enodeb: 'cpu', gnbdu: 'cpu', gnbcucp: 'cpu', gnbcuup: 'cpu', nodeb: 'cpu', bts: 'cpu', clock: 'pulse',
-  tnport: 'eth', syncport: 'pulse', riport: 'fiber', radio: 'radio', iru: 'hub', radiodot: 'dot', sector: 'sector',
-  carrier: 'wave', nrcarrier: 'wave', lte: 'hex', nr: 'hexnr', cellgroup: 'hex', placeholder: 'hex',
-}
-const KindIcon = ({ kind, size }: { kind: string; size?: number }) => {
-  const C = TI[KIND_ICON[kind] || 'cpu']
-  return <C size={size} />
-}
-
-const toneWord = (t: Tone) => (t === 'good' ? 'OK' : t === 'warning' ? 'Warning' : t === 'critical' ? 'Fault' : 'Configured')
 function ToneIcon({ tone, status }: { tone: Tone; status?: string }) {
   if (status === 'Locked' || status === 'Cell locked') return <I.lock />
   if (tone === 'good') return <I.checkCircle />
@@ -138,6 +100,9 @@ export default function Topology() {
   const pickVariant = (id: string) => { setVariantId(id); localStorage.setItem(LAYOUT_KEY, id) }
   useEffect(() => { localStorage.removeItem('topo.variant') }, [])  // the old key was saved on every visit
   const variant = variantById(variantId)
+  // the context menu (right-click, long press, Context Menu key): one at a time, its dialogs outlive it
+  const [menu, setMenu] = useState<MenuReq | null>(null)
+  const closeMenu = (restore: boolean) => { const r = menu; setMenu(null); if (restore) r?.restore?.() }
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 15000); return () => clearInterval(t) }, [])
 
@@ -177,15 +142,19 @@ export default function Topology() {
         {data && !data.nodes.length && <div className="tp-loading muted">The MO index is not ready yet; the topology appears once the node has been read.</div>}
         {data && data.nodes.length > 0 && (
           table
-            ? <TopologyTable g={data} expanded={expanded} onOpen={(dn) => nav(`/config?dn=${encodeURIComponent(dn)}`)} />
-            : <Diagram g={data} expanded={expanded} variant={variant} onOpen={(dn) => nav(`/config?dn=${encodeURIComponent(dn)}`)} />
+            ? <TopologyTable g={data} expanded={expanded} onOpen={(dn) => nav(`/config?dn=${encodeURIComponent(dn)}`)} onMenu={setMenu} />
+            : <Diagram g={data} expanded={expanded} variant={variant} onOpen={(dn) => nav(`/config?dn=${encodeURIComponent(dn)}`)} menuId={menu?.id ?? null} onMenu={setMenu} />
         )}
       </div>
+      <TopoMenuHost req={menu} onClose={closeMenu} reload={g.reload} />
     </section>
   )
 }
 
-function Diagram({ g, expanded, variant, onOpen }: { g: Graph; expanded: boolean; variant: LayoutVariant; onOpen: (dn: string) => void }) {
+function Diagram({ g, expanded, variant, onOpen, menuId, onMenu }: {
+  g: Graph; expanded: boolean; variant: LayoutVariant; onOpen: (dn: string) => void
+  menuId: string | null; onMenu: (r: MenuReq) => void
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
@@ -215,8 +184,107 @@ function Diagram({ g, expanded, variant, onOpen }: { g: Graph; expanded: boolean
   const lay = useMemo(() => (width ? variant.layout(g, view, width - 2) : null), [g, view, width, fontGen, variant])
   const [hover, setHover] = useState<string | null>(null)
   const [focus, setFocus] = useState<string | null>(null)
+  // a keyboard-opened menu gives focus back to its element: that element shows no tooltip until focus or the
+  // pointer moves on (tooltips always close when a menu opens)
+  const quiet = useRef<string | null>(null)
+  const onHover = (id: string | null) => { setHover(id); if (id && id !== quiet.current) quiet.current = null }
+  const onFocusId = (id: string | null) => { setFocus(id); if (id !== quiet.current) quiet.current = null }
   const active = hover ?? focus
-  const hl = useMemo(() => (active && view.byId.has(active) ? pathOf(view, active) : null), [active, view])
+  // while a menu is open its element's path stays lit; no tooltip
+  const hlId = menuId && view.byId.has(menuId) ? menuId : active
+  const hl = useMemo(() => (hlId && view.byId.has(hlId) ? pathOf(view, hlId) : null), [hlId, view])
+  const tipId = !menuId && active && active !== quiet.current ? active : null
+
+  // ---- context menu: right-click, long press (touch / pen) and the Context Menu key / Shift+F10, delegated from
+  // the canvas to whatever carries data-tpm (card heads, rows, baseband port LEDs, "+N more", link lines)
+  const canvas = useRef<HTMLDivElement>(null)
+  const lastOpen = useRef<{ id: string; t: number; how: MenuHow }>({ id: '', t: 0, how: 'mouse' })
+  const press = useRef<{ x: number; y: number; timer: number; fired?: boolean } | null>(null)
+  const noClickUntil = useRef(0)
+  useEffect(() => () => { if (press.current) clearTimeout(press.current.timer) }, [])
+  const linksOf = (id: string): MenuLink[] => {
+    const n = view.byId.get(id)
+    if (!n) return []
+    const row = !!n.parent && view.byId.has(n.parent)
+    return view.links.filter((l) => l.from === id || l.to === id || (!row && (view.unit(l.from) === id || view.unit(l.to) === id)))
+      .map((l) => ({ link: l, from: view.byId.get(l.from)!, to: view.byId.get(l.to)! })).filter((x) => x.from && x.to)
+  }
+  const openMenu = (t: HTMLElement | SVGElement, how: MenuHow, x?: number, y?: number) => {
+    const id = t.dataset.tpm
+    if (!id) return
+    lastOpen.current = { id, t: Date.now(), how }
+    const r = t.getBoundingClientRect()
+    const at = how === 'keyboard' || x == null || y == null ? { x: r.left + Math.min(28, r.width / 2), y: r.bottom + 4 } : { x, y }
+    setHover(null)
+    const restore = () => {
+      quiet.current = id
+      canvas.current?.querySelector<HTMLElement>(`[data-tpm="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
+    }
+    if (id.startsWith('L:')) {
+      const l = view.links.find((k) => k.id === id.slice(2))
+      const from = l && view.byId.get(l.from), to = l && view.byId.get(l.to)
+      if (l && from && to) onMenu({ id, how, ...at, link: { link: l, from, to } })
+      return
+    }
+    const n = view.byId.get(id)
+    if (!n) return
+    const group = n.kind === 'cellgroup' ? { open: openGroups.has(n.id), toggle: () => toggle(n.id) } : undefined
+    onMenu({ id, how, ...at, node: n, links: linksOf(id), group, restore })
+  }
+  // the menu's task list takes the server a few seconds: start reading it when the pointer or focus reaches the diagram
+  const warmed = useRef(false)
+  const warm = () => { if (!warmed.current) { warmed.current = true; taskCatalog() } }
+  const menuTarget = (e: { target: EventTarget | null }) => (e.target as Element | null)?.closest?.('[data-tpm]') as HTMLElement | SVGElement | null
+  const onCtx = (e: React.MouseEvent) => {
+    const t = menuTarget(e)
+    if (!t) return
+    e.preventDefault()
+    const r = t.getBoundingClientRect()
+    // a contextmenu from the keyboard (Context Menu key, Shift+F10) has no pointer position on the element
+    const kb = (e.clientX === 0 && e.clientY === 0) || e.clientX < r.left - 10 || e.clientX > r.right + 10 || e.clientY < r.top - 10 || e.clientY > r.bottom + 10
+    // the same gesture already opened it: a long press and the Context Menu key / Shift+F10 also fire contextmenu
+    const last = lastOpen.current
+    if (last.id === t.dataset.tpm && last.how !== 'mouse' && Date.now() - last.t < 1500) return
+    // the browser's own long-press contextmenu came before our timer: that press has opened the menu now, so the
+    // timer must not open it again and the lift must not count as a tap
+    const p = press.current
+    if (p && !p.fired) { clearTimeout(p.timer); p.fired = true; noClickUntil.current = Date.now() + 5000 }
+    openMenu(t, kb ? 'keyboard' : (e.nativeEvent as PointerEvent).pointerType === 'touch' ? 'touch' : 'mouse', e.clientX, e.clientY)
+  }
+  const cancelPress = () => {
+    const p = press.current
+    if (!p) return
+    clearTimeout(p.timer)
+    // the finger lifts after a long press: the tap that follows must not also open the element
+    if (p.fired) noClickUntil.current = Date.now() + 600
+    press.current = null
+  }
+  const onPressStart = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' || !e.isPrimary) return
+    // touch adjustment can hand the press to a neighbour (a card's row box next to where a line starts): fall back
+    // to what is exactly under the finger
+    const t = menuTarget(e) || menuTarget({ target: document.elementFromPoint(e.clientX, e.clientY) })
+    cancelPress()
+    if (!t) return
+    const x = e.clientX, y = e.clientY
+    const p = { x, y, fired: false, timer: 0 }
+    p.timer = window.setTimeout(() => { p.fired = true; noClickUntil.current = Date.now() + 5000; openMenu(t, 'touch', x, y) }, 500)
+    press.current = p
+  }
+  const onPressMove = (e: React.PointerEvent) => { const p = press.current; if (p && !p.fired && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) { clearTimeout(p.timer); press.current = null } }
+  // the tap that ends a long press must not also open the element
+  const onClickCapture = (e: React.MouseEvent) => { if (Date.now() < noClickUntil.current) { e.preventDefault(); e.stopPropagation(); noClickUntil.current = 0 } }
+  // a right-click (or Ctrl+click on a Mac) must not focus the element: focusing a card that is partly outside the
+  // scrolled stage scrolls it into view, and that scroll would close the menu it is opening
+  const onMouseDown = (e: React.MouseEvent) => { if ((e.button === 2 || e.ctrlKey) && menuTarget(e)) e.preventDefault() }
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return
+    const t = menuTarget(e)
+    if (!t) return
+    e.preventDefault()
+    e.stopPropagation()
+    openMenu(t, 'keyboard')
+  }
 
   // briefly pulse nodes whose state changed since the previous fetch
   const prev = useRef<Map<string, string> | null>(null)
@@ -248,8 +316,11 @@ function Diagram({ g, expanded, variant, onOpen }: { g: Graph; expanded: boolean
       <div className="tp-stage-wrap" ref={ref}>
         {lay && (
           <div className="tp-stage" style={{ width: lay.width * lay.scale, height: lay.height * lay.scale }}>
-            <div className={`tp-canvas v-${variant.id} ${lay.cls || ''} ${hl ? 'has-hl' : ''}`} data-variant={variant.id}
-              style={{ width: lay.width, height: lay.height, transform: lay.scale !== 1 ? `scale(${lay.scale})` : undefined }}>
+            <div ref={canvas} className={`tp-canvas v-${variant.id} ${lay.cls || ''} ${hl ? 'has-hl' : ''}`} data-variant={variant.id}
+              style={{ width: lay.width, height: lay.height, transform: lay.scale !== 1 ? `scale(${lay.scale})` : undefined, ...({ '--tp-scale': lay.scale } as React.CSSProperties) }}
+              onContextMenu={onCtx} onKeyDown={onMenuKey} onClickCapture={onClickCapture} onMouseDown={onMouseDown}
+              onPointerDown={onPressStart} onPointerMove={onPressMove} onPointerUp={cancelPress} onPointerCancel={cancelPress} onPointerLeave={cancelPress}
+              onPointerEnter={warm} onFocus={warm}>
               {lay.layers.map((L) => (
                 <div key={L.id} className={`tp-lane ${L.y != null ? 'band' : ''}`} aria-hidden="true"
                   style={L.y != null ? { left: L.x, top: L.y, width: L.w, height: L.h } : { left: L.x - 12, width: L.w + 24, height: lay.height - 12 }}>
@@ -267,6 +338,7 @@ function Diagram({ g, expanded, variant, onOpen }: { g: Graph; expanded: boolean
                       {p.link.tone === 'good' && <path className="tp-flow" d={p.d} />}
                       <circle className="tp-port" cx={p.a[0]} cy={p.a[1]} r={3} />
                       <circle className="tp-port" cx={p.b[0]} cy={p.b[1]} r={3} />
+                      <path className="tp-hitline" d={p.d} data-tpm={`L:${p.link.id}`} />
                     </g>
                   )
                 })}
@@ -275,14 +347,14 @@ function Diagram({ g, expanded, variant, onOpen }: { g: Graph; expanded: boolean
                 <div key={p.link.id} className={`tp-elabel t-${p.link.tone}`} style={{ left: p.mid[0], top: p.mid[1], maxWidth: p.gap - 12 }} aria-hidden="true">{p.link.label}</div>
               ))}
               {Array.from(lay.boxes.values()).filter((b) => !b.dummy && b.node).map((b) => (
-                <CardBox key={b.id} b={b} active={active} dimmed={dimmed} changed={changed}
-                  onHover={setHover} onFocus={setFocus} onOpen={open} onKey={key} onToggle={toggle} />
+                <CardBox key={b.id} b={b} active={hlId} dimmed={dimmed} changed={changed}
+                  onHover={onHover} onFocus={onFocusId} onOpen={open} onKey={key} onToggle={toggle} />
               ))}
             </div>
           </div>
         )}
       </div>
-      {active && lay && <Tip view={view} id={active} />}
+      {tipId && lay && <Tip view={view} id={tipId} />}
       <Legend />
       <SrSummary g={g} view={view} />
     </div>
@@ -303,7 +375,7 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
   if (n.kind === 'placeholder') {
     return (
       <div className="tp-card k-placeholder t-neutral" style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }} role="note" aria-label={`${n.label}. ${n.sub}`}>
-        <div className="tp-hit">
+        <div className="tp-hit" data-tpm={n.id}>
           <div className="tp-l1"><span className="tp-ic"><KindIcon kind="lte" size={15} /></span><span className="tp-label">{n.label}</span></div>
           <div className="tp-sub">{n.sub}</div>
         </div>
@@ -314,7 +386,7 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
     <div className={`tp-card k-${n.kind} t-${n.tone} ${b.dense ? 'dense' : ''} ${b.rows.length ? 'has-rows' : ''} ${dimmed(n.id) ? 'dim' : ''} ${active === n.id ? 'active' : ''} ${changed.has(n.id) ? 'pulse' : ''}`}
       style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }}
       onPointerEnter={() => onHover(n.id)} onPointerLeave={() => onHover(null)}>
-      <div className="tp-hit" data-tp={n.id} role="button" tabIndex={0} aria-label={aria(n)} onClick={() => onOpen(n)} onKeyDown={onKey(n)}
+      <div className="tp-hit" data-tp={n.id} data-tpm={n.id} role="button" tabIndex={0} aria-label={aria(n)} aria-description={MENU_HINT} onClick={() => onOpen(n)} onKeyDown={onKey(n)}
         onFocus={() => onFocus(n.id)} onBlur={() => onFocus(null)} style={{ height: b.headH }}>
         <div className="tp-l1">
           <span className="tp-ic"><KindIcon kind={n.kind} size={15} /></span>
@@ -339,7 +411,7 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
                 <span key={k} className="tp-pgrp">
                   <b>{gname}</b>
                   {ps.map((p) => (
-                    <span key={p.id} className={`tp-portled t-${p.tone} ${p.status === 'Unused' ? 'unused' : ''}`} title={`${p.meta} ${p.label}: ${p.status}`}>
+                    <span key={p.id} data-tpm={p.id} className={`tp-portled t-${p.tone} ${p.status === 'Unused' ? 'unused' : ''}`} title={`${p.meta} ${p.label}: ${p.status}`}>
                       <i />{k === 'syncport' ? '' : p.label.replace(/^TN_?/, '')}
                     </span>
                   ))}
@@ -363,7 +435,7 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
             if (x.kind === 'more') {
               const less = x.label === 'Show fewer'
               return (
-                <button key={x.id} type="button" className="tp-more" style={{ height: r.h, ...place }} aria-expanded={less}
+                <button key={x.id} type="button" className="tp-more" data-tpm={n.id} style={{ height: r.h, ...place }} aria-expanded={less}
                   onClick={(e) => { e.stopPropagation(); onToggle(n.id) }} onPointerEnter={() => onHover(n.id)}>
                   <I.down style={less ? { transform: 'rotate(180deg)' } : undefined} />{x.label}
                 </button>
@@ -379,8 +451,8 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
             const need = textW(x.label, 500, 12, 'sans') + tags.reduce((a, t) => a + 5 + 8 + textW(t, 600, 8.5, 'mono') + t.length * 0.35, 0)
             const inline = need <= room
             return (
-              <div key={x.id} data-tp={x.id} className={`tp-row k-${x.kind} t-${x.tone} ${dimmed(x.id) ? 'dim' : ''} ${active === x.id ? 'active' : ''} ${changed.has(x.id) ? 'pulse' : ''}`}
-                style={{ height: r.h, ...place }} role="button" tabIndex={0} aria-label={aria(x)}
+              <div key={x.id} data-tp={x.id} data-tpm={x.id} className={`tp-row k-${x.kind} t-${x.tone} ${dimmed(x.id) ? 'dim' : ''} ${active === x.id ? 'active' : ''} ${changed.has(x.id) ? 'pulse' : ''}`}
+                style={{ height: r.h, ...place }} role="button" tabIndex={0} aria-label={aria(x)} aria-description={MENU_HINT}
                 onClick={(e) => { e.stopPropagation(); onOpen(x) }} onKeyDown={onKey(x)}
                 onPointerEnter={() => onHover(x.id)} onPointerLeave={() => onHover(n.id)}
                 onFocus={() => onFocus(x.id)} onBlur={() => onFocus(null)}>
@@ -483,7 +555,7 @@ function Tip({ view, id }: { view: View; id: string }) {
             ))}
           </div>
         )}
-        {n.dn && <div className="tp-tip-foot">Click or press Enter to open in Configuration</div>}
+        {n.dn && <div className="tp-tip-foot">Click or Enter: open in Configuration · right-click, Shift+F10 or long press: actions</div>}
       </div>,
       document.body,
     )
@@ -504,7 +576,7 @@ function Legend() {
       {item('critical', 'Disabled or failed')}
       {item('neutral', 'Configured, no live state')}
       <span className="tp-lg"><span className="tp-alarm static t-warning"><I.alertTri />1</span>Active alarms on the object</span>
-      <span className="tp-lg faint">Hover to trace a path · click to open in Configuration</span>
+      <span className="tp-lg faint">Hover to trace a path · click to open in Configuration · right-click or long press for actions</span>
     </div>
   )
 }
@@ -543,8 +615,18 @@ function SrSummary({ g, view }: { g: Graph; view: View }) {
   )
 }
 
-function TopologyTable({ g, expanded, onOpen }: { g: Graph; expanded: boolean; onOpen: (dn: string) => void }) {
+function TopologyTable({ g, expanded, onOpen, onMenu }: { g: Graph; expanded: boolean; onOpen: (dn: string) => void; onMenu: (r: MenuReq) => void }) {
   const view = useMemo(() => buildView(g, expanded, new Set(), false), [g, expanded])
+  // the same context menu as the diagram, on the object rows (right-click, Context Menu key / Shift+F10 on the name)
+  const last = useRef({ id: '', t: 0 })
+  const menuFor = (n: GNode, tr: HTMLElement, how: MenuHow, x?: number, y?: number) => {
+    if (last.current.id === n.id && Date.now() - last.current.t < 900) return
+    last.current = { id: n.id, t: Date.now() }
+    const r = tr.getBoundingClientRect()
+    const links: MenuLink[] = view.links.filter((l) => l.from === n.id || l.to === n.id)
+      .map((l) => ({ link: l, from: view.byId.get(l.from)!, to: view.byId.get(l.to)! })).filter((l) => l.from && l.to)
+    onMenu({ id: n.id, how, x: x ?? r.left + 24, y: y ?? r.bottom, node: n, links, restore: () => tr.querySelector<HTMLElement>('a')?.focus() })
+  }
   const layer = (n: GNode) => g.layers.find((l) => l.id === n.layer)?.label || ''
   // layer by layer, each card followed by its rows
   const shown = [...view.cards].filter((c) => c.kind !== 'placeholder').sort((a, b) => a.layer - b.layer)
@@ -558,7 +640,14 @@ function TopologyTable({ g, expanded, onOpen }: { g: Graph; expanded: boolean; o
           <thead><tr><th>Layer</th><th>Object</th><th>Type</th><th>Detail</th><th>Status</th><th>Alarms</th></tr></thead>
           <tbody>
             {shown.map((n) => (
-              <tr key={n.id} className={n.dn ? 'clickable' : ''} onClick={() => n.dn && onOpen(n.dn)}>
+              <tr key={n.id} className={n.dn ? 'clickable' : ''} onClick={() => n.dn && onOpen(n.dn)}
+                onMouseDown={(e) => { if (e.button === 2 || e.ctrlKey) e.preventDefault() }}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  const kb = e.clientX === 0 && e.clientY === 0
+                  menuFor(n, e.currentTarget, kb ? 'keyboard' : 'mouse', kb ? undefined : e.clientX, kb ? undefined : e.clientY)
+                }}
+                onKeyDown={(e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); menuFor(n, e.currentTarget, 'keyboard') } }}>
                 <td className="muted small">{layer(n)}</td>
                 <td>
                   {n.parent && <span className="faint">{name(n.parent)} › </span>}
