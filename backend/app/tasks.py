@@ -141,6 +141,8 @@ def _plmn(p: Any) -> str:
     if not isinstance(p, dict):
         return "—"
     mcc, mnc, ln = p.get("mcc"), p.get("mnc"), p.get("mncLength")
+    if isinstance(mnc, str):   # NR PLMNId: strings that keep the MNC's leading zero
+        return f"{mcc}-{mnc}"
     try:
         return f"{int(mcc):03d}-{int(mnc):0{int(ln or 2)}d}"
     except (TypeError, ValueError):

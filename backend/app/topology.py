@@ -158,6 +158,8 @@ def _plmn(p: Any) -> str:
     if not isinstance(p, dict) or p.get("mcc") is None:
         return ""
     mnc = p.get("mnc")
+    if isinstance(mnc, str):   # GNBDU / GNBCUCP / GNBCUUP PLMNId: strings that keep the MNC's leading zero
+        return f"{p['mcc']}-{mnc}"
     ln = p.get("mncLength") or (3 if (mnc or 0) > 99 else 2)
     try:
         return f"{int(p['mcc']):03d}-{int(mnc):0{int(ln)}d}"
@@ -707,13 +709,18 @@ class _Builder:
         if not tps or not row:
             return
         items = []
+        own_gnb = {self.a(d).get("gNBId") for d in self.by.get("GNBCUCPFunction", [])} - {None}
         for tp in tps:
             a = self.a(tp)
             ext = self.a(_parent(tp))
             pid = ext.get(idattr) if ext.get(idattr) is not None else ext.get("gNBId")
             name = ext.get("userLabel") or (f"{word} {pid}" if pid is not None else f"{word} {_rdn(_parent(tp) or tp)[1]}")
             ip = a.get("usedIpAddress") or a.get("ipAddress") or a.get("ipv4Address") or a.get("ipv6Address") or ""
-            items.append((tp, a, name, ip if ip not in ("0.0.0.0", "::") else ""))
+            ip = ip if ip not in ("0.0.0.0", "::") else ""
+            if cls == "TermPointToGNB" and pid in own_gnb:
+                # EN-DC to this node's own gNodeB: the LTE side models it as an external one
+                ip = " · ".join(x for x in ("this node", ip) if x)
+            items.append((tp, a, name, ip))
         if len(items) > AGGREGATE_PEERS:
             tones = [tone_of(a)[0] for _, a, _, _ in items]
             up = sum(1 for _, a, _, _ in items if a.get("operationalState") == "ENABLED")
