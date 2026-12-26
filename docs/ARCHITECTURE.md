@@ -62,6 +62,22 @@ all generated from it, so every class the node supports is reachable without per
 Quick operations (lock/unlock, feature activation) commit immediately after a confirmation;
 service-affecting actions (restart, restore, activate, delete) require typing the action name.
 
+### Simulation mode (development only)
+
+Setting `EEM_SIMULATE` to a JSON file of extra MOs (`{"mos": {dn: attributes}}`) merges them into the index as if
+the node had them, for example a 5G site on a node without one (`tools/sim/nr_site.py` writes one). While it is
+set, nothing but reads reaches the node:
+
+- every simulated MO is checked against the node's model when it loads (class path, attribute names, mandatory
+  attributes, value encoding); problems appear under `/api/status` → `simulation.errors`;
+- commits, task runs, undo and actions get the node's checks (the model; plus already exists, missing parent,
+  references to MOs that do not exist, deleting an MO something still refers to), are applied to an in-memory copy
+  and journaled as `[simulated]`; task runs skip the node backup;
+- the NETCONF session pool refuses every RPC other than `get` / `get-config` as a second guard;
+- the top bar shows a **Simulation** badge. Snapshots keep the real node only; a restart resets the copy.
+
+Never set it on a production instance.
+
 ### Sessions and authentication
 
 There are no manager accounts. Signing in to a device checks the user's credentials against the
@@ -109,6 +125,9 @@ backend/app/          FastAPI application
   node.py             reads, writes, MO index, snapshots
   notify.py           NETCONF notification subscription
   pm.py               ROP collection, parsing, KPIs
+  nr.py               NR facts: NR-ARFCN and channel raster, bands, bandwidths, the radios' NR bands
+  tasks*.py           guided tasks (wizards); tasks_ran / tasks_nr_* for the radio network and NR
+  cfgfiles.py         configuration files: import to the changeset, export
   topology.py         configuration diagram for the Overview page
   mograph.py          whole-tree MO graph
   backups.py          node backups, vault, policy, manager self-backup
@@ -125,6 +144,6 @@ frontend/src/         React + TypeScript (Vite)
 deploy/
   prometheus/         prometheus.yml and the backfill-importing entrypoint
   grafana/            provisioning, generated dashboards, gen_dashboards.py
-tools/                brand asset build and documentation screenshots (Node, dev only)
+tools/                brand asset build, documentation screenshots, simulation overlays (dev only)
 docs/                 documentation, product page (GitHub Pages), brand assets, screenshots
 ```
