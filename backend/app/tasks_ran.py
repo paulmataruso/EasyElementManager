@@ -1326,6 +1326,10 @@ class Endc(RanTask):
             AF(c, qs, "smtcOffset", "smtcOff", "SMTC offset", _model_default(c, qs, "smtcOffset"), group="nrf", show_if=ext_sh),
             AF(c, qs, "smtcDuration", "smtcDur", "SMTC duration", _model_default(c, qs, "smtcDuration"), group="nrf", show_if=ext_sh),
         ]
+        if lg:   # the gNodeB on this node has no X2 local SCTP endpoint yet: pick or create it here (nr-b)
+            from .tasks_nr_net import lse_of, sctp_fields
+            if not lse_of(c, "X2"):
+                out += sctp_fields(c, "X2", "x2", "gnb", show={"key": "mode", "eq": "local"})
         for i in range(1, NR_SLOTS + 1):
             g, sh = f"n{i}", _slot_show("n", i, "mode", "external")
             out += [AF(c, qx, "localCellId", f"n{i}.cellId", "NR cell ID", None, group=g, show_if=sh, required=i == 1,
@@ -1361,9 +1365,16 @@ class Endc(RanTask):
                 p.err(f"{short(lg['cu'])} has no gNBId / pLMNId.", "mode")
                 return
             if not ip:
-                p.err("The gNodeB's CU-CP has no X2 local SCTP endpoint with an address (EndpointResource / LocalSctpEndpoint "
-                      "with interfaceUsed X2): add it with the NR wizard first.", "mode")
-                return
+                from .tasks_nr_net import addr_ip, ensure_lse, lse_of
+                if lse_of(c, "X2"):
+                    p.err(f"{short(lse_of(c, 'X2'))} has no SCTP endpoint with an IPv4 address: fix it first.", "mode")
+                    return
+                # the gNodeB's X2 local endpoint is a prerequisite: created in a phase of its own before the LTE side (nr-b)
+                p.phase("prepare", "Create the gNodeB's X2 local endpoint first", role="prepare")
+                _lse, addr = ensure_lse(c, p, Rel(c, p, "prepare"), v, "X2", "x2")
+                ip = addr_ip(c, addr)
+                if not _lse or not ip or p.errors:
+                    return
             for x in lg["cells"]:
                 if not x["ssb"] or not x["scs"] or x["cid"] is None or x["pci"] is None:
                     p.warn(f"{short(x['dn'])} has no SSB frequency, SSB subcarrier spacing, cellLocalId or nRPCI yet (unlocked "
@@ -1606,7 +1617,11 @@ class Endc(RanTask):
                    "connections).")
             p.raise_to("service")
         # 6) the feature, then the X2 link up
-        if v.bool("unlock", True) and (tp not in c.mos or c.a(tp).get("administrativeState") != "UNLOCKED") and not p.locks:
+        if v.bool("unlock", True) and tp not in c.mos and not p.locks:
+            # created here: unlocked without a diff "set", so undo does not expect the old state on an MO it deletes (nr-b)
+            from .tasks_nr_net import unlock_new
+            unlock_new(p, tp, f"EN-DC X2 link to gNB {gnb_id}", "Bring the EN-DC X2 link up")
+        elif v.bool("unlock", True) and c.a(tp).get("administrativeState") != "UNLOCKED" and not p.locks:
             p.phase("services", "Bring the EN-DC X2 link up", role="services")
             p.set(tp, {"administrativeState": "UNLOCKED"}, {"administrativeState": c.a(tp).get("administrativeState") or "LOCKED"},
                   label=f"EN-DC X2 link to gNB {gnb_id}", phase="services")

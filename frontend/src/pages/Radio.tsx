@@ -2,12 +2,14 @@ import React, { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, q, Row } from '../api'
 import { I } from '../icons'
-import { useEvents } from '../store'
+import { useEvents, useStatus } from '../store'
 import { Card, ErrorBox, Spinner, Tabs, useAsync } from '../components/ui'
 import { ActionButtons, Col, MoTable } from '../components/Mo'
 import { LockButtons } from '../components/Quick'
 import { ValueView } from '../components/Value'
 import NrWizard, { NrLicencePanel } from '../components/NrWizard'
+import NrNeighbours from '../components/nr/NrNeighbours'
+import NrLinks from '../components/nr/NrLinks'
 import '../styles/nr.css'
 
 // ------------------------------------------------------------------ renderers
@@ -51,7 +53,8 @@ const avail = { attr: 'availabilityStatus', label: 'Availability' }
 // ------------------------------------------------------------------ table specs
 type TSpec = { cls: string; title: string; cols: Col[]; lock?: boolean; actions?: boolean | string[]; note?: React.ReactNode }
 type Section = { title?: string; hint?: string; nr?: boolean; tables: TSpec[] }
-type TabSpec = { id: string; label: string; nr?: boolean; sections: Section[] }
+/** view: a summary component instead of class tables; count: the classes its tab badge counts */
+type TabSpec = { id: string; label: string; nr?: boolean; sections: Section[]; view?: React.ComponentType; count?: string[] }
 
 const LTE_FDD: TSpec = { cls: 'Lrat:EUtranCellFDD', title: 'LTE FDD cells', lock: true, actions: true, cols: [
   adm, op, avail,
@@ -203,6 +206,10 @@ const TABS: TabSpec[] = [
       ] },
     ] },
   ] },
+  { id: 'nrnbr', label: 'NR neighbours', nr: true, sections: [], view: NrNeighbours,
+    count: ['GNBCUCP:NRCellRelation', 'GNBCUCP:EUtranCellRelation', 'Lrat:GUtranCellRelation'] },
+  { id: 'nrlinks', label: 'NR links', nr: true, sections: [], view: NrLinks,
+    count: ['GNBCUCP:TermPointToAmf', 'GNBDU:TermPointToGNBCUCP', 'GNBCUCP:TermPointToGNodeB', 'GNBCUCP:TermPointToENodeB', 'Lrat:TermPointToGNB'] },
   { id: 'endc', label: 'EN-DC (LTE side)', sections: [
     { title: 'eNodeB EN-DC settings', hint: 'EN-DC (NSA): the LTE cell is the anchor, the NR cell adds capacity through X2', tables: [
       { cls: 'Lrat:ENodeBFunction', title: 'eNodeB EN-DC parameters', cols: [
@@ -249,7 +256,7 @@ const TABS: TabSpec[] = [
 ]
 
 const GNB_FUNCS = ['GNBDU:GNBDUFunction', 'GNBCUCP:GNBCUCPFunction', 'GNBCUUP:GNBCUUPFunction']
-const ALL_CLASSES = Array.from(new Set([...GNB_FUNCS, ...TABS.flatMap((t) => t.sections.flatMap((s) => s.tables.map((x) => x.cls)))]))
+const ALL_CLASSES = Array.from(new Set([...GNB_FUNCS, ...TABS.flatMap((t) => [...t.sections.flatMap((s) => s.tables.map((x) => x.cls)), ...(t.count || [])])]))
 const simple = (cls: string) => cls.slice(cls.indexOf(':') + 1)
 
 /** Instance counts per (qualified) class, from the MO index: no node access. */
@@ -274,7 +281,7 @@ export default function Radio() {
   const tabCount = (t: TabSpec) => {
     const seen = new Set<string>()
     let n = 0
-    for (const s of t.sections) for (const x of s.tables) if (!seen.has(x.cls)) { seen.add(x.cls); n += Math.max(0, c[x.cls] || 0) }
+    for (const cls of [...t.sections.flatMap((s) => s.tables.map((x) => x.cls)), ...(t.count || [])]) if (!seen.has(cls)) { seen.add(cls); n += Math.max(0, c[cls] || 0) }
     return n
   }
   const openWizard = () => setWizard(true)
@@ -294,7 +301,7 @@ export default function Radio() {
       </Card>
       {counts.error && <ErrorBox error={counts.error} onRetry={counts.reload} />}
       {!counts.data && !counts.error && <Spinner label="Reading the MO index…" />}
-      {counts.data && (cur.nr && !nrDeployed ? <NrEmpty tab={cur} onDeploy={openWizard} /> : (
+      {counts.data && (cur.nr && !nrDeployed ? <NrEmpty tab={cur} onDeploy={openWizard} /> : cur.view ? <cur.view /> : (
         <div className="stack">
           {cur.sections.map((s, i) => (
             <SectionView key={i} s={s} counts={c} nrDeployed={nrDeployed} onDeploy={openWizard} />
@@ -344,10 +351,12 @@ const SectionHead = ({ title, hint }: { title: string; hint?: string }) => (
 
 function ClassTable({ t }: { t: TSpec }) {
   const qualified = t.cls.includes(':')
+  // in simulation mode the simulated MOs exist only in the index: a live read would ask the node, which has none of them
+  const { status } = useStatus()
   return (
     <div className="stack" style={{ gap: 6 }}>
       {t.note}
-      <MoTable cls={t.cls} title={t.title} cols={t.cols} idLabel={simple(t.cls)} empty={`No ${simple(t.cls)} instances on this node`}
+      <MoTable cls={t.cls} title={t.title} cols={t.cols} idLabel={simple(t.cls)} empty={`No ${simple(t.cls)} instances on this node`} live={!status?.simulation}
         // the backend resolves a qualified class without instances by its simple name: keep only rows of this MIM
         filter={qualified ? (r) => !(r as any).q || (r as any).q === t.cls : undefined}
         rowActions={t.lock || t.actions ? (r, reload) => (
@@ -361,7 +370,7 @@ function ClassTable({ t }: { t: TSpec }) {
 }
 
 function NrEmpty({ tab, onDeploy }: { tab: TabSpec; onDeploy: () => void }) {
-  const classes = tab.sections.flatMap((s) => s.tables.map((t) => t.title))
+  const classes = tab.view ? (tab.count || []).map(simple) : tab.sections.flatMap((s) => s.tables.map((t) => t.title))
   return (
     <Card>
       <div className="nr-empty">
