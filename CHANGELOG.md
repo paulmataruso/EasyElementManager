@@ -6,25 +6,58 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-26
+
+5G (NR) configuration support: the manager can now create, change, import, export and remove everything a 5G site
+needs. A node still needs an NR licence before a gNodeB carries traffic; the tasks and the wizard show the licences
+and features each change needs.
+
 ### Added
 
-- **NR deployment wizard: the gNodeB's own address, inline.** Every address list offers *New address on
-  an interface…*, which plans an AddressIPv4 created with the rest of the deployment (checked for format,
-  duplicates and subnet). EN-DC on a node with one address no longer means leaving the wizard: the eNodeB
-  dials a gNodeB on X2AP port 36422, which its own endpoint already binds. Checks can carry a one-click fix:
-  an endpoint that peers dial moves to a new address, and one that dials out takes the next free port.
-- **Simulation mode** (development only): `EEM_SIMULATE` names a file of extra MOs (for example a 5G
-  site from `tools/sim/nr_site.py`) merged into the index as if the node had them. Commits, tasks, undo
-  and actions are checked like the node would and applied to an in-memory copy; nothing but reads
-  reaches the node. See docs/ARCHITECTURE.md.
+- **5G cell tasks** (NR cells, 16): lock / unlock / shut down, name, NR-ARFCN, bandwidth, power, SSB (frequency,
+  periodicity, measurement window), subcarrier spacing, TDD slot pattern and LTE coexistence, cell range, 256-QAM,
+  cell id, cell PLMNs, gNodeB PLMN, PCI, TAC and gNodeB id. Bands, rasters, SSB positions and lock needs come from
+  the radios' own NR bands and the node's model, and the CU cell, NR frequency, relations and the LTE side's EN-DC
+  records follow each change.
+- **5G core and neighbour tasks** (9): add, change and remove an AMF; the NG address; neighbour gNodeBs over Xn with
+  their cells, frequencies and relations; NR to LTE neighbours; LTE to NR relations; removing a neighbour gNodeB or
+  eNodeB. Missing prerequisites (endpoint resources, SCTP endpoints, frequencies) are created in the same run.
+- **5G site tasks** (5): add an NR cell on any radio that supports the band, move an NR carrier to another radio,
+  choose the gNodeB's local addresses, remove an NR cell, and remove the whole gNodeB (typed confirmation). Removal
+  goes one MO per change, so undo rebuilds everything.
+- **Radio page**: *NR neighbours* (per NR cell its frequencies, NR and LTE neighbours; neighbour gNodeBs and eNodeBs
+  with their links; LTE to NR relations) and *NR links* (NG, F1, Xn, X2 with state, lock / unlock and the matching
+  task).
+- **Config files** page: import NETCONF session scripts, plain `<config>` files, 3GPP Bulk CM and zipped integration
+  packages. Every MO is checked against the node (create, change, unchanged, or why it is refused: model, existing
+  or missing MOs, references, system-created MOs); site values (CIQ placeholders, node name, PLMN, IDs, frequencies,
+  sector, addresses, new names) can be replaced; the chosen changes go to the changeset. Export the NR site, the LTE
+  radio network or any subtrees as a NETCONF session or Bulk CM file. Files with DTDs or entities, unsafe archives
+  and oversized input are refused; secrets are masked.
+- **NR deployment wizard: the gNodeB's own address, inline.** Every address list offers *New address on an
+  interface…*, which plans an AddressIPv4 created with the rest of the deployment. EN-DC on a node with one address
+  no longer means leaving the wizard: the eNodeB dials a gNodeB on X2AP port 36422, which its own endpoint already
+  binds. Checks can carry a one-click fix.
+- **EN-DC task**: creates the gNodeB's X2 local endpoint itself when it is missing.
+- Task links can open a task on a given target (`?target=`).
+- **Simulation mode** (development only): `EEM_SIMULATE` names a file of extra MOs (for example a 5G site from
+  `tools/sim/nr_site.py`) merged into the index as if the node had them. Commits, tasks, undo and actions are checked
+  like the node would and applied to an in-memory copy; nothing but reads reaches the node. See
+  docs/ARCHITECTURE.md. `tools/sim/examples/` holds made-up files for the configuration import.
 
 ### Fixed
 
-- **A node with a gNodeB lost its gNB-CU-CP and gNB-CU-UP rows and its Xn peers in the live
-  topology**: the NR model stores the PLMN as text ("010"), and the diagram expected numbers. Tasks
-  showed such an MNC without its leading zero.
-- **Live topology**: a gNodeB or eNodeB whose core links are all locked (a new site, maintenance)
-  is shown as degraded instead of failed.
+- **A node with a gNodeB lost its gNB-CU-CP and gNB-CU-UP rows and its Xn peers in the live topology**: the NR model
+  stores the PLMN as text ("010"), and the diagram expected numbers. Tasks showed such an MNC without its leading
+  zero.
+- **Undo of a task run failed its verification** when the run created an MO and then changed it (for example adding
+  an MME and unlocking it, or the EN-DC X2 link), or deleted and re-created one.
+- **NR deployment wizard**: a new NRFrequency is named `arfcn-scs-periodicity-offset-duration` as the model requires
+  (the short form only when the NR network allows it), and an existing one with the same SSB is reused.
+- **Live topology**: a gNodeB or eNodeB whose core links are all locked (a new site, maintenance) is shown as degraded
+  instead of failed.
+- **Tasks page**: list fields honour unavailable choices and show why; long names in warnings and change lists wrap
+  on phones instead of scrolling the page sideways; the licences and features list no longer clips its text.
 
 ## [2.2.0] - 2026-12-26
 
