@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Upgrade task: real Ericsson packages write the product number as `CXP9024418_15` in their description; it is now
+  read as `CXP9024418/15`, so the task names the upgrade package the way the node does (`UpgradePackage=CXP9024418/15-…`).
+
 ## [2.4.0] - 2026-12-26
 
 ### Added

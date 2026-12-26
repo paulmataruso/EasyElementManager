@@ -80,6 +80,8 @@ def _xml_product(data: bytes) -> dict | None:
     for el in ([root] if _ln(root) == "product" else []) + [x for x in root if _ln(x) == "product"]:
         at = {k.lower(): (v or "").strip() for k, v in el.attrib.items()}
         num = at.get("id") or at.get("number") or at.get("productnumber")
+        if num:   # real packages write CXP9024418/15 as CXP9024418_15; the node (UpgradePackage ids, productNumber) uses "/"
+            num = re.sub(r"^([A-Za-z]{3}\s?\d+)_(\d+)$", r"\1/\2", num.strip())
         rev = at.get("version") or at.get("revision") or at.get("productrevision")
         if num and rev:
             out = {"number": num, "revision": rev, "name": at.get("name") or at.get("productname") or None}
