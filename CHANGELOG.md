@@ -6,6 +6,26 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **NR deployment wizard: the gNodeB's own address, inline.** Every address list offers *New address on
+  an interface…*, which plans an AddressIPv4 created with the rest of the deployment (checked for format,
+  duplicates and subnet). EN-DC on a node with one address no longer means leaving the wizard: the eNodeB
+  dials a gNodeB on X2AP port 36422, which its own endpoint already binds. Checks can carry a one-click fix:
+  an endpoint that peers dial moves to a new address, and one that dials out takes the next free port.
+- **Simulation mode** (development only): `EEM_SIMULATE` names a file of extra MOs (for example a 5G
+  site from `tools/sim/nr_site.py`) merged into the index as if the node had them. Commits, tasks, undo
+  and actions are checked like the node would and applied to an in-memory copy; nothing but reads
+  reaches the node. See docs/ARCHITECTURE.md.
+
+### Fixed
+
+- **A node with a gNodeB lost its gNB-CU-CP and gNB-CU-UP rows and its Xn peers in the live
+  topology**: the NR model stores the PLMN as text ("010"), and the diagram expected numbers. Tasks
+  showed such an MNC without its leading zero.
+- **Live topology**: a gNodeB or eNodeB whose core links are all locked (a new site, maintenance)
+  is shown as degraded instead of failed.
+
 ## [2.2.0] - 2026-12-26
 
 ### Added
