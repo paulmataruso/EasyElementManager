@@ -158,7 +158,8 @@
 .tsk-phase-head b { font-weight: 500; }
 .tsk-diff { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--hairline); background: var(--surface-2); }
 .tsk-diff-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
-.tsk-diff-head b { font-weight: 500; }
+.tsk-diff-head b { font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+.tsk-wtext { min-width: 0; overflow-wrap: anywhere; }
 .tsk-dn { font-size: 11px; overflow-wrap: anywhere; min-width: 0; }
 .tsk-op { font-size: 11px; font-weight: 500; padding: 0 8px; height: 20px; line-height: 20px; border-radius: 10px; background: var(--surface-4); color: var(--ink-2); white-space: nowrap; }
 .tsk-op.create { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good-ink); }

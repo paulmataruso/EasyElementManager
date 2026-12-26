@@ -596,7 +596,7 @@ function FieldInput({ f, value, vals, error, adv, onChange }: {
       <div className="btn-group tsk-seg" role="radiogroup" aria-labelledby={id}>
         {opts.map((o) => (
           <button key={String(o.value)} type="button" role="radio" aria-checked={String(value) === String(o.value)}
-            className={`btn ${String(value) === String(o.value) ? 'on' : ''}`} onClick={() => onChange(o.value)} title={o.sub}>{o.label}</button>
+            className={`btn ${String(value) === String(o.value) ? 'on' : ''}`} onClick={() => onChange(o.value)} disabled={o.disabled} title={o.disabled ? o.why : o.sub}>{o.label}</button>
         ))}
       </div>
     ) : (
@@ -605,7 +605,7 @@ function FieldInput({ f, value, vals, error, adv, onChange }: {
         onChange(o ? o.value : e.target.value)
       }}>
         {(value === '' || value === null || value === undefined) && <option value="">Choose…</option>}
-        {opts.map((o) => <option key={String(o.value)} value={String(o.value)}>{o.label}</option>)}
+        {opts.map((o) => <option key={String(o.value)} value={String(o.value)} disabled={o.disabled} title={o.disabled ? o.why : undefined}>{o.label}{o.disabled && o.why ? ` (${o.why})` : ''}</option>)}
       </select>
     )
   } else {
@@ -783,7 +783,7 @@ function ReviewStep({ plan, dryLock, onBack, onStart }: { plan: Plan; dryLock: b
       {plan.warnings.map((w, i) => (
         <div key={i} className={`callout ${w.level === 'danger' ? 'danger' : 'warn'}`}>
           {w.level === 'danger' ? <I.alertOct style={{ color: 'var(--critical)' }} /> : <I.alertTri style={{ color: 'var(--warning)' }} />}
-          <div className="small">{w.text}</div>
+          <div className="small tsk-wtext">{w.text}</div>
         </div>
       ))}
 

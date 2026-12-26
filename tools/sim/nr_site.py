@@ -10,6 +10,8 @@ attributes, value encoding); problems are listed under /api/status -> simulation
 Usage:  python3 tools/sim/nr_site.py OUT.json [--plmn 315-010] [--sef-a ...] [--sef-b ...]
 Defaults fit the lab Baseband 5216: an n2 FDD cell on SectorEquipmentFunction=2 (Radio Dot) and an n48 TDD cell on
 SectorEquipmentFunction=1 (Radio 2208 B48), transport on Router=UP AddressIPv4=1, EN-DC anchored on EUtranCellTDD=1.
+The gNodeB's X2 endpoint gets an address of its own (AddressIPv4=NR, --x2-ip): the eNodeB dials a gNodeB on X2AP port
+36422, which its own endpoint already binds on the node's address.
 """
 from __future__ import annotations
 
@@ -19,8 +21,16 @@ import json
 ME = "ManagedElement=1"
 
 
+# NRFrequency SMTC (model defaults). They are part of its RDN: arfcn-scs-periodicity-offset-duration, because
+# NRNetwork.simpleNRFreqSmtc is false on a new site.
+SMTC = {"smtcPeriodicity": 20, "smtcOffset": 0, "smtcDuration": 5}
+# The LTE side's GUtranSyncSignalFrequency with its model defaults (window at subframes 18-22 of a 20 ms period, so it
+# catches an SSB burst at the start of the frame), named arfcn-scs like the app's tasks and wizard name it.
+LTE_SMTC = {"smtcPeriodicity": 20, "smtcOffset": 18, "smtcDuration": 5}
+
+
 def site(plmn: str, sef_a: str, sef_b: str, addr: str, sctp_profile: str, enb: str, anchor: str, enb_id: int,
-         node_ip: str) -> dict:
+         node_ip: str, x2_ip: str = "10.0.2.56/24") -> dict:
     mcc, mnc = plmn.split("-")
     gnb, glen = 1001, 24
     p_gnb = {"mcc": mcc, "mnc": mnc}                                   # GNBDU / GNBCUCP / GNBCUUP PLMNId
@@ -30,16 +40,20 @@ def site(plmn: str, sef_a: str, sef_b: str, addr: str, sctp_profile: str, enb: s
     du_er, cu_er, up_er = f"{du},EndpointResource=1", f"{cucp},EndpointResource=1", f"{cuup},EndpointResource=1"
     net = f"{cucp},NRNetwork=1"
     # cells: (id, sef, band, arfcnDL, arfcnUL, bw, scs, ssb arfcn, pci, tac, duplex)
-    cells = [("1", sef_a, 2, 388000, 372000, 20, 15, 387870, 101, 1, "FDD"),
+    cells = [("1", sef_a, 2, 388000, 372000, 20, 15, 388090, 101, 1, "FDD"),
              ("2", sef_b, 48, 640000, 640000, 20, 30, 639936, 102, 1, "TDD")]
     mos: dict[str, dict] = {}
 
     def add(dn: str, **a):
         mos[dn] = a
 
-    # transport: SCTP endpoints for F1 (DU and CU-CP), NG and the gNodeB's X2
-    for name, port in (("F1_NRDU", 38472), ("F1_NRCUCP", 38473), ("NG", 38412), ("X2_GNB", 36424), ("XN", 38422)):
-        add(f"{T},SctpEndpoint={name}", localIpAddress=[addr], portNumber=port, sctpProfile=sctp_profile)
+    # transport: SCTP endpoints for F1 (the CU-CP listens on 38472, the DU dials from 38473), NG, Xn, and the gNodeB's
+    # X2 on its own address at the X2AP port
+    x2_addr = f"{addr.rsplit(',', 1)[0]},AddressIPv4=NR"
+    add(x2_addr, address=x2_ip, userLabel="gNodeB X2 (simulated)")
+    for name, port, at in (("F1_NRDU", 38473, addr), ("F1_NRCUCP", 38472, addr), ("NG", 38412, addr),
+                           ("X2_GNB", 36422, x2_addr), ("XN", 38422, addr)):
+        add(f"{T},SctpEndpoint={name}", localIpAddress=[at], portNumber=port, sctpProfile=sctp_profile)
     # gNodeB-DU
     add(du, gNBId=gnb, gNBIdLength=glen, gNBDUId=1, gNBDUName=f"gNB{gnb}-DU", endpointResourceRef=du_er,
         userLabel="Simulated gNodeB")
@@ -68,9 +82,9 @@ def site(plmn: str, sef_a: str, sef_b: str, addr: str, sctp_profile: str, enb: s
     add(net)
     freqs = {}
     for cid, sef, band, dl, ul, bw, scs, ssb, pci, tac, dup in cells:
-        f = f"{net},NRFrequency={ssb}-{scs}"
+        f = f"{net},NRFrequency={ssb}-{scs}-{SMTC['smtcPeriodicity']}-{SMTC['smtcOffset']}-{SMTC['smtcDuration']}"
         freqs[cid] = f
-        add(f, arfcnValueNRDl=ssb, smtcScs=scs)
+        add(f, arfcnValueNRDl=ssb, smtcScs=scs, **SMTC)
         add(f"{cucp},NRCellCU={cid}", cellLocalId=int(cid), nRFrequencyRef=f, userLabel=f"Simulated n{band} cell")
     # a neighbour gNodeB over Xn with one cell, and NR-NR relations (each own cell to the other and to the neighbour)
     ext = f"{net},ExternalGNBCUCPFunction={mcc}{mnc}-2002"
@@ -106,9 +120,9 @@ def site(plmn: str, sef_a: str, sef_b: str, addr: str, sctp_profile: str, enb: s
     ssf = f"{gnet},GUtranSyncSignalFrequency=639936-30"
     xg = f"{gnet},ExternalGNodeBFunction={mcc}{mnc}-{gnb}"
     add(gnet)
-    add(ssf, arfcn=639936, smtcScs=30, band=48)
+    add(ssf, arfcn=639936, smtcScs=30, band=48, **LTE_SMTC)
     add(xg, gNodeBId=gnb, gNodeBIdLength=glen, gNodeBPlmnId=p_lte)
-    add(f"{xg},TermPointToGNB=1", ipAddress=node_ip, administrativeState="UNLOCKED")
+    add(f"{xg},TermPointToGNB=1", ipAddress=x2_ip.split("/")[0], administrativeState="UNLOCKED")
     xc = f"{xg},ExternalGUtranCell={gnb}-2"
     add(xc, localCellId=2, physicalLayerCellIdGroup=102 // 3, physicalLayerSubCellId=102 % 3, gUtranSyncSignalFrequencyRef=ssf,
         nRTAC=1, plmnIdList=[p_lte])
@@ -129,9 +143,10 @@ def main() -> None:
     ap.add_argument("--enb", default=f"{ME},ENodeBFunction=1")
     ap.add_argument("--anchor", default=f"{ME},ENodeBFunction=1,EUtranCellTDD=1")
     ap.add_argument("--enb-id", type=int, default=666)
-    ap.add_argument("--node-ip", default="10.0.2.55", help="the node's own address (F1 and X2 terminate on it)")
+    ap.add_argument("--node-ip", default="10.0.2.55", help="the node's own address (F1 terminates on it)")
+    ap.add_argument("--x2-ip", default="10.0.2.56/24", help="address/prefix created for the gNodeB's X2 endpoint")
     a = ap.parse_args()
-    data = site(a.plmn, a.sef_a, a.sef_b, a.addr, a.sctp_profile, a.enb, a.anchor, a.enb_id, a.node_ip)
+    data = site(a.plmn, a.sef_a, a.sef_b, a.addr, a.sctp_profile, a.enb, a.anchor, a.enb_id, a.node_ip, a.x2_ip)
     with open(a.out, "w") as f:
         json.dump(data, f, indent=1)
     print(f"{len(data['mos'])} simulated MOs -> {a.out}")
