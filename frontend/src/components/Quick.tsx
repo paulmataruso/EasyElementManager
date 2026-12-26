@@ -18,7 +18,8 @@ export function useQuickCommit() {
     if (!ok) return false
     try {
       const r = await api.post('/api/config/commit', { changes, comment: title })
-      toast.push('ok', `${title}: applied (journal #${r.journal})`)
+      if (r.warning) toast.push('error', `${title}: applied (journal #${r.journal}), but: ${r.warning}`)
+      else toast.push('ok', `${title}: applied (journal #${r.journal})`)
       return true
     } catch (e) {
       toast.push('error', `${title}: ${errText(e)}`)

@@ -376,7 +376,8 @@ export function ChangesetDrawer() {
     setError(null)
     try {
       const r = await api.post('/api/config/commit', { changes: cs.changes, comment: comment || undefined })
-      toast.push('ok', `Committed (journal #${r.journal})`)
+      if (r.warning) toast.push('error', `Committed (journal #${r.journal}), but: ${r.warning}`)
+      else toast.push('ok', `Committed (journal #${r.journal})`)
       cs.clear()
       setComment('')
       cs.setOpen(false)

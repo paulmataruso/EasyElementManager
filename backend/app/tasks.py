@@ -1038,9 +1038,8 @@ def _addr_in_use(c: Ctx, ip: str, skip: str | None = None) -> str | None:
 
 def _manager_ip(c: Ctx) -> ipaddress.IPv4Address | None:
     try:
-        from .config import detect_callback_host
-        s = c.rt.settings
-        return _ip(s.callback_host or detect_callback_host(s.node.host))
+        from .logs import callback_host
+        return _ip(callback_host(c.rt.settings))
     except Exception:
         return None
 
@@ -3162,7 +3161,8 @@ def _apply_edit(rt, job, ph: dict, changes: list[dict], user: str | None, commen
     try:
         r = node.apply_changes(changes, user, comment)
         rs.journal.append({"jid": r["journal"], "phase": ph["key"], "role": ph["role"], "ok": True})
-        job.done(ph["key"], f"Applied in one transaction · journal #{r['journal']}")
+        job.done(ph["key"], f"Applied in one transaction · journal #{r['journal']}"
+                            + (f" · {r['warning']}" if r.get("warning") else ""))
     except NetconfError as e:
         jid = (e.details or {}).get("journal")
         if cut and _transportish(e):
@@ -3193,7 +3193,7 @@ def _apply_confirmed(rt, job, ph: dict, changes: list[dict], user: str | None, c
         m.commit(confirmed=True, timeout=str(timeout_s), persist=token)
         return True
     try:
-        node.pool.call(fn, retries=0, timeout=120)
+        node.pool.oneshot(fn, timeout=120)    # never on a pooled session: COM commits when the session closes
     except NetconfError as e:
         if not _transportish(e):
             raise

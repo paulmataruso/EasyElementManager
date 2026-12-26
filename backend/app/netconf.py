@@ -521,9 +521,9 @@ class NetconfPool:
     def oneshot(self, fn, timeout: int | None = None):
         """Run fn on a fresh session that is closed straight afterwards.
 
-        Ericsson COM keeps an <action>'s transaction open on the session that sent it, and a later edit-config on
-        that session is refused ("Not allowed to mix set/create/delete with action in the same transaction!").
-        Actions therefore never run on the pooled sessions that edits use. Closing the session does not stop
+        Ericsson COM keeps a session's transaction open until the session closes: an edit is committed only then, and
+        a later edit-config on a session that sent an <action> is refused ("Not allowed to mix set/create/delete with
+        action in the same transaction!"). Edits and actions therefore never run on the pooled (read) sessions. Closing the session does not stop
         an asynchronous action (createBackup, export): the node keeps running it and reports progress on the MO."""
         try:
             m = self._open()
@@ -648,23 +648,25 @@ class NetconfPool:
             raise NetconfError(f"{self.block_writes}: '{what}' was not sent to the node")
 
     def edit_config(self, config_el, timeout: int | None = None):
+        """Send an edit and commit it.
+
+        Ericsson COM commits a session's edits only when that session closes: another session does not see an
+        edit-config answered <ok/> until then (measured on the 5216, 20.Q4). So every edit runs on its own session,
+        closed here before returning; a refusal at that point (the commit) is an error, never a silent loss. The pooled
+        sessions only read, and they see a change as soon as the editing session has closed."""
         self._guard("edit-config")
         xml = etree.tostring(config_el).decode()
 
         def fn(m):
             r = m.edit_config(target="running", config=xml, error_option="rollback-on-error")
+            try:
+                m.close_session()          # = commit
+            except RPCError as e:
+                raise NetconfError("The node accepted the edit but refused it on commit: " + rpc_error_text(e),
+                                   rpc_error_details(e)) from e
             return r.xml
 
-        try:
-            return self.call(fn, retries=0, timeout=timeout)
-        except NetconfError as e:
-            if MIXED_ACTION not in str(e):
-                raise
-            # the session still held an action's transaction (should not happen: actions use oneshot sessions).
-            # The node refused the whole edit, so it is safe to send it again on fresh sessions.
-            log.warning("edit-config refused on a session holding an action transaction; reconnecting and retrying once")
-            self.reset_idle()
-            return self.call(fn, retries=0, timeout=timeout)
+        return self.oneshot(fn, timeout=timeout)
 
     def dispatch(self, rpc_el, timeout: int | None = None):
         """An <action> (or any other RPC) on its own session: see oneshot."""
@@ -672,6 +674,13 @@ class NetconfPool:
 
         def fn(m):
             r = m.dispatch(rpc_el)
+            try:
+                m.close_session()          # = commit of the action's transaction
+            except RPCError as e:
+                raise NetconfError("The node ran the action but refused it on commit: " + rpc_error_text(e),
+                                   rpc_error_details(e)) from e
+            except Exception:
+                pass                       # the node may drop the session itself (restart, activate): not a refusal
             return r.xml
 
         return self.oneshot(fn, timeout=timeout)
@@ -685,9 +694,17 @@ class NetconfPool:
         def fn(m):
             try:
                 r = m.dispatch(el)
-                return r.xml
             except RPCError as e:
                 return etree.tostring(e.xml, pretty_print=True).decode() if e.xml is not None else str(e)
+            # COM commits on close: close here so a refusal at commit shows in the console instead of being lost
+            try:
+                m.close_session()
+            except RPCError as e:
+                err = etree.tostring(e.xml, pretty_print=True).decode() if e.xml is not None else str(e)
+                return r.xml + "\n<!-- the node refused this on commit (close-session): -->\n" + err
+            except Exception:
+                pass
+            return r.xml
 
         # the NETCONF console can send actions too: keep them off the pooled sessions
         return self.oneshot(fn, timeout=timeout)

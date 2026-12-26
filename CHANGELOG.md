@@ -6,6 +6,20 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-26
+
+### Fixed
+- **Changes now reach the node straight away.** Ericsson COM commits a NETCONF session's edits only when that session
+  closes: another session (moshell, ENM, the node's own applications) does not see an edit answered `<ok/>` until then.
+  The manager sent edits on its long-lived pooled sessions, so a change could stay uncommitted until that session was
+  recycled, while the manager's own reads already showed it (seen with the software paths in `SwM`; changes were
+  committed later, when the session closed, and none was lost). Every edit now runs on its own session, closed (=
+  committed) before the result is reported; a refusal at that point is reported as an error. Actions and the NETCONF
+  console also report a refusal on commit, and the confirmed-commit path (nodes with a candidate datastore) never
+  uses a pooled session.
+- After a commit, a value the node still shows unchanged is reported as a warning (change set, quick actions, task
+  runs) instead of a silent success.
+
 ## [2.3.0] - 2026-12-26
 
 5G (NR) configuration support: the manager can now create, change, import, export and remove everything a 5G site

@@ -666,21 +666,39 @@ class Node:
                                  ok=False, error=str(e), comment=comment, undo_of=undo_of)
             self.hub.publish({"type": "journal", "id": jid, "ok": False})
             raise NetconfError(str(e), {**e.details, "journal": jid}) from e
-        # refresh affected MOs in the index
-        for c in ch:
+        # refresh affected MOs in the index, and check that a set value did not stay as it was (an edit the node
+        # answered <ok/> but did not commit: what COM does when the editing session stays open)
+        not_kept: list[str] = []
+        for c, b in zip(ch, before):
             try:
                 if c["op"] == "delete":
                     self.index.remove(c["dn"])
-                else:
-                    self.get_mo(c["dn"])
+                    continue
+                cur = self.get_mo(c["dn"])["attributes"]
             except Exception:
-                pass
+                continue
+            if c["op"] != "set":
+                continue
+            for k, want in c["attrs"].items():
+                if isinstance(want, dict) and "cleartext" in want:
+                    continue                    # passwords: the node keeps them encrypted
+                old = (b.get("attrs") or {}).get(k)
+                if _norm(old) != _norm(want) and _norm(cur.get(k)) == _norm(old):
+                    not_kept.append(f"{c['dn']}: {k}")
+        warn = (f"The node accepted the change but still shows the old value of {', '.join(not_kept[:5])}"
+                f"{' …' if len(not_kept) > 5 else ''}. Check the node before relying on it.") if not_kept else None
+        if warn:
+            log.warning("edit not kept by the node: %s", ", ".join(not_kept))
         jid = db.journal_add("edit", summary, user=user, request=req, before=before, xml=xml,
-                             result=reply, ok=True, comment=comment, undo_of=undo_of)
+                             result=reply + (f"\n<!-- {warn} -->" if warn else ""), ok=True, comment=comment,
+                             undo_of=undo_of)
         self.hub.publish({"type": "journal", "id": jid, "ok": True, "summary": summary})
         self.changed_ts = time.time()
         self._settle([c["dn"] for c in ch if c["op"] != "delete"])
-        return {"ok": True, "journal": jid, "xml": xml, "reply": reply}
+        out = {"ok": True, "journal": jid, "xml": xml, "reply": reply}
+        if warn:
+            out["warning"] = warn
+        return out
 
     # ------------------------------------------------------------ simulation mode (SIM_ENV)
     def _sim_load(self) -> None:
@@ -1011,6 +1029,13 @@ def _state_of(a: dict) -> dict:
         if k in a and a[k] not in (None, []):
             s[k] = a[k]
     return s
+
+
+def _norm(v) -> str:
+    """Comparable form of an attribute value (the node answers typed values; requests may carry strings)."""
+    if isinstance(v, (dict, list)):
+        return json.dumps(v, sort_keys=True, default=str).lower()
+    return "" if v is None else str(v).lower()
 
 
 def _summ(c: dict) -> str:
