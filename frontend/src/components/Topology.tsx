@@ -408,7 +408,7 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
               ? <div className="tp-l2 tp-subtag"><span className="tp-sub">{n.sub}</span><span className="tp-tag">{tag}</span></div>
               : <div className="tp-sub">{n.sub || KIND[n.kind]}</div>}
             <div className="tp-l3"><Pip n={n} />{cellInfo && <span className="tp-aux">{cellInfo}</span>}</div>
-            {isCellish && n.qam && <QamLine q={n.qam} short={b.w < 200} />}
+            {isCellish && n.qam && <QamLine q={n.qam} short={b.w < 184} />}
           </>
         )}
         {b.ports && b.ports.length > 0 && (

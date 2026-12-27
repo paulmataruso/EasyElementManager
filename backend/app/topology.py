@@ -899,8 +899,12 @@ class _Builder:
         dl_set = _on(a, "dl256QamEnabled", True)
         f_dl, t_dl = self._feature("dl256")
         status = a.get("dl256QamStatus")
-        dl = "256" if dl_set and f_dl and status != "NOT_SUPPORTED" else "64"
-        dl_why = (f"dl256QamEnabled {str(dl_set).lower()} · {t_dl}" + (f" · dl256QamStatus {status}" if status else ""))
+        # the cell reports NOT_SUPPORTED while it is locked or disabled: the status only counts for a cell in service
+        live = a.get("operationalState") == "ENABLED"
+        dl = "256" if dl_set and f_dl and (status != "NOT_SUPPORTED" or not live) else "64"
+        dl_why = (f"dl256QamEnabled {str(dl_set).lower()} · {t_dl}"
+                  + (f" · dl256QamStatus {status}" if status and live else
+                     " · the cell reports radio support once it is in service" if dl_set and f_dl else ""))
         u64, u256 = _on(a, "ul64qamEnabled", True), _on(a, "ul256qamEnabled", False)
         f64, t64 = self._feature("ul64")
         f256, t256 = self._feature("ul256")
