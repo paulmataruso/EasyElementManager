@@ -6,6 +6,27 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-27
+
+### Added
+- **Site generator, Expert mode: the whole model.** Add setting now opens every class of the node's model as a tree
+  from ManagedElement (following what contains what), with search by name or description. Each class shows what it
+  is, whether you create it or the node does, and how many settings it has. Any class becomes a form:
+  - Where it goes: create a new one under a parent the new node will have, or change one it has. When there is no
+    parent yet, "Add a <parent> first" puts a form for it above; the child follows the parent's id.
+  - Settings: the required ones first (when it is created), then every other writable attribute with its type,
+    unit and the model's description; tick one to set it, with filters for name, description and "only the ones
+    set".
+  - References offer the MOs the new node will have (its own and the ones the files create), not the connected
+    node's.
+  - Checks: the parent and the MO being changed must be on the new node, the id must be valid, and a new MO needs
+    every mandatory attribute.
+- The ready-made blocks stay, as a second tab of the same dialog; "Same setting on every cell" uses the same
+  settings form.
+
+### Changed
+- Struct values with no member set count as unset, and unset members are not written.
+
 ## [2.8.0] - 2026-12-27
 
 ### Added

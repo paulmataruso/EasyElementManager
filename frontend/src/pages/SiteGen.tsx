@@ -55,7 +55,7 @@ type GenFile = { name: string; role: string; title: string; kind: string; text: 
 type Result = {
   files: GenFile[]; input: Problem[]; check: { problems: Problem[]; counts: Record<string, number> | null; errors: number; warnings: number }
   variables: { name: string; value: string; description: string }[]; model: { classes: number; comtop: string | null }
-  mos?: PlanMo[]
+  mos?: PlanMo[]; instances?: Record<string, string[]>
 }
 type Meta = {
   model: { classes: number; version: string; comtop: string | null }; node: { name: string; oam_ip: string | null }
@@ -244,7 +244,7 @@ export default function SiteGen() {
   const props: StepProps = { s, upd, meta: m, adv: isAdv(s.mode), problems }
   const siteScope = s.mode === 'simple' || (isAdv(s.mode) && s.scope === 'site')
   const steps = STEPS.map((t, i) => ({ n: i + 1, t })).filter((x) => (x.n === 3 || x.n === 4 ? siteScope : x.n === 5 ? isAdv(s.mode) : true))
-  const xctx = { site: siteScope, cells: s.lte.cells.length, nodeName: m.node.name, planMos: res?.mos || [] }
+  const xctx = { site: siteScope, cells: s.lte.cells.length, nodeName: m.node.name, planMos: res?.mos || [], instances: res?.instances || {}, stepName: STEPS[step - 1] }
 
   return (
     <div className="page sg">

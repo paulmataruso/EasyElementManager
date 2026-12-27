@@ -347,6 +347,23 @@ def _generate(node, body: GenBody) -> dict:
             input_problems += sx._attr_problems(bctx, f"extras.{e.dn}", e.dn, e.attrs)
         core.apply_extras(plan, sx.clean([e.model_dump() for e in body.extras], bctx))
     skel = core.factory_skeleton(mom, live, core.created_dns(plan))
+    inst: dict[str, list[str]] = {}
+    if body.blocks:
+        have: dict[str, str | None] = {dn: v.get("q") for dn, v in skel.items()}
+        made: set[str] = set()
+        for f in plan:
+            for se in (f.sessions if f.netconf else []):
+                for r in se.rpcs:
+                    for t in r.touches:
+                        if t.dn not in have:
+                            try:
+                                have[t.dn] = codec.class_of(t.dn)
+                            except Exception:
+                                have[t.dn] = None
+                        if not t.stub:
+                            made.add(t.dn)
+        input_problems += sx.place_problems(body.blocks, have, bctx)
+        inst = sx.instances(sx.wanted(body.blocks, mom), have, made)
     ctx = core.ModelCtx(mom, codec, skel, name=body.basic.node_name or "new node")
     dev = getattr(getattr(node.settings, "node", None), "name", None) or "the selected node"
     mi = _model_info(node)
@@ -377,7 +394,7 @@ def _generate(node, body: GenBody) -> dict:
                           "text": core.render_mos(ctx, unlock, "Unlock the LTE cells", body.basic.node_name, made)})
     log.info("site generator: %d files for %s in %.2fs", len(files), body.basic.node_name or "?", time.time() - t0)
     return {"files": files, "input": input_problems, "check": checks, "variables": sb.variables(body.basic),
-            "mos": core.plan_mos(plan, codec),
+            "mos": core.plan_mos(plan, codec), "instances": inst,
             "model": mi}
 
 

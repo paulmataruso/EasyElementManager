@@ -288,10 +288,10 @@ def catalog(mom, mos: dict, node_name: str) -> list[dict]:
         [], [("ENodeBFunction=1,EUtranCellFDD / EUtranCellTDD=<id>", "Every cell: the attributes you add.")],
         needs="lte", special="cells")
 
-    add("mo", 0, "Any MO attribute",
-        "Any attribute of any MO in the model, for what no block covers. Pick an MO the files already write, or "
-        "a new one under it; the page shows the model's description of the class and of each attribute.",
-        [], [("the MO you choose", "Created if the files do not write it yet; else the attributes join its first write.")],
+    add("mo", 0, "Any MO in the model",
+        "Any class of the model, as a form: where it goes, its required settings and every optional one, each with "
+        "the model's description.",
+        [], [("the MO you choose", "Created under the parent you pick, or changed if the new node already has it.")],
         multi=True, special="mo")
     return out
 
@@ -446,9 +446,18 @@ def b_cells(v, c: Ctx):
             yield Item(_cell_dn(cell), own, "nodeConfiguration")
 
 
+def mo_target(v: dict) -> str:
+    """The DN an 'mo' block writes: an MO the new node has (existing), or a new one under a parent (new)."""
+    if v.get("cls") and v.get("mode") == "new":
+        parent, rid = (v.get("parent") or "").strip(), str(v.get("id") or "").strip()
+        return f"{core.full_dn(parent)},{v['cls'].split(':')[-1]}={rid}" if parent and rid else ""
+    return (v.get("dn") or "").strip()
+
+
 def b_mo(v, c: Ctx):
-    if v.get("dn"):
-        yield Item(v["dn"], v.get("attrs") or {}, None)
+    dn = mo_target(v)
+    if dn:
+        yield Item(dn, v.get("attrs") or {}, None)
 
 
 BUILDERS: dict[str, Callable[[dict, Ctx], Iterator[Item]]] = {
@@ -483,7 +492,22 @@ def _plan_dns(c: Ctx, cls: str) -> list[str]:
 
 # ================================================================================================ checks
 def _empty(x) -> bool:
-    return x is None or x == "" or (isinstance(x, (list, dict)) and not x) or (isinstance(x, dict) and not x.get("password", True))
+    if isinstance(x, dict):
+        if "password" in x:
+            return not x.get("password")
+        return all(_empty(v) for v in x.values())
+    return x is None or x == "" or (isinstance(x, list) and not x)
+
+
+def _prune(x):
+    """Drop unset struct members (a struct with none set is unset); passwords stay as they are."""
+    if isinstance(x, dict) and "password" not in x:
+        d = {k: _prune(v) for k, v in x.items()}
+        d = {k: v for k, v in d.items() if v is not None and v != ""}
+        return d or None
+    if isinstance(x, list):
+        return [y for y in (_prune(v) for v in x) if y is not None]
+    return x
 
 
 def _attr_problems(c: Ctx, field: str, dn: str, attrs: dict) -> list[dict]:
@@ -501,6 +525,107 @@ def _attr_problems(c: Ctx, field: str, dn: str, attrs: dict) -> list[dict]:
             out.append({"level": "error", "field": field, "text": f"{q.split(':')[-1]} has no attribute {k}."})
         elif a.get("readOnly"):
             out.append({"level": "error", "field": field, "text": f"{q.split(':')[-1]}.{k} is read-only."})
+    return out
+
+
+def _mo_problems(c: Ctx, pre: str, v: dict) -> list[dict]:
+    q = v.get("cls")
+    if q and not c.mom.cls(q):
+        return [{"level": "error", "field": pre, "text": f"{q}: not a class of this model."}]
+    name = q.split(":")[-1] if q else "the MO"
+    if q and v.get("mode") == "new":
+        out = []
+        if (c.mom.cls(q) or {}).get("systemCreated"):
+            out.append({"level": "error", "field": f"{pre}.mode", "text": f"The node creates {name} itself: change one it has."})
+        if not (v.get("parent") or "").strip():
+            out.append({"level": "error", "field": f"{pre}.parent", "text": f"{name}: choose where it goes (its parent)."})
+        if not str(v.get("id") or "").strip():
+            out.append({"level": "error", "field": f"{pre}.id", "text": f"{name}: give it an id."})
+        elif not re.fullmatch(r"[^,=\s]+", str(v.get("id")).strip()):
+            out.append({"level": "error", "field": f"{pre}.id", "text": f"{name}: the id cannot hold commas, '=' or spaces."})
+        if out:
+            return out
+    dn = mo_target(v)
+    if not dn:
+        return [{"level": "error", "field": f"{pre}.dn", "text": f"{name}: choose which one to change."}]
+    out = _attr_problems(c, f"{pre}.dn", dn, v.get("attrs") or {})
+    if q and not out:
+        try:
+            got = c.codec.class_of(core.full_dn(dn))
+        except Exception:
+            got = None
+        if got and got != q and got.split(":")[-1] != q.split(":")[-1]:
+            out.append({"level": "error", "field": f"{pre}.dn", "text": f"{short(dn)} is a {got.split(':')[-1]}, not a {name}."})
+    return out
+
+
+def short(dn: str) -> str:
+    return dn.replace(core.ME + ",", "")
+
+
+def place_problems(blocks: list[BlockIn], have: dict[str, str | None], c: Ctx) -> list[dict]:
+    """Checks that need the finished plan: the parent of a new MO and the MO being changed are on the new node,
+    and a new MO has every mandatory attribute. have: every MO of the new node (factory skeleton and the files)."""
+    out: list[dict] = []
+    for b in blocks:
+        v = b.values
+        if b.type != "mo" or not v.get("cls"):
+            continue
+        pre, q = f"blocks.{b.key}", v["cls"]
+        cls, name = c.mom.cls(q) or {}, q.split(":")[-1]
+        dn = core.full_dn(mo_target(v)) if mo_target(v) else ""
+        if not dn:
+            continue
+        if v.get("mode") == "new":
+            parent = core.full_dn(v.get("parent") or "")
+            if parent not in have:
+                out.append({"level": "error", "field": f"{pre}.parent",
+                            "text": f"{short(parent)} is not on the new node: add it first (or pick another parent)."})
+            for a in cls.get("attributes") or []:
+                if a.get("mandatory") and not a.get("key") and not a.get("readOnly") and \
+                        _empty((v.get("attrs") or {}).get(a["name"])):
+                    out.append({"level": "error", "field": f"{pre}.attrs.{a['name']}",
+                                "text": f"{name}: {a['name']} is needed when the MO is created."})
+        elif dn not in have:
+            out.append({"level": "error", "field": f"{pre}.dn", "text": f"{short(dn)} is not on the new node."})
+    return out
+
+
+def wanted(blocks: list[BlockIn], mom) -> set[str]:
+    """Class names whose instances on the new node the page needs: each MO block's class, its parent classes and
+    the classes its references point at (and the cells block's references)."""
+    want: set[str] = set()
+
+    def refs_of(q: str):
+        for a in (mom.cls(q) or {}).get("attributes") or []:
+            t = a.get("type") or {}
+            t = (t.get("of") or {}) if t.get("kind") == "sequence" else t
+            if t.get("kind") == "moRef" and t.get("ref"):
+                want.add(t["ref"])
+
+    for b in blocks:
+        q = b.values.get("cls") if b.type == "mo" else None
+        if q and mom.cls(q):
+            want.add(q.split(":")[-1])
+            for p in mom.parents.get(q, []):
+                want.add(p.split(":")[-1])
+            refs_of(q)
+        if b.type == "cells":
+            for n in ("EUtranCellFDD", "EUtranCellTDD"):
+                if _q(mom, n):
+                    refs_of(_q(mom, n))
+    return want
+
+
+def instances(want: set[str], have: dict[str, str | None], made: set[str]) -> dict[str, list[str]]:
+    """The new node's MOs of each wanted class; 'ManagedObject' (references to any class): the MOs the files write."""
+    out: dict[str, list[str]] = {}
+    for dn, q in have.items():
+        n = (q or "").split(":")[-1]
+        if n in want:
+            out.setdefault(n, []).append(dn)
+    if "ManagedObject" in want:
+        out["ManagedObject"] = sorted(made)
     return out
 
 
@@ -553,10 +678,7 @@ def problems(blocks: list[BlockIn], specs: dict[str, dict], c: Ctx) -> list[dict
         if b.type == "rfsup" and c.eq and not _plan_dns(c, "RfPort"):
             out.append({"level": "warning", "field": pre, "text": "RF port supervision: the site has no RF ports yet."})
         if b.type == "mo":
-            if not (v.get("dn") or "").strip():
-                out.append({"level": "error", "field": f"{pre}.dn", "text": "Any MO attribute: choose the MO."})
-            else:
-                out += _attr_problems(c, f"{pre}.dn", v["dn"], v.get("attrs") or {})
+            out += _mo_problems(c, pre, v)
         if b.type == "cells":
             for k in (v.get("attrs") or {}):
                 if not any(c.mom.attr(_q(c.mom, n) or "", k) for n in ("EUtranCellFDD", "EUtranCellTDD")):
@@ -578,7 +700,8 @@ def clean(items: list[dict], c: Ctx) -> list[dict]:
         attrs = {}
         for k, x in (it.get("attrs") or {}).items():
             a = c.mom.attr(q, k)
-            if a and not a.get("readOnly"):
+            x = _prune(x)
+            if a and not a.get("readOnly") and x is not None:
                 attrs[k] = x
         out.append({**it, "attrs": attrs})
     return out

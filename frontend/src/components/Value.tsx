@@ -329,8 +329,14 @@ function useInstances(ref?: string) {
 /** Where a reference is being edited (owner MO, attribute, its model description): lets the picker work out the target classes. */
 export const RefCtx = React.createContext<RefContext | null>(null)
 
+/** Where reference choices come from. Default: the connected node. The site generator supplies the MOs of the new
+ *  node it writes instead (and the picker of the connected node's MOs is hidden). */
+export const InstancesCtx = React.createContext<((ref?: string) => string[]) | null>(null)
+
 function RefEd({ type, value, onChange, autoFocus, nillable }: EdProps) {
-  const list = useInstances(type.ref)
+  const src = useContext(InstancesCtx)
+  const live = useInstances(src ? undefined : type.ref)
+  const list = src ? src(type.ref) : live
   const ctx = useContext(RefCtx)
   const [picking, setPicking] = useState(false)
   const id = useMemo(() => `dl-${Math.random().toString(36).slice(2)}`, [])
@@ -339,10 +345,11 @@ function RefEd({ type, value, onChange, autoFocus, nillable }: EdProps) {
       <div className="row nowrap" style={{ gap: 6 }}>
         <input className="mono" list={id} value={value ?? ''} autoFocus={autoFocus} placeholder={`ManagedElement=1,… (${type.ref || 'MO'})`}
           onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)} style={{ width: '100%', minWidth: 300 }} />
-        <button type="button" className="btn sm" onClick={() => setPicking(true)} title="Choose the MO visually"><I.layers /> Pick…</button>
+        {!src && <button type="button" className="btn sm" onClick={() => setPicking(true)} title="Choose the MO visually"><I.layers /> Pick…</button>}
       </div>
       <datalist id={id}>{list.map((d) => <option key={d} value={d} />)}</datalist>
-      {list.length > 0 && <span className="hint small faint">{list.length} {type.ref} instance(s) available</span>}
+      {list.length > 0 && <span className="hint small faint">{list.length} {type.ref} instance(s) {src ? 'on the new node' : 'available'}</span>}
+      {src && list.length === 0 && <span className="hint small faint">The new node has no {type.ref === 'ManagedObject' ? 'MO' : type.ref} to point at yet: add one, or type the path.</span>}
       {picking && <MoPicker refCls={type.ref} value={value ?? null} ctx={ctx} nillable={nillable} onPick={(dn) => onChange(dn)} onClose={() => setPicking(false)} />}
     </div>
   )
