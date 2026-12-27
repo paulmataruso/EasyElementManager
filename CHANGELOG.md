@@ -6,6 +6,27 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-27
+
+### Added
+- **Site generator, Expert mode**: the Advanced wizard plus **Add setting** on each step. Each block does one whole
+  job and writes every MO it needs, placed in the file for its area; an MO the files already write gets the extra
+  attributes on its first write.
+  - Node & access: more maintenance users; SNMP (agent, v2c and v3 managers); management ports and OAM DSCP; login
+    banner and failed-login wait; log upload to SFTP.
+  - Transport: synchronization from GPS on the SYNC port or from an NTP server (sync port, time input, radio clock
+    and its reference).
+  - Radios & sectors: external alarm inputs; VSWR and antenna supervision on every RF port.
+  - LTE: feature activation (the connected node's feature list, with what is active and licensed there); X2
+    neighbour eNodeBs; neighbour relations both ways between the site's cells; the same attributes on every cell.
+  - Any step: any attribute of any MO, typed by the model, on an MO the files write or a new one under it.
+- Explanations everywhere: every block field has help, every block lists each MO it writes and what it is for, the
+  typed editors show the model's description of each class and attribute, and a new **Explain** tab (in every
+  mode) describes every MO and attribute in the generated files. Every field of the existing forms has a hint.
+
+### Fixed
+- moshell files no longer put a value with line breaks on one line; it stays in the NETCONF file, with a note.
+
 ## [2.7.0] - 2026-12-27
 
 ### Added

@@ -21,6 +21,7 @@ from . import cfgfiles as cf
 from . import sitegen_basic as sb
 from . import sitegen_ran as sr
 from . import sitegen_core as core
+from . import sitegen_expert as sx
 from .devices import device_ctx
 from .netconf import split_dn
 
@@ -287,10 +288,16 @@ def meta(request: Request):
                 "ssp_default": ((mom.attr("Lrat:EUtranCellTDD", "specialSubframePattern") or {}).get("type") or {}).get("default")},
         "max_tx_power_default": ((mom.attr("Lrat:SectorCarrier", "configuredMaxTxPower") or {}).get("type") or {}).get("default"),
         "has_lte": bool(mom.cls("Lrat:ENodeBFunction")),
+        "blocks": sx.catalog(mom, mos, name),
     }
 
 
 # ================================================================================================ generate
+class Extra(BaseModel):
+    dn: str
+    attrs: dict = Field(default_factory=dict)
+
+
 class GenBody(BaseModel):
     scope: Literal["remote", "site"] = "remote"    # remote: Site Basic only; site: + equipment and LTE
     basic: sb.SiteBasicIn = Field(default_factory=sb.SiteBasicIn)
@@ -299,6 +306,8 @@ class GenBody(BaseModel):
     layout: sb.Layout = Field(default_factory=sb.Layout)
     style: Literal["ecim", "ect"] = "ecim"
     moshell: bool = True
+    extras: list[Extra] = Field(default_factory=list)      # single attributes of any MO
+    blocks: list[sx.BlockIn] = Field(default_factory=list)  # expert mode: settings added one block at a time
 
 
 def _generate(node, body: GenBody) -> dict:
@@ -326,6 +335,17 @@ def _generate(node, body: GenBody) -> dict:
     # Site Installation travels with Site Basic; keep it right after it
     plan.sort(key=lambda f: {"siteEquipment": 0, "siteBasic": 1, "siteInstallation": 2, "nodeConfiguration": 3,
                              "unlockCell": 4}.get(f.role, 5))
+    if body.blocks or body.extras:
+        bctx = sx.Ctx(basic, eq, lte, plan, mom, codec)
+        if body.blocks:
+            with node.index.lock:
+                own = {dn: v for dn, v in node.index.mos.items() if ",LogM=1,Log=" in dn or ",Lm=1,FeatureState=" in dn}
+            specs = {b["id"]: b for b in sx.catalog(mom, own, "the node")}
+            input_problems += sx.problems(body.blocks, specs, bctx)
+            core.apply_items(plan, sx.build([b for b in body.blocks if b.type in specs], bctx))
+        for e in body.extras:
+            input_problems += sx._attr_problems(bctx, f"extras.{e.dn}", e.dn, e.attrs)
+        core.apply_extras(plan, sx.clean([e.model_dump() for e in body.extras], bctx))
     skel = core.factory_skeleton(mom, live, core.created_dns(plan))
     ctx = core.ModelCtx(mom, codec, skel, name=body.basic.node_name or "new node")
     dev = getattr(getattr(node.settings, "node", None), "name", None) or "the selected node"
@@ -357,6 +377,7 @@ def _generate(node, body: GenBody) -> dict:
                           "text": core.render_mos(ctx, unlock, "Unlock the LTE cells", body.basic.node_name, made)})
     log.info("site generator: %d files for %s in %.2fs", len(files), body.basic.node_name or "?", time.time() - t0)
     return {"files": files, "input": input_problems, "check": checks, "variables": sb.variables(body.basic),
+            "mos": core.plan_mos(plan, codec),
             "model": mi}
 
 

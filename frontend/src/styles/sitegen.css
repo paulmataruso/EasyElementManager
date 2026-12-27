@@ -78,3 +78,52 @@
   .sg .page-head .btn-group { width: 100%; }
   .sg .page-head .btn-group .btn { flex: 1; }
 }
+
+/* ---- expert mode: added settings (SiteGenExpert.tsx) */
+.sg-adds .sg-sec-head h3 { flex: 1; }
+.sg-addmenu { position: relative; }
+.sg-addpop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: min(440px, 86vw); max-height: 60vh; overflow: auto;
+  display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--hairline-2); border-radius: var(--radius);
+  background: var(--surface-2); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
+.sg-addpop > input { margin-bottom: 4px; }
+.sg-additem { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; font: inherit;
+  padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); cursor: pointer; }
+.sg-additem:hover:not(:disabled), .sg-additem:focus-visible { background: var(--accent-wash); outline: none; }
+.sg-additem:disabled { cursor: default; opacity: 0.55; }
+.sg-additem-t { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+.sg-additem-t svg { width: 13px; height: 13px; color: var(--accent-ink); flex: none; }
+.sg-block { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--hairline-2);
+  border-left: 3px solid var(--accent-2); border-radius: var(--radius); background: rgba(148, 172, 214, 0.03); }
+.sg-block-head { display: flex; align-items: center; gap: 8px; }
+.sg-block .sg-span { grid-column: 1 / -1; }
+.sg-block textarea { width: 100%; font: inherit; font-size: 12.5px; }
+.sg-writes summary { cursor: pointer; color: var(--ink-3); }
+.sg-writes ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.sg-writes code, .sg-attr code, .sg-explain code { font-size: 12px; color: var(--ink); }
+.sg-err { color: var(--critical-ink); }
+.sg-warn { color: var(--warning); }
+.sg-block input.bad, .sg-block select.bad, .sg-block textarea.bad { border-color: var(--critical-ink); }
+.sg-scroll { overflow-x: auto; }
+.sg-legend { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; font-size: 11.5px; }
+.sg-legend dt { color: var(--ink-2); font-weight: 500; }
+.sg-legend dd { margin: 0; color: var(--ink-3); }
+.sg-checklist { max-height: 300px; overflow: auto; border: 1px solid var(--hairline); border-radius: 8px; padding: 4px; }
+.sg-check { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; font-size: 12.5px; cursor: pointer; }
+.sg-check:hover { background: rgba(148, 172, 214, 0.06); }
+.sg-check input { flex: none; }
+.sg-check .badge.ok { background: rgba(52, 199, 123, 0.16); color: var(--good-ink); }
+.sg-attr { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--hairline); border-radius: 8px; }
+.sg-attrpick { position: relative; }
+.sg-attrpick > input { width: 100%; }
+.sg-attrlist { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow: auto; margin-top: 4px; padding: 4px;
+  border: 1px solid var(--hairline-2); border-radius: 8px; }
+.sg-classinfo { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px; background: rgba(59, 130, 246, 0.06); }
+.sg-explain { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px; overflow: auto; flex: 1; min-height: 0; }
+.sg-explain-file { font-weight: 600; font-size: 12.5px; color: var(--ink-2); padding-top: 4px; }
+.sg-explain-mo { border: 1px solid var(--hairline); border-radius: 8px; padding: 6px 10px; }
+.sg-explain-mo > summary { cursor: pointer; line-height: 1.5; }
+.sg-explain-mo[open] { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; }
+.sg-explain-attr { display: flex; flex-direction: column; gap: 2px; padding: 6px 0 0 10px; border-left: 2px solid var(--hairline-2); }
+.sg-form { position: relative; z-index: 2; }   /* the Add setting menu opens over the output panel below it on narrow screens */
+.sg-explain-mo[open] > summary .muted { display: none; }
+.sg-adds { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hairline); }

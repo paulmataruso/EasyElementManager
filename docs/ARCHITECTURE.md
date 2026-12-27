@@ -146,6 +146,7 @@ backend/app/          FastAPI application
   sitegen_core.py     the plan (files, sessions, RPCs, MOs), NETCONF and moshell writers, checks via cfgfiles
   sitegen_basic.py    Site Basic (user, time, transport, OAM access, node name) and the LMT Site Installation file
   sitegen_ran.py      Site Equipment (baseband, radios, IRU and Dots, antenna branches, sectors) and LTE + unlock
+  sitegen_expert.py   expert blocks: catalog (forms with help, the MOs each writes), checks, MO writes
   tasks_swup.py       guided software upgrade (SwM); sim_swm.py simulates SwM in simulation mode
   fileserver.py       /api/fileserver: the SFTP server, the node's software paths, upgrade packages
   pkgcheck.py         upgrade package checks: release, format, MD5, hardware support; add/unpack jobs

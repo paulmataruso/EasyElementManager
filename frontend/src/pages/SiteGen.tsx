@@ -7,6 +7,8 @@
 //   Simple:   a guided wizard for a whole site (node, transport, radios and sectors, LTE) with sensible defaults.
 //   Advanced: the same wizard with every option: several ports, routers, interfaces, static routes, DHCP,
 //             IDs, RF ports, carriers, the NETCONF style and session layout, custom MO attributes.
+//   Expert:   Advanced plus 'Add setting' on each step: blocks that each do one job (SNMP, sync, features, X2...)
+//             and any attribute of any MO, typed and explained by the node's model (SiteGenExpert.tsx).
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { api, getDevice } from '../api'
 import { CopyBtn, ErrorBox, Field, Spinner, useAsync, useConfirm } from '../components/ui'
@@ -14,6 +16,7 @@ import { I } from '../icons'
 import { errText, useToast } from '../store'
 import '../styles/nr.css'
 import '../styles/sitegen.css'
+import { Add, BlockSpec, ExpertAdds, Explain, PlanMo } from './SiteGenExpert'
 
 const API = '/api/sitegen'
 
@@ -41,16 +44,18 @@ type Cell = {
 type Mme = { id: string; ip1: string; ip2: string | null }
 type Lte = { enb_id: number; mcc: string; mnc: string; router: string; mmes: Mme[]; cells: Cell[]; unlock_file: boolean }
 type Layout = { sessions: 'guide' | 'ect'; ebase: string; site_installation: boolean }
-type Mode = 'quick' | 'simple' | 'advanced'
+type Mode = 'quick' | 'simple' | 'advanced' | 'expert'
+const isAdv = (m: Mode) => m === 'advanced' || m === 'expert'
 type State = {
   mode: Mode; scope: 'remote' | 'site'; basic: Basic; equipment: { sectors: Sector[] }; lte: Lte; layout: Layout
-  style: 'ecim' | 'ect'; moshell: boolean
+  style: 'ecim' | 'ect'; moshell: boolean; adds: Add[]
 }
 type Problem = { level: string; field?: string; file?: string; dn?: string; text: string }
 type GenFile = { name: string; role: string; title: string; kind: string; text: string }
 type Result = {
   files: GenFile[]; input: Problem[]; check: { problems: Problem[]; counts: Record<string, number> | null; errors: number; warnings: number }
   variables: { name: string; value: string; description: string }[]; model: { classes: number; comtop: string | null }
+  mos?: PlanMo[]
 }
 type Meta = {
   model: { classes: number; version: string; comtop: string | null }; node: { name: string; oam_ip: string | null }
@@ -59,6 +64,7 @@ type Meta = {
   equipment_defaults: { sectors: Sector[] }; lte_defaults: Lte; cell_defaults: Cell; sector_defaults: Sector
   transport_features: Record<string, string>; has_timezone: boolean; has_lte: boolean
   tdd: { subframe: number[]; ssp: number[]; ssp_default: string | null }; max_tx_power_default: string | null
+  blocks?: BlockSpec[]
 }
 
 // ======================================================================= LTE bands (3GPP TS 36.101: EARFCN ranges, DL low edge, UL offset)
@@ -95,7 +101,7 @@ function blank(meta: Meta): State {
   b.bb_fru = 'BB-1'
   return {
     mode: 'quick', scope: 'remote', basic: b, equipment: { sectors: [] }, lte: { ...clone(meta.lte_defaults), cells: [] },
-    layout: clone(meta.layout), style: 'ecim', moshell: true,
+    layout: clone(meta.layout), style: 'ecim', moshell: true, adds: [],
   }
 }
 
@@ -113,21 +119,25 @@ function normalise(s: State, meta: Meta): State {
   const lte: Lte = { ...clone(meta.lte_defaults), ...(s.lte || {}) }
   lte.cells = (lte.cells || []).map((c) => ({ ...clone(meta.cell_defaults), ...c }))
   lte.mmes = lte.mmes?.length ? lte.mmes : clone(meta.lte_defaults.mmes)
-  return { ...s, basic: b, equipment: { sectors }, lte, layout: { ...meta.layout, ...(s.layout || {}) } }
+  return { ...s, basic: b, equipment: { sectors }, lte, layout: { ...meta.layout, ...(s.layout || {}) }, adds: s.adds || [] }
 }
 
 function toBody(s: State) {
   const scope = s.mode === 'quick' ? 'remote' : s.mode === 'simple' ? 'site' : s.scope
-  const adv = s.mode === 'advanced'
+  const adv = isAdv(s.mode)
+  // expert blocks on the steps this scope shows (3 and 4 are the site's); 0: any-MO blocks follow their step
+  const blocks = s.mode === 'expert' ? s.adds.filter((a) => a.step <= 2 || scope === 'site').map(({ key, type, values }) => ({ key, type, values })) : []
   return {
+    blocks,
     scope, basic: s.basic, equipment: scope === 'site' ? s.equipment : null, lte: scope === 'site' && s.lte.cells.length + s.lte.mmes.length ? s.lte : null,
     layout: adv ? s.layout : { ...s.layout, sessions: 'guide', ebase: '1.1.0' }, style: adv ? s.style : 'ecim', moshell: adv ? s.moshell : true,
   }
 }
 
 const STEPS = ['Node & access', 'Transport', 'Radios & sectors', 'LTE', 'Files & format'] as const
-function stepOf(p: Problem): number {
+function stepOf(p: Problem, adds: Add[] = []): number {
   const f = p.field || ''
+  if (f.startsWith('blocks.')) return adds.find((a) => a.key === f.split('.')[1])?.step || 1
   if (f.startsWith('ports') || f.startsWith('routers') || f === 'oam') return 2
   if (f.startsWith('sectors')) return 3
   if (f.startsWith('lte')) return 4
@@ -227,13 +237,14 @@ export default function SiteGen() {
   const setMode = (mode: Mode) => upd((d) => {
     d.mode = mode
     if (mode === 'simple') d.scope = 'site'
-    if (mode !== 'advanced' && d.basic.routers.length > 0) d.basic.oam = d.basic.routers[0].id
+    if (!isAdv(mode) && d.basic.routers.length > 0) d.basic.oam = d.basic.routers[0].id
   })
 
   const problems = [...(res?.input || []), ...(res?.check.problems || [])]
-  const props: StepProps = { s, upd, meta: m, adv: s.mode === 'advanced', problems }
-  const siteScope = s.mode === 'simple' || (s.mode === 'advanced' && s.scope === 'site')
-  const steps = STEPS.map((t, i) => ({ n: i + 1, t })).filter((x) => (x.n === 3 || x.n === 4 ? siteScope : x.n === 5 ? s.mode === 'advanced' : true))
+  const props: StepProps = { s, upd, meta: m, adv: isAdv(s.mode), problems }
+  const siteScope = s.mode === 'simple' || (isAdv(s.mode) && s.scope === 'site')
+  const steps = STEPS.map((t, i) => ({ n: i + 1, t })).filter((x) => (x.n === 3 || x.n === 4 ? siteScope : x.n === 5 ? isAdv(s.mode) : true))
+  const xctx = { site: siteScope, cells: s.lte.cells.length, nodeName: m.node.name, planMos: res?.mos || [] }
 
   return (
     <div className="page sg">
@@ -245,8 +256,9 @@ export default function SiteGen() {
         <div className="grow" />
         <div className="sg-head-actions">
         <div className="btn-group" role="tablist" aria-label="Mode">
-          {([['quick', 'Remote management'], ['simple', 'Simple'], ['advanced', 'Advanced']] as [Mode, string][]).map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={s.mode === k} className={`btn ${s.mode === k ? 'on' : ''}`} onClick={() => setMode(k)}>{l}</button>
+          {([['quick', 'Remote management', 'Just enough to reach the new node: Site Basic only'], ['simple', 'Simple', 'A guided wizard for a whole site, with sensible defaults'],
+            ['advanced', 'Advanced', 'The same wizard with every option of each step'], ['expert', 'Expert', 'Advanced, plus Add setting on each step: SNMP, sync, features, X2, any MO attribute']] as [Mode, string, string][]).map(([k, l, t]) => (
+            <button key={k} role="tab" aria-selected={s.mode === k} className={`btn ${s.mode === k ? 'on' : ''}`} onClick={() => setMode(k)} title={t}>{l}</button>
           ))}
         </div>
         <button className="btn" onClick={startFromNode} title={`Fill the form from ${m.node.name}'s own setup`}><I.download /> Start from {m.node.name}</button>
@@ -268,8 +280,8 @@ export default function SiteGen() {
             <>
               <nav className="sg-steps" aria-label="Wizard steps">
                 {steps.map(({ n, t }) => {
-                  const e = problems.filter((p) => stepOf(p) === n && p.level === 'error').length
-                  const w = problems.filter((p) => stepOf(p) === n && p.level !== 'error' && p.level !== 'info').length
+                  const e = problems.filter((p) => stepOf(p, s.adds) === n && p.level === 'error').length
+                  const w = problems.filter((p) => stepOf(p, s.adds) === n && p.level !== 'error' && p.level !== 'info').length
                   return (
                     <button key={n} className={`nrw-step ${step === n ? 'on' : ''}`} onClick={() => setStep(n)} aria-current={step === n ? 'step' : undefined}>
                       <span className="nrw-num">{n}</span><span className="grow">{t}</span>
@@ -278,7 +290,7 @@ export default function SiteGen() {
                   )
                 })}
               </nav>
-              {s.mode === 'advanced' && (
+              {isAdv(s.mode) && (
                 <div className="sg-scope">
                   <span className="faint small">Files for</span>
                   <div className="btn-group">
@@ -292,8 +304,12 @@ export default function SiteGen() {
                 {step === 2 && <StepTransport {...props} />}
                 {step === 3 && siteScope && <StepRadios {...props} />}
                 {step === 4 && siteScope && <StepLte {...props} />}
-                {step === 5 && s.mode === 'advanced' && <StepFiles {...props} />}
-                {((step === 3 || step === 4) && !siteScope) || (step === 5 && s.mode !== 'advanced') ? <div className="muted">This step is not part of the current mode.</div> : null}
+                {step === 5 && isAdv(s.mode) && <StepFiles {...props} />}
+                {((step === 3 || step === 4) && !siteScope) || (step === 5 && !isAdv(s.mode)) ? <div className="muted">This step is not part of the current mode.</div> : null}
+                {s.mode === 'expert' && step <= 4 && (step <= 2 || siteScope) && (
+                  <ExpertAdds step={step} adds={s.adds} specs={m.blocks || []} problems={problems} ctx={xctx}
+                    setAdds={(fn) => upd((d) => { fn(d.adds) })} />
+                )}
               </div>
               <div className="sg-nav">
                 <button className="btn" disabled={step === steps[0].n} onClick={() => setStep(steps[Math.max(0, steps.findIndex((x) => x.n === step) - 1)].n)}>Back</button>
@@ -450,7 +466,7 @@ function OamFields({ s, upd, meta, problems }: StepProps) {
       <Field label="Prefix length" hint={i.ipv === 'v4' && a.prefix >= 1 && a.prefix <= 32 ? maskOf(a.prefix) : undefined}>
         <input type="number" min={1} max={i.ipv === 'v4' ? 31 : 127} value={a.prefix} onChange={(e) => setIface((ii) => { ii.addresses[0].prefix = numOrNull(e.target.value) ?? 24 })} />
       </Field>
-      <Field label="Default gateway">
+      <Field label="Default gateway" hint="The next router towards your network; the node's default route (0.0.0.0/0) goes through it.">
         <input value={r.gateway || ''} placeholder="e.g. 192.0.2.1" onChange={(e) => setIface((_ii, rr) => { rr.gateway = e.target.value.trim() || null })} />
       </Field>
       <Field label="DNS servers (optional)" hint="Up to 3, comma separated">
@@ -531,11 +547,11 @@ function TransportAdvanced({ s, upd, meta, problems }: StepProps) {
       {b.routers.map((r, ri) => (
         <Section key={ri} title={`Router ${r.id || '?'}`} actions={b.routers.length > 1 ? <button className="btn ghost sm" onClick={() => upd((d) => { d.basic.routers.splice(ri, 1) })}><I.trash /> Remove</button> : undefined}>
           <div className="form-grid">
-            <Field label="Router name" error={fieldErr(problems, `routers.${r.id}`)}><input value={r.id} maxLength={20} onChange={(e) => upd((d) => { const old = d.basic.routers[ri].id; d.basic.routers[ri].id = e.target.value; if (d.basic.oam.split('/')[0] === old) d.basic.oam = [e.target.value, ...d.basic.oam.split('/').slice(1)].join('/') })} /></Field>
+            <Field label="Router name" hint="The Router MO id: a virtual router with its own interfaces, addresses and routes." error={fieldErr(problems, `routers.${r.id}`)}><input value={r.id} maxLength={20} onChange={(e) => upd((d) => { const old = d.basic.routers[ri].id; d.basic.routers[ri].id = e.target.value; if (d.basic.oam.split('/')[0] === old) d.basic.oam = [e.target.value, ...d.basic.oam.split('/').slice(1)].join('/') })} /></Field>
             <Field label="Addressing" hint={r.method === 'DYNAMIC' ? 'DHCP: address, route and DNS from the network' : 'Fixed addresses'}>
               <select value={r.method} onChange={(e) => upd((d) => { d.basic.routers[ri].method = e.target.value as Router['method'] })}><option value="MANUAL">Manual</option><option value="DYNAMIC">DHCP</option></select>
             </Field>
-            {r.method === 'MANUAL' && <Field label="Default gateway"><input value={r.gateway || ''} onChange={(e) => upd((d) => { d.basic.routers[ri].gateway = e.target.value.trim() || null })} /></Field>}
+            {r.method === 'MANUAL' && <Field label="Default gateway" hint="The next router for this router's default route."><input value={r.gateway || ''} onChange={(e) => upd((d) => { d.basic.routers[ri].gateway = e.target.value.trim() || null })} /></Field>}
             <Field label="DNS servers" hint="Up to 3"><input value={r.dns.join(', ')} onChange={(e) => upd((d) => { d.basic.routers[ri].dns = list(e.target.value).slice(0, 3) })} /></Field>
           </div>
           <table className="sg-table">
@@ -663,7 +679,7 @@ function StepRadios({ s, upd, meta, adv, problems }: StepProps) {
                       <label key={n} className={`sg-dot ${x.dots.includes(n) ? 'on' : ''}`}><input type="checkbox" checked={x.dots.includes(n)} onChange={(e) => setX((y) => { y.dots = e.target.checked ? [...y.dots, n].sort((a, b) => a - b) : y.dots.filter((v) => v !== n) })} />{n}</label>
                     ))}</div>
                   </Field>
-                  <Field label="Dot type"><select value={x.dot_branches} onChange={(e) => setX((y) => { y.dot_branches = Number(e.target.value) as 2 | 4 | 8 })}><option value={2}>2 branch</option><option value={4}>4 branch</option><option value={8}>8 branch</option></select></Field>
+                  <Field label="Dot type" hint="Antenna branches in each radio dot."><select value={x.dot_branches} onChange={(e) => setX((y) => { y.dot_branches = Number(e.target.value) as 2 | 4 | 8 })}><option value={2}>2 branch</option><option value={4}>4 branch</option><option value={8}>8 branch</option></select></Field>
                 </>
               )}
               <Field label="Label (optional)" hint="SectorEquipmentFunction userLabel"><input value={x.label || ''} onChange={(e) => setX((y) => { y.label = e.target.value || null })} /></Field>
@@ -676,7 +692,7 @@ function StepRadios({ s, upd, meta, adv, problems }: StepProps) {
               {adv && x.kind === 'iru' && (
                 <>
                   <Field label="IRU id" hint="Default IRU-S<sector>"><input value={x.iru_fru || ''} placeholder={`IRU-S${x.id}`} onChange={(e) => setX((y) => { y.iru_fru = e.target.value || null })} /></Field>
-                  <Field label="IRU fan alarm port"><label className="row small"><input type="checkbox" checked={x.iru_fan_alarm} onChange={(e) => setX((y) => { y.iru_fan_alarm = e.target.checked })} /> AlarmPort=1 "Fan_failure"</label></Field>
+                  <Field label="IRU fan alarm port" hint="An alarm input on the IRU that reports a failed fan."><label className="row small"><input type="checkbox" checked={x.iru_fan_alarm} onChange={(e) => setX((y) => { y.iru_fan_alarm = e.target.checked })} /> AlarmPort=1 "Fan_failure"</label></Field>
                 </>
               )}
               {adv && (
@@ -713,7 +729,7 @@ function StepLte({ s, upd, meta, adv, problems }: StepProps) {
       <Section title="eNodeB">
         <div className="form-grid">
           <Field label="eNB id" hint="0 to 1048575; unique in the network" error={fieldErr(problems, 'lte.enb_id')}><input type="number" value={l.enb_id} onChange={(e) => upd((d) => { d.lte.enb_id = numOrNull(e.target.value) ?? 0 })} /></Field>
-          <Field label="MCC" error={fieldErr(problems, 'lte.mcc')}><input value={l.mcc} maxLength={3} onChange={(e) => upd((d) => { d.lte.mcc = e.target.value.replace(/\D/g, '') })} /></Field>
+          <Field label="MCC" hint="Mobile country code of the network (3 digits)." error={fieldErr(problems, 'lte.mcc')}><input value={l.mcc} maxLength={3} onChange={(e) => upd((d) => { d.lte.mcc = e.target.value.replace(/\D/g, '') })} /></Field>
           <Field label="MNC" hint="2 or 3 digits, as the network uses it (010 is not 10)" error={fieldErr(problems, 'lte.mnc')}><input value={l.mnc} maxLength={3} onChange={(e) => upd((d) => { d.lte.mnc = e.target.value.replace(/\D/g, '') })} /></Field>
           {adv && (
             <Field label="S1 / X2 address" hint="Default: the OAM address" error={fieldErr(problems, 'lte.router')}>
@@ -726,7 +742,7 @@ function StepLte({ s, upd, meta, adv, problems }: StepProps) {
         {l.mmes.map((mm, k) => (
           <div key={k} className="form-grid">
             {adv && <Field label="Id" hint="TermPointToMme id"><input value={mm.id} onChange={(e) => upd((d) => { d.lte.mmes[k].id = e.target.value })} /></Field>}
-            <Field label={`MME${l.mmes.length > 1 ? ` ${k + 1}` : ''} address`} error={fieldErr(problems, `lte.mmes.${mm.id}`)}><input value={mm.ip1} placeholder="e.g. 198.51.100.30" onChange={(e) => upd((d) => { d.lte.mmes[k].ip1 = e.target.value.trim() })} /></Field>
+            <Field label={`MME${l.mmes.length > 1 ? ` ${k + 1}` : ''} address`} hint="S1 address of the MME (TermPointToMme): where the eNodeB connects to the core." error={fieldErr(problems, `lte.mmes.${mm.id}`)}><input value={mm.ip1} placeholder="e.g. 198.51.100.30" onChange={(e) => upd((d) => { d.lte.mmes[k].ip1 = e.target.value.trim() })} /></Field>
             <Field label="Second address (optional)" hint="SCTP multi-homing"><input value={mm.ip2 || ''} onChange={(e) => upd((d) => { d.lte.mmes[k].ip2 = e.target.value.trim() || null })} /></Field>
             {adv && l.mmes.length > 1 && <div className="sg-rm"><button className="btn ghost sm" onClick={() => upd((d) => { d.lte.mmes.splice(k, 1) })}><I.trash /> Remove</button></div>}
           </div>
@@ -752,7 +768,7 @@ function StepLte({ s, upd, meta, adv, problems }: StepProps) {
               {err && <div className="err small" style={{ marginBottom: 8 }}>{err}</div>}
               <div className="form-grid">
                 <Field label="Cell name" hint={`${c.duplex === 'TDD' ? 'EUtranCellTDD' : 'EUtranCellFDD'} id`}><input value={c.id} onChange={(ev) => setC((y) => { y.id = ev.target.value })} /></Field>
-                <Field label="Sector"><select value={c.sector} onChange={(ev) => setC((y) => { y.sector = ev.target.value })}>{sectors.map((x) => <option key={x.id} value={x.id}>Sector {x.id}{x.label ? ` (${x.label})` : ''}</option>)}</select></Field>
+                <Field label="Sector" hint="The sector (radio and antenna branches) the cell transmits on."><select value={c.sector} onChange={(ev) => setC((y) => { y.sector = ev.target.value })}>{sectors.map((x) => <option key={x.id} value={x.id}>Sector {x.id}{x.label ? ` (${x.label})` : ''}</option>)}</select></Field>
                 <Field label="Band" hint="Sets FDD or TDD and the EARFCN range">
                   <select value={band?.b ?? ''} onChange={(ev) => setC((y) => {
                     const b = BANDS.find((x) => x.b === Number(ev.target.value))
@@ -777,10 +793,10 @@ function StepLte({ s, upd, meta, adv, problems }: StepProps) {
                   })} />
                 </Field>
                 {c.duplex === 'FDD' && adv && <Field label="Uplink EARFCN" hint="0: downlink only"><input type="number" value={c.earfcn_ul ?? ''} onChange={(ev) => setC((y) => { y.earfcn_ul = numOrNull(ev.target.value) })} /></Field>}
-                <Field label="Bandwidth"><select value={c.bandwidth} onChange={(ev) => setC((y) => { y.bandwidth = Number(ev.target.value) })}>{BWS.filter((b) => c.duplex === 'FDD' || b >= 5).map((b) => <option key={b} value={b}>{b} MHz</option>)}</select></Field>
+                <Field label="Bandwidth" hint="Channel width of the carrier."><select value={c.bandwidth} onChange={(ev) => setC((y) => { y.bandwidth = Number(ev.target.value) })}>{BWS.filter((b) => c.duplex === 'FDD' || b >= 5).map((b) => <option key={b} value={b}>{b} MHz</option>)}</select></Field>
                 <Field label="PCI" hint={`0 to 503 (group ${Math.floor(c.pci / 3)}, sub ${c.pci % 3})`}><input type="number" min={0} max={503} value={c.pci} onChange={(ev) => setC((y) => { y.pci = numOrNull(ev.target.value) ?? 0 })} /></Field>
                 <Field label="Cell id" hint="cellId 0 to 255, unique in this eNodeB"><input type="number" min={0} max={255} value={c.cell_id} onChange={(ev) => setC((y) => { y.cell_id = numOrNull(ev.target.value) ?? 0 })} /></Field>
-                <Field label="TAC"><input type="number" min={0} max={65535} value={c.tac} onChange={(ev) => setC((y) => { y.tac = numOrNull(ev.target.value) ?? 0 })} /></Field>
+                <Field label="TAC" hint="Tracking area code: the area the core pages idle UEs in."><input type="number" min={0} max={65535} value={c.tac} onChange={(ev) => setC((y) => { y.tac = numOrNull(ev.target.value) ?? 0 })} /></Field>
                 <Field label="Antennas" hint={`TX x RX; the sector has ${nb} branches`}>
                   <select value={`${c.tx}x${c.rx}`} onChange={(ev) => setC((y) => { const [t, r] = ev.target.value.split('x').map(Number); y.tx = t; y.rx = r })}>
                     {[[1, 1], [1, 2], [2, 2], [2, 4], [4, 4], [8, 8]].filter(([t, r]) => t <= nb && r <= nb || (t === c.tx && r === c.rx)).map(([t, r]) => <option key={`${t}x${r}`} value={`${t}x${r}`}>{t}T{r}R</option>)}
@@ -836,7 +852,7 @@ function StepFiles({ s, upd }: StepProps) {
               <select value={s.layout.ebase} onChange={(e) => upd((d) => { d.layout.ebase = e.target.value })}>{['1.1.0', '1.2.0', '2.0.0', '0.1.0'].map((v) => <option key={v}>{v}</option>)}</select>
             </Field>
           )}
-          <Field label="Other files">
+          <Field label="Other files" hint="Site Installation: the LMT integration file with the OAM address. moshell: the same changes as commands.">
             <label className="row small"><input type="checkbox" checked={s.layout.site_installation} onChange={(e) => upd((d) => { d.layout.site_installation = e.target.checked })} /> Site Installation (LMT)</label>
             <label className="row small"><input type="checkbox" checked={s.moshell} onChange={(e) => upd((d) => { d.moshell = e.target.checked })} /> moshell command file</label>
           </Field>
@@ -879,7 +895,8 @@ function Output({ s, body, res, err, busy, meta, onStep }: { s: State; body: any
   const [dl, setDl] = useState(false)
   const toast = useToast()
   const files = res?.files || []
-  const cur = files.find((f) => f.name === tab) || files[0]
+  const explain = tab === '__explain'
+  const cur = explain ? undefined : files.find((f) => f.name === tab) || files[0]
   const problems = [...(res?.input || []), ...(res?.check.problems || [])]
   const errors = problems.filter((p) => p.level === 'error')
   const warns = problems.filter((p) => p.level !== 'error' && p.level !== 'info')
@@ -933,7 +950,7 @@ function Output({ s, body, res, err, busy, meta, onStep }: { s: State; body: any
           <div className="sg-ok"><I.checkCircle /> Checked against {meta.node.name}'s model: no problems</div>
         )}
         {[...errors, ...warns].map((p, k) => (
-          <button key={k} className={`nrw-issue ${p.level === 'error' ? 'error' : 'warn'} sg-issue`} onClick={() => onStep(stepOf(p))} title={s.mode !== 'quick' ? 'Go to the step' : undefined}>
+          <button key={k} className={`nrw-issue ${p.level === 'error' ? 'error' : 'warn'} sg-issue`} onClick={() => onStep(stepOf(p, s.adds))} title={s.mode !== 'quick' ? 'Go to the step' : undefined}>
             {p.level === 'error' ? <I.alertOct /> : <I.alertTri />}
             <div>{p.file && <span className="faint">{p.file}{p.dn ? ` ${p.dn.replace('ManagedElement=1,', '')}` : ''}: </span>}{p.text}</div>
           </button>
@@ -945,7 +962,9 @@ function Output({ s, body, res, err, busy, meta, onStep }: { s: State; body: any
             {files.map((f) => (
               <button key={f.name} role="tab" aria-selected={cur?.name === f.name} className={cur?.name === f.name ? 'on' : ''} onClick={() => setTab(f.name)} title={f.title}>{f.name}</button>
             ))}
+            {res?.mos && <button role="tab" aria-selected={explain} className={explain ? 'on' : ''} onClick={() => setTab('__explain')} title="What every MO and attribute in these files does"><I.info /> Explain</button>}
           </div>
+          {explain && res?.mos && <Explain mos={res.mos} />}
           {cur && (
             <div className="sg-file">
               <div className="sg-file-head"><span className="small muted grow">{cur.title}</span><CopyBtn text={cur.text} /></div>

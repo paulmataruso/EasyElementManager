@@ -116,6 +116,87 @@ def mos_filter(dn: str) -> str:
     return _RX.sub(r"\\\1", ldn(dn)) + "$"
 
 
+# ================================================================================================ expert additions
+MID_EXTRA = "Additional settings"
+AREA = {"ENodeBFunction": "nodeConfiguration", "GNBDUFunction": "nodeConfiguration", "GNBCUCPFunction": "nodeConfiguration",
+        "GNBCUUPFunction": "nodeConfiguration", "Equipment": "siteEquipment", "NodeSupport": "siteEquipment"}
+
+
+def _netconf_touches(plan: list):
+    for f in plan:
+        if not f.netconf:
+            continue
+        for s in f.sessions:
+            for r in s.rpcs:
+                for t in r.touches:
+                    if not t.stub:
+                        yield f, r, t
+
+
+def _area(dn: str) -> str:
+    rest = dn[len(ME) + 1:] if dn.startswith(ME + ",") else ""
+    return AREA.get(rest.split("=", 1)[0], "siteBasic")
+
+
+def apply_items(plan: list, items: list[dict]) -> None:
+    """Add MO writes to the plan (expert blocks and single attributes). Each item is {dn, attrs, mid, role, front}.
+    An MO the plan already writes gets the attributes on its first write (the one that creates it, so attributes
+    that can only be set at creation work). Other MOs go into an RPC named mid at the end of the file for role
+    (by default the file for the MO's area: radio network, equipment, else Site Basic), or at its start if front."""
+    first: dict[str, Touch] = {}
+    for _f, _r, t in _netconf_touches(plan):
+        first.setdefault(t.dn, t)
+    rpcs: dict[tuple, Rpc] = {}
+    for it in items:
+        dn = full_dn(it.get("dn") or "")
+        attrs = {k: v for k, v in (it.get("attrs") or {}).items() if v is not None}
+        t = first.get(dn)
+        if t is not None:
+            t.attrs.update(attrs)
+            continue
+        role = it.get("role") or _area(dn)
+        f = next((x for x in plan if x.netconf and x.role == role), None) or \
+            next((x for x in plan if x.netconf and x.role == "siteBasic"), None)
+        if f is None:
+            continue
+        front = bool(it.get("front"))
+        if f.role == "siteBasic" and len(f.sessions) > 1:
+            sess = f.sessions[-2]           # the main session: the last one only names the node
+        else:
+            sess = f.sessions[0] if front else f.sessions[-1]
+        key = (f.name, it.get("mid") or MID_EXTRA)
+        rpc = rpcs.get(key)
+        if rpc is None:
+            rpc = Rpc(key[1])
+            if front:
+                sess.rpcs.insert(0, rpc)
+            else:
+                sess.rpcs.append(rpc)
+            rpcs[key] = rpc
+        first[dn] = rpc.mo(dn, **attrs)
+
+
+def apply_extras(plan: list, extras: list[dict]) -> None:
+    """Single attributes (dn, attrs) added in expert mode, written where their MO belongs."""
+    apply_items(plan, [{"dn": e.get("dn"), "attrs": e.get("attrs"), "mid": MID_EXTRA} for e in extras])
+
+
+def plan_mos(plan: list, codec) -> list[dict]:
+    """Every MO the plan writes, in order: its class, the file, and the attributes written (passwords masked)."""
+    out: dict[str, dict] = {}
+    for f, _r, t in _netconf_touches(plan):
+        m = out.get(t.dn)
+        if m is None:
+            try:
+                q = codec.class_of(t.dn)
+            except Exception:
+                q = None
+            m = out[t.dn] = {"dn": t.dn, "q": q, "file": f.name, "attrs": {}}
+        for k, v in t.attrs.items():
+            m["attrs"][k] = "********" if isinstance(v, dict) and "cleartext" in v else v
+    return list(out.values())
+
+
 # ================================================================================================ model context
 class ModelCtx(cf.Ctx):
     """The importer's context without a node: a model, a codec and the MOs assumed to exist (the factory skeleton)."""
@@ -333,6 +414,9 @@ def render_mos(ctx: ModelCtx, files: list, title: str, node_name: str, made: set
                         if dn in notes:
                             out.append(f"# {notes[dn]}")
                         q = ctx.codec.class_of(dn)
+                        # a moshell line cannot carry a line break: such values stay in the NETCONF files only
+                        broken = [k for k, v in attrs.items() if isinstance(v, str) and "\n" in v]
+                        attrs = {k: v for k, v in attrs.items() if k not in broken}
                         if dn in made:
                             for k, v in attrs.items():
                                 ad = mom.attr(q, k) or {}
@@ -349,6 +433,9 @@ def render_mos(ctx: ModelCtx, files: list, title: str, node_name: str, made: set
                                     out.append(line)
                             out.append("end")
                             made.add(dn)
+                        for k in broken:
+                            out.append(f"# {ldn(dn)} {k}: has line breaks, which a moshell line cannot carry; "
+                                       "set it with the NETCONF file or by hand")
                     if t.dn == ME and t.dn not in done:
                         done.add(ME)
                         for k, v in pending.get(ME, {}).items():
