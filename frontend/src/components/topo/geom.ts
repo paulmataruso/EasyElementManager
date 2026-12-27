@@ -39,6 +39,9 @@ export const ROWS_PAD = 8
 export const GAP_Y = 14
 export const DUMMY_H = 10
 export const DENSE_AT = 9       // cards in one column before they switch to the two-line form
+export const QAM_H = 22         // cell cards: the modulation line (DL / UL QAM) under the state line
+/** Extra header height a card needs for its modulation line (cells with QAM data, not in the two-line form). */
+export const extraH = (n: GNode | undefined, dense = false) => (n && !dense && n.layer === 4 && n.qam ? QAM_H : 0)
 
 export type Box = {
   // rows: y is from the card's top edge (header included). A variant may also give x / w (from the card's left

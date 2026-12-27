@@ -12,6 +12,7 @@ import { I } from '../../icons'
 import { lastRdn, parentDn, shortDn, useToast } from '../../store'
 import { ActionDialog } from '../Mo'
 import { useQuickCommit } from '../Quick'
+import { editable } from './EditCard'
 import { copyText, Empty, ErrorBox, fmtTime, Modal, Sev, Spinner, StatusChip, useAsync, useConfirm } from '../ui'
 import { GNode, KIND, Tone, VLink, toneWord } from './model'
 import { KindIcon } from './icons'
@@ -171,6 +172,7 @@ type Ctx = {
   action: (dn: string, q: string | null, action: string, opts?: { preset?: Record<string, any>; node?: boolean; label?: string }) => void
   alarms: (el: El) => void
   copy: (text: string, what: string) => void
+  edit?: (n: GNode) => void
 }
 
 const elOfNode = (n: GNode, links?: MenuLink[], group?: MenuReq['group']): El => ({ dn: n.dn, label: n.label, kind: n.kind, node: n, links, group })
@@ -229,6 +231,10 @@ function elementGroups(el: El, d: ElData | null, x: Ctx): MGroup[] {
   }
   if (el.dn && !d) {
     actions.push({ key: 'loading', label: 'Reading the model…', text: 'reading', icon: <span className="spinner" />, disabled: 'reading the class from the model', busy: true })
+  }
+  if (el.node && x.edit && editable(el.node)) {
+    const node = el.node
+    actions.push({ key: 'edit', label: 'Edit settings…', text: 'edit', icon: <I.edit />, hint: 'E', run: () => x.edit!(node) })
   }
   if (el.dn && d) {
     const adm = d.cls?.adm
@@ -371,7 +377,7 @@ type Dialog =
   | { type: 'alarms'; el: El }
 
 /** Renders the open menu and keeps the dialogs it starts (they outlive the menu). Mount it once, above the diagram. */
-export function TopoMenuHost({ req, onClose, reload }: { req: MenuReq | null; onClose: (restore: boolean) => void; reload: () => void }) {
+export function TopoMenuHost({ req, onClose, reload, onEdit }: { req: MenuReq | null; onClose: (restore: boolean) => void; reload: () => void; onEdit?: (n: GNode) => void }) {
   const navigate = useNavigate()
   const toast = useToast()
   const commit = useQuickCommit()
@@ -409,6 +415,7 @@ export function TopoMenuHost({ req, onClose, reload }: { req: MenuReq | null; on
       setDialog({ type: 'action', dn, q, action, preset: o.preset })
     },
     alarms: (el) => setDialog({ type: 'alarms', el }),
+    edit: onEdit,
     copy: async (text, what) => {
       const ok = await copyText(text)
       toast.push(ok ? 'ok' : 'error', ok ? `${what} copied: ${text.length > 70 ? text.slice(0, 70) + '…' : text}` : 'The browser blocked copying')

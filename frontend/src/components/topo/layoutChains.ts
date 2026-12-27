@@ -6,7 +6,7 @@
 // jogs once in the gutter on a track of its own (ordered so tracks do not cross).
 import { uniq } from './model'
 import type { GNode, Graph, VLink, View } from './model'
-import { headNeed, HEAD, SIDE, PAD_Y, CARD_H, CARD_H_DENSE, PORTS_H, ROW_H, ROWS_PAD, GAP_Y, DENSE_AT } from './geom'
+import { headNeed, HEAD, SIDE, PAD_Y, CARD_H, CARD_H_DENSE, PORTS_H, ROW_H, ROWS_PAD, GAP_Y, DENSE_AT, extraH } from './geom'
 import type { Box, Lay } from './geom'
 import '../../styles/topo-chains.css'
 
@@ -88,7 +88,7 @@ export function layoutChains(g: Graph, v: View, width: number): Lay {
     const rows = v.rows.get(c.id) || []
     const ports = c.kind === 'baseband' ? (v.allRows.get(c.id) || []).filter((x) => ['tnport', 'riport', 'syncport'].includes(x.kind)) : undefined
     const dense = !rows.length && r < FR && (perRank.get(r) || 0) > DENSE_AT
-    const headH = (dense ? CARD_H_DENSE : CARD_H) + (ports?.length ? PORTS_H : 0)
+    const headH = (dense ? CARD_H_DENSE : CARD_H) + (ports?.length ? PORTS_H : 0) + extraH(c, dense)
     const rb = rows.map((n, i) => ({ n, y: headH + ROWS_PAD - 2 + i * ROW_H, h: ROW_H }))
     const h = rows.length ? headH + ROWS_PAD - 2 + rows.length * ROW_H + ROWS_PAD : headH
     boxes.set(c.id, { id: c.id, node: c, rows: rb, rank: r, layer: c.layer, w: 0, h, x: 0, y: 0, dense, ports, headH })
@@ -380,7 +380,7 @@ export function layoutChains(g: Graph, v: View, width: number): Lay {
 
   // ---- ports: the centre of the row / header; a port may slide along its row / header when that makes a link (or
   // one side of it) a straight line. Several links on one port spread along it in the order of their next turn.
-  const headC = (b: Box) => (b.dense ? CARD_H_DENSE : CARD_H) / 2
+  const headC = (b: Box) => ((b.dense ? CARD_H_DENSE : CARD_H) + extraH(b.node, b.dense)) / 2
   const groups = new Map<string, End[]>()
   const mkEnd = (bid: string, anchor: string, side: 'L' | 'R'): End => {
     const b = B(bid)

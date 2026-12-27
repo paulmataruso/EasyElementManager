@@ -1,0 +1,21 @@
+/* Topology card Edit form (components/topo/EditCard.tsx) */
+.ec { display: flex; flex-direction: column; gap: 14px; }
+.ec-sec { border: 1px solid var(--hairline); border-radius: var(--radius); background: rgba(3, 7, 15, 0.28); }
+.ec-sec-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; padding: 9px 12px; border-bottom: 1px solid var(--hairline); }
+.ec-sec-head b { font-size: 13px; color: var(--ink); }
+.ec-sec-head .badge { margin-left: auto; }
+.ec-row { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: 6px 16px; padding: 10px 12px; border-top: 1px solid var(--hairline); }
+.ec-sec-head + .ec-row { border-top: 0; }
+.ec-row.changed { background: var(--accent-wash); box-shadow: inset 3px 0 0 var(--accent); }
+.ec-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ec-label { font-size: 13px; font-weight: 500; color: var(--ink); }
+.ec-name .mono { overflow-wrap: anywhere; }
+.ec-edit { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ec-was { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--ink-3); }
+.ec-note { display: flex; gap: 5px; align-items: flex-start; color: var(--ink-3); }
+.ec-note svg { width: 12px; height: 12px; flex: none; margin-top: 2px; }
+.ec-confirm { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ec-confirm li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--hairline); border-radius: var(--radius); }
+@media (max-width: 720px) {
+  .ec-row { grid-template-columns: 1fr; }
+}

@@ -1,7 +1,7 @@
 // Classic layout: layered columns, barycentre ordering, isotonic (PAV) vertical alignment, dummy lanes for
 // long links, orthogonal routing. This is the layout the diagram had before the variant switcher.
 import { Tone, Alarms, GNode, GEdge, Graph, RANK, worst, uniq, KIND, VLink, View, ROW_RANK, buildView, GROUP_AT, GROUP_MIN, GROUP_SHOW, groupCells } from './model'
-import { measureCtx, measured, textW, cardTag, headNeed, HEAD, SIDE, PAD_Y, CARD_H, CARD_H_DENSE, PORTS_H, ROW_H, ROWS_PAD, GAP_Y, DUMMY_H, DENSE_AT, Box, Seg, Lay, anchorOf, pav } from './geom'
+import { measureCtx, measured, textW, cardTag, headNeed, HEAD, SIDE, PAD_Y, CARD_H, CARD_H_DENSE, PORTS_H, ROW_H, ROWS_PAD, GAP_Y, DUMMY_H, DENSE_AT, Box, Seg, Lay, anchorOf, pav, extraH } from './geom'
 
 export function layoutClassic(g: Graph, v: View, width: number): Lay {
   const layerOf = (id: string) => v.byId.get(v.unit(id))?.layer ?? 0
@@ -43,7 +43,7 @@ export function layoutClassic(g: Graph, v: View, width: number): Lay {
     const rows = v.rows.get(c.id) || []
     const ports = c.kind === 'baseband' ? (v.allRows.get(c.id) || []).filter((x) => ['tnport', 'riport', 'syncport'].includes(x.kind)) : undefined
     const dense = !rows.length && (perRank.get(r) || 0) > DENSE_AT
-    const headH = (dense ? CARD_H_DENSE : CARD_H) + (ports?.length ? PORTS_H : 0)
+    const headH = (dense ? CARD_H_DENSE : CARD_H) + (ports?.length ? PORTS_H : 0) + extraH(c, dense)
     let y = headH + (rows.length ? ROWS_PAD - 2 : 0)
     const rb = rows.map((n) => { const o = { n, y, h: ROW_H }; y += ROW_H; return o })
     const h = rows.length ? y + ROWS_PAD : headH

@@ -6,7 +6,7 @@
 // On a phone the cards stack in one centred column and the links run down side corridors into their rows.
 import type { GNode, Graph, View, VLink } from './model'
 import { uniq } from './model'
-import { textW, headNeed, CARD_H, PORTS_H, ROW_H, Box, Lay } from './geom'
+import { textW, headNeed, CARD_H, PORTS_H, ROW_H, Box, Lay, extraH } from './geom'
 import '../../styles/topo-topdown.css'
 
 const INSET = 2          // canvas edge to band edge
@@ -491,7 +491,7 @@ function gridLayout(g: Graph, v: View, W0: number, T: ReturnType<typeof tiersOf>
     const m = new Map<string, Sz>()
     for (const c of cards) {
       const n = rowsOf(c.id).length
-      const headH = CARD_H + (portsOf(v, c)?.length ? PORTS_H : 0)
+      const headH = CARD_H + (portsOf(v, c)?.length ? PORTS_H : 0) + extraH(c)
       const hm = headMin(c)
       if (!n) { m.set(c.id, { w: hm, floor: c.kind === 'placeholder' ? hm : Math.min(hm, 168), h: headH, nat: headH, cols: 0, lines: [], headH, n, nt: 0 }); continue }
       const nb = bottomOf.get(c.id)!.size, nt = n - nb
@@ -980,7 +980,7 @@ function stackLayout(g: Graph, v: View, W0: number, T: ReturnType<typeof tiersOf
   for (const c of v.cards) rowsOf(c.id).forEach((x, i) => semRow.set(x.id, i))
   const HH = new Map<string, number>(), HC = new Map<string, number>()
   for (const c of v.cards) {
-    const hh = CARD_H + (portsOf(v, c)?.length ? PORTS_H : 0), n = rowsOf(c.id).length
+    const hh = CARD_H + (portsOf(v, c)?.length ? PORTS_H : 0) + extraH(c), n = rowsOf(c.id).length
     HH.set(c.id, hh)
     HC.set(c.id, n ? hh + 5 + n * ROW_H + 7 : hh)
   }

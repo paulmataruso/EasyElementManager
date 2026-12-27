@@ -2645,8 +2645,12 @@ class TxPower(Task):
 
     def fields(self, c, t):
         a = c.a(t)
+        sef = (_refs(a.get("sectorFunctionRef")) or [None])[0]
+        hw = c.a(sef).get("availableHwOutputPower") if sef else None
+        hw = hw if isinstance(hw, int) and hw > 0 else None
         return [AF(c, c.q(t), "configuredMaxTxPower", "mw", "Maximum output power", a.get("configuredMaxTxPower"),
-                   current=a.get("configuredMaxTxPower"), min=1, power=True)]
+                   current=a.get("configuredMaxTxPower"), min=1, power=True, hw_max=hw,
+                   hw_what=f"the radio's hardware power (SectorEquipmentFunction={rid(sef)} availableHwOutputPower)" if hw else None)]
 
     def plan(self, c, t, v, p):
         n = v.int("mw", 1, 10000000)

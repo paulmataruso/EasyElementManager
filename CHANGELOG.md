@@ -6,6 +6,33 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-27
+
+### Added
+- **Edit button on the diagram's cards.** Each main card on the Overview diagram (cell, sector carrier, router,
+  MME/AMF, NTP, sync reference, baseband, radio, IRU, peer, TN port) has an Edit button (shown on hover or focus,
+  always on touch screens; also the E key on a focused card and "Edit settings…" in the right-click menu). It opens a
+  short form with just that card's settings, read live from the node and typed and described by the node's model:
+  - Cell: name, frequencies, bandwidth, PCI, TAC, cell id, downlink/uplink QAM, minimum RX level, and its sector
+    carrier's output power. NR cell: PCI, TAC, SSB, QAM and its NR sector carrier.
+  - Router: interface MTU, IPv4 address, VLAN id and the default gateway. MME: addresses. NTP: server. Sync: priority
+    and quality level, and the NTP server of an NTP frequency reference. Radio: RF port VSWR supervision. Baseband:
+    node name and site location.
+  - Only changed values are sent, as one transaction after a confirmation that lists each old and new value; it is
+    journaled and can be undone from History. Changes that need a lock say so. A change to the address, VLAN, MTU
+    or gateway the manager reaches the node through gets a warning first.
+- **Modulation on the diagram.** LTE and NR cell cards show how far up the downlink and uplink modulation goes
+  (16, 64 or 256-QAM), worked out from the cell's settings, whether the feature is licensed and active, and whether
+  the radio supports it. A setting that the hardware or licence holds back is marked, and the tooltip explains why.
+- **Power slider.** Every output-power field (Configuration, Create, the Edit form, the power tasks, the NR wizard
+  and the site generator) has a slider next to the number field. Its scale is marked in W and dBm, and the readout
+  also gives mW. The slider ends at the radio's hardware power (availableHwOutputPower) when that is known, with a
+  warning above it.
+
+### Changed
+- Text settings with a format in the model (addresses, for example) are checked before they are sent, and the hint
+  says "IPv4 address, e.g. 192.0.2.1" instead of showing the raw pattern.
+
 ## [2.9.0] - 2026-12-27
 
 ### Added

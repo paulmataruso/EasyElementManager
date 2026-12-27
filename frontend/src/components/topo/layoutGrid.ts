@@ -8,7 +8,7 @@
 // minimisation as Classic (barycentre sweeps, local moves, repair kicks).
 import type { GNode, Graph, View } from './model'
 import { uniq, ROW_RANK } from './model'
-import { headNeed, HEAD, SIDE, PAD_Y, DUMMY_H, type Box, type Seg, type Lay } from './geom'
+import { headNeed, HEAD, SIDE, PAD_Y, DUMMY_H, type Box, type Seg, type Lay, extraH } from './geom'
 import '../../styles/topo-grid.css'
 
 const P = 40                     // the one vertical rhythm: header units, rows and channels all sit on it
@@ -397,7 +397,7 @@ export function layoutGrid(g: Graph, v: View, width: number): Lay {
     const r = rankOf(c)
     const rows = v.rows.get(c.id) || []
     const ports = c.kind === 'baseband' ? (v.allRows.get(c.id) || []).filter((x) => ['tnport', 'riport', 'syncport'].includes(x.kind)) : undefined
-    const hu = ports?.length ? 3 : 2
+    const hu = (ports?.length ? 3 : 2) + (extraH(c) ? 1 : 0)
     const u = hu + rows.length + 1
     const h = u * P - GAP
     const headH = rows.length ? hu * P - 4 : h - 2

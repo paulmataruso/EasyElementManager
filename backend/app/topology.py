@@ -210,8 +210,21 @@ _WANT = {
     "GNBCUCPFunction", "GNBCUUPFunction", "NodeBFunction", "BtsFunction", "RadioEquipmentClock",
     "RadioEquipmentClockReference", "TermPointToMme", "TermPointToAmf", "TermPointToENB", "TermPointToGNB",
     "TermPointToGNodeB", "NtpServer", "RiLink", "SectorEquipmentFunction", "SectorCarrier", "NRSectorCarrier",
-    "FmAlarm",
+    "FmAlarm", "FeatureState",
 }
+
+# modulation (QAM) features: key id, description pattern (as tasks.FEAT), name
+_QAM_FEAT = {
+    "dl256": ("CXC4011969", r"256.?qam downlink", "256-QAM Downlink"),
+    "ul64": ("CXC4011946", r"64.?qam uplink", "64-QAM Uplink"),
+    "ul256": ("CXC4012344", r"^256.?qam uplink$", "256-QAM Uplink"),
+    "nr_ul256": ("", r"256.?qam.*(ul|uplink).*(low|mid)|256qamullowmidband", "256-QAM UL Low/Mid-Band"),
+}
+
+
+def _on(a: dict, k: str, default: bool) -> bool:
+    v = a.get(k)
+    return default if v is None else v in (True, "true")
 
 
 class _Builder:
@@ -865,6 +878,51 @@ class _Builder:
                     out.append(f)
         return out
 
+    # ---- modulation: what the cell runs = its setting, as far as the licensed and active features allow
+    def _feature(self, key: str) -> tuple[bool, str]:
+        kid, rx, name = _QAM_FEAT[key]
+        fs = self.by.get("FeatureState", [])
+        dn = next((d for d in fs if kid and d.endswith(f",FeatureState={kid}")), None)
+        if dn is None:
+            r = re.compile(rx, re.I)
+            dn = next((d for d in fs if r.search(str(self.a(d).get("description") or "").strip())), None)
+        if dn is None:
+            return False, f"{name}: not on this node"
+        a = self.a(dn)
+        st, svc, lic = a.get("featureState"), a.get("serviceState"), a.get("licenseState")
+        if st == "ACTIVATED" and svc == "OPERABLE":
+            return True, f"{name} active"
+        return False, f"{name} " + ("activated, " + str(svc or "").lower() if st == "ACTIVATED" else
+                                    "licensed, not activated" if lic == "ENABLED" else "not licensed")
+
+    def _qam_lte(self, a: dict) -> dict:
+        dl_set = _on(a, "dl256QamEnabled", True)
+        f_dl, t_dl = self._feature("dl256")
+        status = a.get("dl256QamStatus")
+        dl = "256" if dl_set and f_dl and status != "NOT_SUPPORTED" else "64"
+        dl_why = (f"dl256QamEnabled {str(dl_set).lower()} · {t_dl}" + (f" · dl256QamStatus {status}" if status else ""))
+        u64, u256 = _on(a, "ul64qamEnabled", True), _on(a, "ul256qamEnabled", False)
+        f64, t64 = self._feature("ul64")
+        f256, t256 = self._feature("ul256")
+        ul = "256" if u64 and u256 and f64 and f256 else "64" if u64 and f64 else "16"
+        ul_set = "256" if u64 and u256 else "64" if u64 else "16"
+        ul_why = f"ul64qamEnabled {str(u64).lower()}, ul256qamEnabled {str(u256).lower()} · {t64}" + (f" · {t256}" if u256 else "")
+        return {"dl": dl, "ul": ul, "dlSet": "256" if dl_set else "64", "ulSet": ul_set, "dlWhy": dl_why, "ulWhy": ul_why}
+
+    def _qam_nr(self, a: dict) -> dict:
+        dl_set = _on(a, "dl256QamEnabled", True)
+        u256 = _on(a, "ul256QamEnabled", False)
+        f256, t256 = self._feature("nr_ul256")
+        ul = "256" if u256 and f256 else "64"
+        return {"dl": "256" if dl_set else "64", "ul": ul, "dlSet": "256" if dl_set else "64", "ulSet": "256" if u256 else "64",
+                "dlWhy": f"dl256QamEnabled {str(dl_set).lower()}",
+                "ulWhy": f"ul256QamEnabled {str(u256).lower()}" + (f" · {t256}" if u256 else "")}
+
+    @staticmethod
+    def _qam_text(q: dict, d: str) -> str:
+        eff, want = q[d], q[d + "Set"]
+        return f"up to {eff}-QAM" + (f" (set to {want}-QAM)" if eff != want else "")
+
     def cells(self) -> None:
         for cls, tag in (("EUtranCellFDD", "LTE FDD"), ("EUtranCellTDD", "LTE TDD")):
             for c in self.by.get(cls, []):
@@ -875,15 +933,18 @@ class _Builder:
                 pci = g * 3 + (s or 0) if isinstance(g, int) else None
                 cid = _rdn(c)[1]
                 band = f"B{a['freqBand']}" if a.get("freqBand") else ""
+                qam = self._qam_lte(a)
                 self.node(c, "lte", CELLS, a.get("userLabel") or f"Cell {cid}", dn=c, meta=tag, tags=[" ".join(x for x in (band, tag.split()[-1]) if x)],
                           sub=" · ".join(x for x in (f"EARFCN {ear}" if ear is not None else "", f"{_fmt(bw / 1000)} MHz" if bw else "") if x),
                           details={"Cell": f"{cls}={cid}", "Cell ID": a.get("cellId"), "PCI": pci, "TAC": a.get("tac"),
                                    "EARFCN": ear if cls == "EUtranCellTDD" else (f"{ear} DL / {a.get('earfcnul')} UL" if ear is not None else None),
                                    "Band": a.get("freqBand"), "Bandwidth": f"{_fmt(bw / 1000)} MHz" if bw else None,
+                                   "DL modulation": self._qam_text(qam, "dl"), "UL modulation": self._qam_text(qam, "ul"),
                                    "Availability": ", ".join(pretty(x) for x in state_of(a)["avail"]),
                                    "Barred": pretty(a.get("cellBarred")) if a.get("cellBarred") not in (None, "NOT_BARRED") else None})
                 self.nodes[c]["pci"] = pci
                 self.nodes[c]["tac"] = a.get("tac")
+                self.nodes[c]["qam"] = qam
                 for sc in _refs(a.get("sectorCarrierRef")):
                     self.edge(sc, c, "carrier", f"Carrier {_rdn(sc)[1]}")
         for c in self.by.get("NRCellDU", []):
@@ -895,14 +956,17 @@ class _Builder:
             band = a.get("bandList") or a.get("bandListManual")
             band = band[0] if isinstance(band, list) and band else band
             cid = _rdn(c)[1]
+            qam = self._qam_nr(a)
             self.node(c, "nr", CELLS, a.get("userLabel") or f"NR cell {cid}", dn=c, meta="NR", tags=[f"n{band} NR" if band else "NR"],
                       sub=" · ".join(x for x in (f"ARFCN {arfcn}" if arfcn is not None else "", f"{bw} MHz" if bw else "") if x),
                       details={"Cell": f"NRCellDU={cid}", "Cell local ID": a.get("cellLocalId"), "PCI": a.get("nRPCI"), "TAC": a.get("nRTAC"),
                                "ARFCN DL": arfcn, "SSB frequency": a.get("ssbFrequency"), "SCS": a.get("subCarrierSpacing"),
+                               "DL modulation": self._qam_text(qam, "dl"), "UL modulation": self._qam_text(qam, "ul"),
                                "Cell state": pretty(a.get("cellState")), "Service": pretty(a.get("serviceState")),
                                "Availability": ", ".join(pretty(x) for x in state_of(a)["avail"])})
             self.nodes[c]["pci"] = a.get("nRPCI")
             self.nodes[c]["tac"] = a.get("nRTAC")
+            self.nodes[c]["qam"] = qam
             for sc in scs:
                 self.edge(sc, c, "carrier", f"NR carrier {_rdn(sc)[1]}")
 

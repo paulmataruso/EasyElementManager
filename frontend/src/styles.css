@@ -221,6 +221,7 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--critical);
 .field .hint { color: var(--ink-3); font-size: 11.5px; }
 .field .err { color: var(--critical-ink); font-size: 11.5px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.form-grid > .field-wide { grid-column: 1 / -1; }
 .search { position: relative; }
 .search input { padding-left: 32px; width: 100%; }
 .search svg { position: absolute; left: 10px; top: 9px; width: 14px; height: 14px; color: var(--ink-3); pointer-events: none; }

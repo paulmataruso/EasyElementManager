@@ -9,7 +9,7 @@
 import '../../styles/topo-backplane.css'
 import type { GNode, Graph, VLink, View } from './model'
 import { uniq } from './model'
-import { headNeed, HEAD, SIDE, PAD_Y, CARD_H, ROW_H, DENSE_AT, type Box, type Seg, type Lay } from './geom'
+import { headNeed, HEAD, SIDE, PAD_Y, CARD_H, ROW_H, DENSE_AT, type Box, type Seg, type Lay, extraH } from './geom'
 
 // Every anchor (row centre or card port) sits on one 19 px lattice counted from the common top line, so a link is
 // either perfectly straight or bends by at least 19 px (no 2 px jogs), and rows of neighbouring cards share lines.
@@ -80,7 +80,7 @@ export function layoutBackplane(g: Graph, v: View, width: number): Lay {
     const rows = v.rows.get(c.id) || []
     const ports = c.kind === 'baseband' ? (v.allRows.get(c.id) || []).filter((x) => ['tnport', 'riport', 'syncport'].includes(x.kind)) : undefined
     const dense = !rows.length && (perRank.get(r) || 0) > DENSE_AT
-    const headH = dense ? DENSE_H : (rows.length ? HEAD_ROWS : CARD_H) + (ports?.length ? PORTS_BB : 0)
+    const headH = dense ? DENSE_H : (rows.length ? HEAD_ROWS : CARD_H) + (ports?.length ? PORTS_BB : 0) + extraH(c)
     const rb = rows.map((n, i) => ({ n, y: headH + ROW_TOP + i * ROW_H, h: ROW_H }))
     const h = rows.length ? headH + ROW_TOP + rows.length * ROW_H + ROW_BOTTOM : headH
     boxes.set(c.id, { id: c.id, node: c, rows: rb, rank: r, layer: c.layer, w: colW[r], h, x: 0, y: 0, dense, ports, headH })

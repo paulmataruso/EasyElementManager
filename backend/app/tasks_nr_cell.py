@@ -1108,7 +1108,8 @@ class NrPower(NrCarrierTask):
         s = scinfo(c, t)
         lo = 0
         return [AF(c, QSC, "configuredMaxTxPower", "mw", "Maximum output power", s["power"], current=s["power"], power=True,
-                   min=lo, max=s["avail"] if s["avail"] else None,
+                   min=lo, max=s["avail"] if s["avail"] else None, hw_max=s["avail"] or None,
+                   hw_what="the sector radio's hardware power (availableHwOutputPower)" if s["avail"] else None,
                    help=(f"In mW; the sector's radio offers at most {_mw(s['avail'])} (SectorEquipmentFunction.availableHwOutputPower)."
                          if s["avail"] else "In mW."))]
 

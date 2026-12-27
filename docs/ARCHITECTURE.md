@@ -167,6 +167,8 @@ frontend/src/         React + TypeScript (Vite)
   components/         shared components (MO editors, topology, charts, NR wizard, …)
                       topo/ContextMenu.tsx: the diagram's right-click menu; offers only what the node's model
                       allows, and writes through the same confirmations as the rest of the app
+                      topo/EditCard.tsx: a card's Edit form (that card's settings, read live, sent as one commit)
+                      Power.tsx: the output-power slider (W / dBm scale, ends at the radio's hardware power)
   styles.css          theme tokens and base styles; styles/ holds page-specific CSS
 deploy/
   prometheus/         prometheus.yml and the backfill-importing entrypoint

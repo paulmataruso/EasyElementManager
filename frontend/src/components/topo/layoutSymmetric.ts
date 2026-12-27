@@ -9,7 +9,7 @@
 // links run in channels on both sides of the column (each gutter alternates sides, so lines nest instead of cross).
 import type { GNode, Graph, View, VLink } from './model'
 import { uniq } from './model'
-import { headNeed, HEAD, SIDE, PAD_Y, CARD_H, CARD_H_DENSE, PORTS_H, ROW_H, ROWS_PAD, DENSE_AT } from './geom'
+import { headNeed, HEAD, SIDE, PAD_Y, CARD_H, CARD_H_DENSE, PORTS_H, ROW_H, ROWS_PAD, DENSE_AT, extraH } from './geom'
 import type { Box, Seg, Lay } from './geom'
 
 const GAP = 20            // the one gap between cards in a lane
@@ -76,7 +76,7 @@ function prepare(v: View): Prep {
     const rows = v.rows.get(c.id) || []
     const ports = c.kind === 'baseband' ? (v.allRows.get(c.id) || []).filter((x) => ['tnport', 'riport', 'syncport'].includes(x.kind)) : undefined
     const dense = !rows.length && (perRank.get(r) || 0) > DENSE_AT
-    const headH = (dense ? CARD_H_DENSE : CARD_H) + (ports?.length ? PORTS_H : 0)
+    const headH = (dense ? CARD_H_DENSE : CARD_H) + (ports?.length ? PORTS_H : 0) + extraH(c, dense)
     let y = headH + (rows.length ? ROWS_PAD - 2 : 0)
     const rb = rows.map((n) => { const o = { n, y, h: ROW_H }; y += ROW_H; return o })
     const h = rows.length ? y + ROWS_PAD : headH

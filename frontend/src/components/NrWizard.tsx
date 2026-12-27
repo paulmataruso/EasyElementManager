@@ -6,6 +6,7 @@ import { I } from '../icons'
 import { errText, parentDn, shortDn, useChangeset, useMom, useToast } from '../store'
 import { CopyBtn, ErrorBox, Spinner, State, useAsync } from './ui'
 import { defaultFor, RefCtx, typeLabel, validate, ValueEditor, ValueView } from './Value'
+import { PowerMaxCtx } from './Power'
 import '../styles/nr.css'
 
 const ME = 'ManagedElement=1'
@@ -1185,8 +1186,10 @@ function StepRadio({ s, set, f, plan }: StepProps) {
           if (s.arfcnDL !== null && v && !s.ssbAuto && s.scs) patch.ssb = suggestSsb(s.arfcnDL, v, s.scs)
           set(patch)
         }} />
-        <AttrField q="GNBDU:NRSectorCarrier" attr="configuredMaxTxPower" label="Max Tx power" value={s.power} onChange={(v) => set({ power: v })}
-          hint={s.power !== null ? `${s.power / 1000} W` : 'default 20 W'} />
+        <PowerMaxCtx.Provider value={hw ? { mw: hw, what: "the radio's hardware power (availableHwOutputPower)" } : null}>
+          <AttrField q="GNBDU:NRSectorCarrier" attr="configuredMaxTxPower" label="Max Tx power" value={s.power} onChange={(v) => set({ power: v })}
+            hint={s.power !== null ? `${s.power / 1000} W` : 'default 20 W'} />
+        </PowerMaxCtx.Provider>
         <AttrField q="GNBDU:NRSectorCarrier" attr="txDirection" label="Direction" value={s.txDir} onChange={(v) => set({ txDir: v || 'DL_AND_UL' })} />
         <Plain label="NRSectorCarrier id" value={s.scMo} onChange={(v) => set({ scMo: v })} width={120} />
       </div>

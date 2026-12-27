@@ -14,6 +14,7 @@ import '../styles/topology.css'
 import { Tone, Alarms, GNode, GEdge, Graph, RANK, worst, uniq, KIND, VLink, View, ROW_RANK, buildView, GROUP_AT, GROUP_MIN, GROUP_SHOW, groupCells, toneWord } from './topo/model'
 import { KindIcon } from './topo/icons'
 import { MenuHow, MenuLink, MenuReq, TopoMenuHost, taskCatalog } from './topo/ContextMenu'
+import { EditCardDialog, editable } from './topo/EditCard'
 import { measureCtx, measured, textW, cardTag, headNeed, HEAD, SIDE, PAD_Y, CARD_H, CARD_H_DENSE, PORTS_H, ROW_H, ROWS_PAD, GAP_Y, DUMMY_H, DENSE_AT, Box, Seg, Lay, anchorOf, pav } from './topo/geom'
 import { VARIANTS, variantById, type LayoutVariant } from './topo/variants'
 
@@ -103,6 +104,8 @@ export default function Topology() {
   // the context menu (right-click, long press, Context Menu key): one at a time, its dialogs outlive it
   const [menu, setMenu] = useState<MenuReq | null>(null)
   const closeMenu = (restore: boolean) => { const r = menu; setMenu(null); if (restore) r?.restore?.() }
+  // the Edit form of one card (the card's Edit button, E on a focused card, or the menu)
+  const [editing, setEditing] = useState<GNode | null>(null)
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 15000); return () => clearInterval(t) }, [])
 
@@ -143,17 +146,18 @@ export default function Topology() {
         {data && data.nodes.length > 0 && (
           table
             ? <TopologyTable g={data} expanded={expanded} onOpen={(dn) => nav(`/config?dn=${encodeURIComponent(dn)}`)} onMenu={setMenu} />
-            : <Diagram g={data} expanded={expanded} variant={variant} onOpen={(dn) => nav(`/config?dn=${encodeURIComponent(dn)}`)} menuId={menu?.id ?? null} onMenu={setMenu} />
+            : <Diagram g={data} expanded={expanded} variant={variant} onOpen={(dn) => nav(`/config?dn=${encodeURIComponent(dn)}`)} menuId={menu?.id ?? null} onMenu={setMenu} onEdit={setEditing} covered={!!editing} />
         )}
       </div>
-      <TopoMenuHost req={menu} onClose={closeMenu} reload={g.reload} />
+      <TopoMenuHost req={menu} onClose={closeMenu} reload={g.reload} onEdit={setEditing} />
+      {editing && <EditCardDialog node={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); setTimeout(g.reload, 800) }} />}
     </section>
   )
 }
 
-function Diagram({ g, expanded, variant, onOpen, menuId, onMenu }: {
+function Diagram({ g, expanded, variant, onOpen, menuId, onMenu, onEdit, covered }: {
   g: Graph; expanded: boolean; variant: LayoutVariant; onOpen: (dn: string) => void
-  menuId: string | null; onMenu: (r: MenuReq) => void
+  menuId: string | null; onMenu: (r: MenuReq) => void; onEdit: (n: GNode) => void; covered: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -193,7 +197,9 @@ function Diagram({ g, expanded, variant, onOpen, menuId, onMenu }: {
   // while a menu is open its element's path stays lit; no tooltip
   const hlId = menuId && view.byId.has(menuId) ? menuId : active
   const hl = useMemo(() => (hlId && view.byId.has(hlId) ? pathOf(view, hlId) : null), [hlId, view])
-  const tipId = !menuId && active && active !== quiet.current ? active : null
+  // no tooltip while a menu or the Edit form is open
+  const tipId = !menuId && !covered && active && active !== quiet.current ? active : null
+  const edit = onEdit
 
   // ---- context menu: right-click, long press (touch / pen) and the Context Menu key / Shift+F10, delegated from
   // the canvas to whatever carries data-tpm (card heads, rows, baseband port LEDs, "+N more", link lines)
@@ -307,6 +313,7 @@ function Diagram({ g, expanded, variant, onOpen, menuId, onMenu }: {
   const open = (n: GNode) => n.dn && onOpen(n.dn)
   const key = (n: GNode) => (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); open(n) }
+    if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && !e.altKey && editable(n)) { e.preventDefault(); e.stopPropagation(); edit(n) }
     if (e.key === 'Escape') (e.currentTarget as HTMLElement).blur()
   }
   const dimmed = (id: string) => !!hl && !hl.nodes.has(id)
@@ -348,7 +355,7 @@ function Diagram({ g, expanded, variant, onOpen, menuId, onMenu }: {
               ))}
               {Array.from(lay.boxes.values()).filter((b) => !b.dummy && b.node).map((b) => (
                 <CardBox key={b.id} b={b} active={hlId} dimmed={dimmed} changed={changed}
-                  onHover={onHover} onFocus={onFocusId} onOpen={open} onKey={key} onToggle={toggle} />
+                  onHover={onHover} onFocus={onFocusId} onOpen={open} onKey={key} onToggle={toggle} onEdit={edit} />
               ))}
             </div>
           </div>
@@ -361,16 +368,16 @@ function Diagram({ g, expanded, variant, onOpen, menuId, onMenu }: {
   )
 }
 
-function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, onToggle }: {
+function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, onToggle, onEdit }: {
   b: Box; active: string | null; dimmed: (id: string) => boolean; changed: Set<string>
   onHover: (id: string | null) => void; onFocus: (id: string | null) => void; onOpen: (n: GNode) => void; onKey: (n: GNode) => (e: React.KeyboardEvent) => void
-  onToggle: (groupId: string) => void
+  onToggle: (groupId: string) => void; onEdit: (n: GNode) => void
 }) {
   const n = b.node!
   const isCellish = n.layer === 4
   const tag = cardTag(n)
   const tagInHead = !!tag && (b.dense || headNeed(n) <= b.w)
-  const aria = (x: GNode) => `${x.label}, ${KIND[x.kind] || x.kind}, ${x.status || toneWord(x.tone)}${x.sub ? ', ' + x.sub : ''}${x.alarms ? `, ${x.alarms.count} active alarm${x.alarms.count > 1 ? 's' : ''}` : ''}`
+  const aria = (x: GNode) => `${x.label}, ${KIND[x.kind] || x.kind}, ${x.status || toneWord(x.tone)}${x.sub ? ', ' + x.sub : ''}${x.qam ? `, downlink up to ${x.qam.dl}-QAM, uplink up to ${x.qam.ul}-QAM` : ''}${x.alarms ? `, ${x.alarms.count} active alarm${x.alarms.count > 1 ? 's' : ''}` : ''}`
   const cellInfo = isCellish ? [n.pci != null ? `PCI ${n.pci}` : '', n.tac != null ? `TAC ${n.tac}` : ''].filter(Boolean).join(' · ') : ''
   if (n.kind === 'placeholder') {
     return (
@@ -401,6 +408,7 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
               ? <div className="tp-l2 tp-subtag"><span className="tp-sub">{n.sub}</span><span className="tp-tag">{tag}</span></div>
               : <div className="tp-sub">{n.sub || KIND[n.kind]}</div>}
             <div className="tp-l3"><Pip n={n} />{cellInfo && <span className="tp-aux">{cellInfo}</span>}</div>
+            {isCellish && n.qam && <QamLine q={n.qam} short={b.w < 200} />}
           </>
         )}
         {b.ports && b.ports.length > 0 && (
@@ -421,6 +429,12 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
           </div>
         )}
       </div>
+      {editable(n) && (
+        <button type="button" className={`tp-edit ${n.alarms ? 'with-alarm' : ''}`} aria-label={`Edit ${n.label}`} title={`Edit ${n.label} (E)`}
+          onClick={(e) => { e.stopPropagation(); onEdit(n) }} onPointerDown={(e) => e.stopPropagation()} onFocus={() => onFocus(n.id)} onBlur={() => onFocus(null)}>
+          <I.edit />Edit
+        </button>
+      )}
       {n.alarms && (
         <span className={`tp-alarm t-${sevTone(n.alarms.severity)}`} title={`${n.alarms.count} active alarm(s), highest ${n.alarms.severity}`}>
           {sevTone(n.alarms.severity) === 'critical' ? <I.alertOct /> : <I.alertTri />}{n.alarms.count}
@@ -468,6 +482,21 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
       )}
     </div>
   )
+}
+
+/** Cell cards: the highest modulation per direction the cell runs; tinted when its setting asks for more (licence, feature). */
+function QamLine({ q, short }: { q: NonNullable<GNode['qam']>; short?: boolean }) {
+  const chip = (d: 'dl' | 'ul') => {
+    const eff = q[d], set = d === 'dl' ? q.dlSet : q.ulSet, why = d === 'dl' ? q.dlWhy : q.ulWhy
+    const lim = eff !== set
+    const name = d === 'dl' ? 'Downlink' : 'Uplink'
+    return (
+      <span className={`tp-qchip q${eff} ${lim ? 'lim' : ''}`} title={`${name}: up to ${eff}-QAM${lim ? `, though the cell is set to ${set}-QAM` : ''}. ${why}`}>
+        <b>{d.toUpperCase()}</b>{eff}{!short && '-QAM'}{lim && <I.alertTri aria-hidden="true" />}
+      </span>
+    )
+  }
+  return <div className="tp-qam" aria-hidden="true">{chip('dl')}{chip('ul')}</div>
 }
 
 function Tip({ view, id }: { view: View; id: string }) {
@@ -555,7 +584,7 @@ function Tip({ view, id }: { view: View; id: string }) {
             ))}
           </div>
         )}
-        {n.dn && <div className="tp-tip-foot">Click or Enter: open in Configuration · right-click, Shift+F10 or long press: actions</div>}
+        {n.dn && <div className="tp-tip-foot">Click or Enter: open in Configuration{editable(n) ? ' · E or the Edit button: edit' : ''} · right-click, Shift+F10 or long press: actions</div>}
       </div>,
       document.body,
     )

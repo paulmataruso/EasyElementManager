@@ -12,6 +12,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { api, getDevice } from '../api'
 import { CopyBtn, ErrorBox, Field, Spinner, useAsync, useConfirm } from '../components/ui'
+import { PowerSlider } from '../components/Power'
 import { I } from '../icons'
 import { errText, useToast } from '../store'
 import '../styles/nr.css'
@@ -802,7 +803,12 @@ function StepLte({ s, upd, meta, adv, problems }: StepProps) {
                     {[[1, 1], [1, 2], [2, 2], [2, 4], [4, 4], [8, 8]].filter(([t, r]) => t <= nb && r <= nb || (t === c.tx && r === c.rx)).map(([t, r]) => <option key={`${t}x${r}`} value={`${t}x${r}`}>{t}T{r}R</option>)}
                   </select>
                 </Field>
-                <Field label="Max TX power (mW)" hint={`configuredMaxTxPower; empty: node default${meta.max_tx_power_default ? ` (${meta.max_tx_power_default})` : ''}`}><input type="number" value={c.max_tx_power ?? ''} onChange={(ev) => setC((y) => { y.max_tx_power = numOrNull(ev.target.value) })} /></Field>
+                <Field wide label="Max TX power (mW)" hint={`configuredMaxTxPower; empty: node default${meta.max_tx_power_default ? ` (${meta.max_tx_power_default})` : ''}`}>
+                  <div className="row" style={{ alignItems: 'flex-start', gap: 14 }}>
+                    <input type="number" style={{ width: 130 }} value={c.max_tx_power ?? ''} onChange={(ev) => setC((y) => { y.max_tx_power = numOrNull(ev.target.value) })} />
+                    <PowerSlider value={c.max_tx_power} label="Max TX power" min={1} onChange={(v) => setC((y) => { y.max_tx_power = v })} />
+                  </div>
+                </Field>
                 {c.duplex === 'TDD' && (
                   <>
                     <Field label="Subframe assignment" hint="UL/DL configuration; this release allows these"><select value={c.subframe_assignment} onChange={(ev) => setC((y) => { y.subframe_assignment = Number(ev.target.value) })}>{meta.tdd.subframe.map((v) => <option key={v} value={v}>SA{v}</option>)}</select></Field>

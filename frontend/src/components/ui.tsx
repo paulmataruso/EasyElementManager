@@ -314,9 +314,9 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-export function Field({ label, hint, error, children }: { label: React.ReactNode; hint?: React.ReactNode; error?: string | null; children: React.ReactNode }) {
+export function Field({ label, hint, error, children, wide }: { label: React.ReactNode; hint?: React.ReactNode; error?: string | null; children: React.ReactNode; wide?: boolean }) {
   return (
-    <div className="field">
+    <div className={`field ${wide ? 'field-wide' : ''}`}>
       <label>{label}</label>
       {children}
       {error ? <span className="err">{error}</span> : hint ? <span className="hint">{hint}</span> : null}

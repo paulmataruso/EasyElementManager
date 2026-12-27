@@ -681,7 +681,8 @@ class NrCellAdd(RanTask):
             phelp = (f"{(hw - used) / 1000:g} W of this radio's {hw / 1000:g} W is not configured by another carrier." if hw > used else
                      f"The carriers on this radio already configure {used / 1000:g} W of its {hw / 1000:g} W: lower one of them, or "
                      "this carrier, to stay inside the budget.")
-        out.append(AF(c, QSC, "configuredMaxTxPower", "power", "Carrier power", p0, group="radio", power=True, help=phelp))
+        out.append(AF(c, QSC, "configuredMaxTxPower", "power", "Carrier power", p0, group="radio", power=True, help=phelp,
+                      hw_max=hw if hw else None, hw_what="this radio's hardware power (availableHwOutputPower)" if hw else None))
         out.append(AF(c, QSC, "txDirection", "txdir", "Transmit direction", _model_default(c, QSC, "txDirection") or "DL_AND_UL", group="adv"))
         out.append(AF(c, QDU, "ssbPeriodicity", "ssbPer", "SSB periodicity", _model_default(c, QDU, "ssbPeriodicity") or 20, group="adv",
                       help="Low-Band and Mid-Band: 10 or 20 ms; High-Band: 20 ms (model)."))

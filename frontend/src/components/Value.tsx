@@ -5,6 +5,7 @@ import { I } from '../icons'
 import { shortDn, useMom } from '../store'
 import { MoPicker, RefContext } from './MoPicker'
 import { AttrName, summary } from './Doc'
+import { isPowerUnit, PowerSlider } from './Power'
 
 // =================================================================== viewing
 export function ValueView({ value, type, compact }: { value: any; type?: TypeDef; compact?: boolean }) {
@@ -190,6 +191,8 @@ export function validate(t: TypeDef | undefined, v: any, nillable = true): strin
         if (a !== null && v.length < a) return `min length ${a}`
         if (b !== null && v.length > b) return `max length ${b}`
       }
+      const re = t.pattern ? patternRe(t.pattern) : null
+      if (re && v !== '' && !re.test(v)) return `not in the expected format: ${patternHint(t.pattern!).text}`
       return null
     }
     case 'sequence': {
@@ -288,8 +291,34 @@ function NumEd({ type, value, onChange, nillable, autoFocus }: EdProps) {
         {type.unit && <span className="muted small">{type.unit}</span>}
       </div>
       {(err || range) && <span className={err ? 'err small' : 'hint small faint'} style={{ color: err ? '#ff8b8b' : undefined }}>{err || `range ${range}`}</span>}
+      {type.kind === 'int' && isPowerUnit(type.unit) && (
+        <PowerSlider value={typeof value === 'number' ? value : null} unit={type.unit} min={type.ranges?.[0]?.[0] ?? null} onChange={onChange} />
+      )}
     </div>
   )
+}
+
+/** The model's pattern as a JS RegExp matching the whole value; null when it uses XML-Schema-only syntax we can't
+ *  reproduce exactly (then the node checks it). */
+const reCache = new Map<string, RegExp | null>()
+export function patternRe(p: string): RegExp | null {
+  if (reCache.has(p)) return reCache.get(p)!
+  let r: RegExp | null = null
+  // skipped: XML-Schema escapes (\i \c \p{..}), class subtraction and POSIX classes ([:cntrl:]); JS reads those differently
+  if (!/\\[ic]|\\p\{|-\[|\[:[a-z]+:\]/.test(p)) { try { r = new RegExp(`^(?:${p})$`) } catch { r = null } }
+  reCache.set(p, r)
+  return r
+}
+
+/** A readable hint for a model string pattern: the long address regexes become "IPv4 address, e.g. ..." */
+export function patternHint(p: string): { text: string; title?: string } {
+  const v4 = p.includes('25[0-5]'), v6 = /\[0-9a-fA-F\]\{1,4\}|\[0-9A-Fa-f\]\{1,4\}/.test(p), pre = v4 && /\\\/|\//.test(p)
+  if (v4 && v6) return { text: 'IPv4 or IPv6 address', title: p }
+  if (pre) return { text: 'IPv4 address with prefix length, e.g. 192.0.2.10/24', title: p }
+  if (v4) return { text: 'IPv4 address, e.g. 192.0.2.1', title: p }
+  if (v6) return { text: 'IPv6 address', title: p }
+  if (p.length > 48) return { text: 'Format checked against the model (hover to see the pattern)', title: p }
+  return { text: `pattern: ${p}` }
 }
 
 function StrEd({ type, value, onChange, autoFocus }: EdProps) {
@@ -302,7 +331,8 @@ function StrEd({ type, value, onChange, autoFocus }: EdProps) {
       ) : (
         <input className={`mono ${err ? 'invalid' : ''}`} value={value ?? ''} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} style={{ width: '100%', minWidth: 240 }} />
       )}
-      {(err || type.pattern) && <span className="hint small faint" style={{ color: err ? '#ff8b8b' : undefined }}>{err || `pattern: ${type.pattern}`}</span>}
+      {err ? <span className="hint small faint" style={{ color: '#ff8b8b' }}>{err}</span>
+        : type.pattern ? (() => { const h = patternHint(type.pattern); return <span className="hint small faint" title={h.title}>{h.text}</span> })() : null}
     </div>
   )
 }

@@ -7,6 +7,7 @@ import { api, q } from '../api'
 import { AttrDocCard, DocHover } from '../components/Doc'
 import { ago, CopyBtn, Empty, ErrorBox, fmtTime, SearchBox, Spinner, StatusChip, useAsync, useConfirm } from '../components/ui'
 import { I } from '../icons'
+import { PowerSlider } from '../components/Power'
 import { errText, shortDn, useEvents, useMom, useToast } from '../store'
 import '../styles/backups.css'
 import '../styles/tasks.css'
@@ -31,6 +32,7 @@ type FieldDef = {
   options?: Opt[]; required?: boolean; help?: string; notes?: string[]; doc?: { q: string; attr: string }; unit?: string
   maxlen?: number; placeholder?: string; pattern?: string; group?: string; role?: string; model_help?: string
   show_if?: ShowIf | ShowIf[]; power?: boolean; model_default?: any
+  hw_max?: number | null; hw_what?: string     // power fields: the radio's hardware limit (mW) and what it is
   rows?: Opt[]; pairs?: Record<string, PairInfo>
 }
 type PairInfo = { disabled: string | null; now: string | null; rel: string | null; creates: string[] }
@@ -620,9 +622,13 @@ function FieldInput({ f, value, vals, error, adv, onChange }: {
     )
   }
   return (
-    <div className={`tsk-field ${error ? 'bad' : ''}`}>
+    <div className={`tsk-field ${error ? 'bad' : ''} ${f.power ? 'wide' : ''}`}>
       <label htmlFor={id} className="tsk-flabel">{label}{f.unit && <span className="faint"> ({f.unit})</span>}</label>
       {input}
+      {f.power && f.kind === 'int' && (
+        <PowerSlider value={value === '' || value === null || value === undefined || isNaN(Number(value)) ? null : Number(value)} unit={f.unit || 'mW'}
+          min={f.min} max={f.hw_max} maxWhat={f.hw_what} label={f.label} onChange={(v) => onChange(String(v))} />
+      )}
       {error ? <span className="err">{error}</span> : hint ? <span className="hint">{hint}</span> : null}
       {f.current !== undefined && f.current !== null && f.current !== '' && (
         <span className={`tsk-cur ${changed ? 'changed' : ''}`}>Now: <span className="mono">{fmt(f.current)}</span></span>

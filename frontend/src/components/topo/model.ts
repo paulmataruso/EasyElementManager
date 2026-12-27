@@ -9,6 +9,8 @@ export type GNode = {
   parent: string | null; detail: boolean; state: { admin?: string | null; oper?: string | null; avail: string[] }
   tone: Tone; status: string; details: Record<string, any>; tags: string[]; alarms: Alarms | null
   pci?: number | null; tac?: number | null
+  // cells: highest modulation the cell runs (its setting as far as the licensed, active features allow) and the setting
+  qam?: { dl: string; ul: string; dlSet: string; ulSet: string; dlWhy: string; ulWhy: string } | null
   size?: number           // client-side cell groups: number of cells folded in
 }
 export type GEdge = { id: string; from: string; to: string; kind: string; tone: Tone; label: string; details?: Record<string, any> }

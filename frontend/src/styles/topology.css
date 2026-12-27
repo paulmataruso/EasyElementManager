@@ -133,6 +133,16 @@
 .tp-l2 .tp-sub { margin: 0; flex: 1; min-width: 0; }
 .tp-l3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 0 1px; min-width: 0; height: 18px; }
 .tp-aux { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* cell cards: modulation line (DL / UL QAM) */
+.tp-qam { display: flex; align-items: center; gap: 6px; margin: 5px 0 0 1px; height: 17px; min-width: 0; }
+.tp-qchip { display: inline-flex; align-items: center; gap: 4px; height: 17px; padding: 0 6px; border-radius: 5px; white-space: nowrap;
+  font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: 0.02em; color: var(--ink-2);
+  background: var(--surface-3); border: 1px solid var(--hairline); font-variant-numeric: tabular-nums; }
+.tp-qchip b { font-family: var(--sans); font-size: 9px; font-weight: 600; letter-spacing: 0.06em; color: var(--ink-4); }
+.tp-qchip.q256 { color: var(--accent-ink); background: var(--accent-wash); border-color: var(--accent-line); }
+.tp-qchip.q16 { color: var(--ink-3); }
+.tp-qchip.lim { border-color: color-mix(in srgb, var(--warning) 55%, transparent); }
+.tp-qchip.lim svg { width: 10px; height: 10px; color: var(--warning); }
 
 .tp-pip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 11px; font-weight: 500; color: var(--tone-ink); white-space: nowrap; }
 .tp-pip svg { width: 12px; height: 12px; flex: none; }
@@ -164,6 +174,21 @@
 }
 .tp-alarm svg { width: 11px; height: 11px; }
 .tp-alarm.static { position: static; box-shadow: none; }
+/* Edit button: a pill on the card's top edge (left of the alarm badge), shown on hover / focus, always on touch screens */
+.tp-edit {
+  position: absolute; top: -10px; right: 10px; z-index: 5;
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 10px; cursor: pointer;
+  font: 600 11px var(--sans); color: var(--accent-ink); background: var(--surface-2); border: 1px solid var(--accent-line);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.7);
+  opacity: 0; transform: translateY(3px); transition: opacity 0.14s var(--ease), transform 0.14s var(--ease), background 0.14s;
+}
+.tp-edit svg { width: 11px; height: 11px; }
+.tp-edit.with-alarm { right: 56px; }
+.tp-edit:hover { background: var(--accent-wash); }
+.tp-edit:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tp-card:hover > .tp-edit, .tp-card:focus-within > .tp-edit, .tp-card.active > .tp-edit, .tp-edit:focus-visible { opacity: 1; transform: none; }
+@media (hover: none) { .tp-edit { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tp-edit { transition: none; } }
 
 /* rows inside a card */
 .tp-rows { position: absolute; left: 0; right: 0; padding: 4px 6px 0; border-top: 1px solid var(--hairline); }
