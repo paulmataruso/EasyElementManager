@@ -6,6 +6,33 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-27
+
+### Added
+- **Site generator** (Configure > Site generator): integration files for a new node, written and checked against
+  the connected node's own model. Nothing is sent to a node.
+  - **Remote management**: one short form gives a factory-fresh BBU just enough to be reached for moshell work. It
+    covers the maintenance user, NTP and time zone, OAM port and speed, VLAN, address, gateway and DNS, the OAM
+    access point and the node name. The licence fingerprint is optional and goes in its own first session.
+  - **Simple** wizard: the whole site, using defaults.
+    - Equipment: radios with 2 or 4 branches, or an IRU with Radio Dots on chosen RDI ports, and the baseband RI port
+      each one is cabled to.
+    - LTE: the eNodeB with PLMN and eNB id, S1 on the OAM address, and the MMEs.
+    - Cells: chosen by band and EARFCN (shown in MHz), with bandwidth, PCI, cell id, TAC, antennas and power, and
+      the TDD subframe settings this release allows.
+  - **Advanced** wizard: the same, with every option. Several ports, routers, interfaces and addresses; static
+    routes and DHCP; transport licences and QoS marking; all ids and RF ports; carrier ids and RACH root; the S1
+    address; the NETCONF element style, session layout and ebase version; and custom MO attributes.
+  - Files: Site Basic, Site Equipment, LTE radio network and a separate cell-unlock file, all as NETCONF session
+    scripts; the LMT Site Installation file; and the same changes as a moshell command file, which creates parents
+    first and sets cross-references last.
+  - Checks: every file is parsed back and checked the way imported config files are: classes, attributes, values,
+    mandatory attributes and references.
+  - Download: one zip with a README and the site values as CIQ variables.
+  - **Start from this node** fills the form from the connected node's setup: transport, NTP, user name, sectors,
+    eNodeB, MMEs and cells. It never reads a password.
+  - Integration Unlock and Emergency Unlock are never written.
+
 ## [2.6.0] - 2026-12-26
 
 ### Added

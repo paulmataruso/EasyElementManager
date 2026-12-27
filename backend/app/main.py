@@ -23,6 +23,7 @@ from . import fileserver  # the embedded SFTP server and the node's software pat
 from . import gear  # hardware photos the user puts on this installation
 from . import changes  # configuration change reports and change detection
 from . import report  # site report (read-only aggregation for the printable report page)
+from . import sitegen  # site generator: integration files for a new node (nothing is sent to a node)
 from .config import secret_key
 from .devices import DeviceManager
 from .sftp_server import SftpServer
@@ -53,6 +54,7 @@ app.include_router(fileserver.router)   # device scoped: /api/fileserver
 app.include_router(gear.router)         # device scoped (login): /api/gear-images
 app.include_router(changes.router)      # device scoped: /api/changes
 app.include_router(report.router)       # device scoped: /api/report/<section>
+app.include_router(sitegen.router)      # device scoped: /api/sitegen
 app.include_router(api.router)          # device scoped
 app.include_router(ws.router)
 

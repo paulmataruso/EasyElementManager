@@ -1,0 +1,80 @@
+/* Site generator (pages/SiteGen.tsx): form on the left, the generated files and their checks on the right. */
+.sg .page-head .btn-group { flex: none; }
+.sg-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.sg-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr); gap: 16px; align-items: start; }
+.sg-form { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sg-intro { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--accent-line); background: var(--accent-wash); color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+.sg-intro svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--accent-ink); }
+.sg-intro b { color: var(--ink); font-weight: 600; }
+
+.sg-steps { display: flex; gap: 4px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--hairline); }
+.sg-steps .nrw-step { width: auto; padding: 6px 10px; }
+.sg-scope { display: flex; align-items: center; gap: 10px; }
+.sg-step { min-height: 200px; }
+.sg-nav { display: flex; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+
+.sg-sec { display: flex; flex-direction: column; gap: 10px; }
+.sg-sec + .sg-sec { padding-top: 14px; border-top: 1px solid var(--hairline); }
+.sg-sec-head { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.sg-sec-head h3 { flex: 1; font-size: 13px; font-weight: 600; color: var(--ink-2); letter-spacing: 0.01em; }
+.sg .form-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 14px; }
+.sg .field select, .sg .field input:not([type="checkbox"]) { width: 100%; min-width: 0; }
+.sg .row.nowrap > input.grow { min-width: 0; flex: 1; }
+.sg .field .row.nowrap > select { width: auto; flex: none; max-width: 55%; }
+.sg .err { color: var(--critical-ink); }
+
+.sg-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.sg-table th { text-align: left; font-weight: 500; font-size: 11.5px; color: var(--ink-3); padding: 4px 6px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+.sg-table td { padding: 5px 6px; vertical-align: top; border-bottom: 1px solid var(--hairline); }
+.sg-table tr:last-child td { border-bottom: 0; }
+.sg-table input, .sg-table select { height: 28px; width: 100%; min-width: 64px; }
+.sg-table input[type="checkbox"] { width: 15px; height: 15px; min-width: 0; margin: 6px 0 0; }
+.sg-table select { min-width: 84px; }
+.sg-table .sg-id { width: 52px; min-width: 52px; flex: none; }
+.sg-addr + .sg-addr { margin-top: 4px; }
+.sg-addr input:not(.sg-id) { min-width: 130px; }
+
+.sg-features { display: flex; flex-direction: column; gap: 4px; }
+.sg-features .mono { color: var(--ink); }
+
+.sg-card { border: 1px solid var(--hairline-2); border-radius: var(--radius); background: var(--surface-1); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.sg-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sg-card-head > svg { width: 15px; height: 15px; color: var(--accent-ink); flex: none; }
+.sg-card-head .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-dots { display: flex; gap: 4px; flex-wrap: wrap; }
+.sg-dot { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--hairline-2); font-size: 12px; color: var(--ink-3); cursor: pointer; user-select: none; }
+.sg-dot input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.sg-dot.on { border-color: var(--accent); background: var(--accent-wash); color: var(--ink); }
+.sg-dot:focus-within { box-shadow: 0 0 0 3px rgba(124, 184, 255, 0.25); }
+.sg-rm { display: flex; align-items: flex-end; }
+.sg-custom { display: flex; gap: 6px; flex-wrap: wrap; }
+.sg-custom input { min-width: 140px; }
+
+.sg-out { position: sticky; top: 12px; display: flex; flex-direction: column; min-width: 0; max-height: calc(100vh - 92px); overflow: hidden; }
+.sg-out-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--hairline); }
+.sg-checks { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; max-height: 34vh; overflow: auto; flex: none; }
+.sg-checks:empty { display: none; }
+.sg-ok { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); }
+.sg-ok svg { width: 15px; height: 15px; color: var(--good-ink); flex: none; }
+.sg-issue { text-align: left; font: inherit; font-size: 12px; cursor: pointer; width: 100%; }
+.sg-tabs { display: flex; gap: 2px; padding: 0 10px; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); overflow-x: auto; flex: none; }
+.sg-tabs button { background: none; border: 0; color: var(--ink-3); font: inherit; font-size: 12px; font-weight: 500; padding: 9px 8px; cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.sg-tabs button:hover { color: var(--ink); }
+.sg-tabs button.on { color: var(--ink); border-bottom-color: var(--accent-2); }
+.sg-file { display: flex; flex-direction: column; min-height: 0; flex: 1; padding: 8px 10px 0; }
+.sg-file-head { display: flex; align-items: center; gap: 8px; padding: 0 2px 6px; }
+.sg-pre { flex: 1; min-height: 160px; overflow: auto; font-size: 11.5px; line-height: 1.5; }
+.sg-note { display: flex; gap: 6px; align-items: center; padding: 8px 14px 10px; }
+.sg-note svg { width: 12px; height: 12px; flex: none; }
+
+@media (max-width: 1180px) {
+  .sg-body { grid-template-columns: minmax(0, 1fr); }
+  .sg-out { position: static; max-height: none; }
+  .sg-pre { max-height: 60vh; }
+}
+@media (max-width: 640px) {
+  .sg-form { padding: 12px; }
+  .sg-head-actions { width: 100%; justify-content: flex-start; }
+  .sg .page-head .btn-group { width: 100%; }
+  .sg .page-head .btn-group .btn { flex: 1; }
+}

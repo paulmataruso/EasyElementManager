@@ -142,6 +142,10 @@ backend/app/          FastAPI application
   nr.py               NR facts: NR-ARFCN and channel raster, bands, bandwidths, the radios' NR bands
   tasks*.py           guided tasks (wizards); tasks_ran / tasks_nr_* for the radio network and NR
   cfgfiles.py         configuration files: import to the changeset, export
+  sitegen.py          /api/sitegen: integration files for a new node (meta, generate, zip); writes to no node
+  sitegen_core.py     the plan (files, sessions, RPCs, MOs), NETCONF and moshell writers, checks via cfgfiles
+  sitegen_basic.py    Site Basic (user, time, transport, OAM access, node name) and the LMT Site Installation file
+  sitegen_ran.py      Site Equipment (baseband, radios, IRU and Dots, antenna branches, sectors) and LTE + unlock
   tasks_swup.py       guided software upgrade (SwM); sim_swm.py simulates SwM in simulation mode
   fileserver.py       /api/fileserver: the SFTP server, the node's software paths, upgrade packages
   pkgcheck.py         upgrade package checks: release, format, MD5, hardware support; add/unpack jobs

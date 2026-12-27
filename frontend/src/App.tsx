@@ -31,6 +31,7 @@ const ConfigFiles = lazy(() => import('./pages/ConfigFiles'))
 const MoGraph = lazy(() => import('./pages/MoGraph'))
 const Tasks = lazy(() => import('./pages/Tasks'))
 const Report = lazy(() => import('./pages/Report'))
+const SiteGen = lazy(() => import('./pages/SiteGen'))
 
 export default function App() {
   return (
@@ -76,6 +77,7 @@ const NAV: { group: string; items: { to: string; label: string; icon: keyof type
     { to: '/bulk', label: 'Bulk edit', icon: 'bulk' },
     { to: '/cfgfiles', label: 'Config files', icon: 'file' },
     { to: '/tasks', label: 'Tasks', icon: 'wand' },
+    { to: '/sitegen', label: 'Site generator', icon: 'package' },
   ] },
   { group: 'Maintain', items: [
     { to: '/software', label: 'Software', icon: 'package' },
@@ -217,6 +219,7 @@ function Shell() {
             <Route path="/mograph" element={<MoGraph />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/report" element={<Report />} />
+            <Route path="/sitegen" element={<SiteGen />} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         </Suspense>
