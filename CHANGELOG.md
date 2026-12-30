@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-30
+
 ### Added
 - **Active UEs per cell on the Overview diagram.** Each LTE cell card now shows a connected-UE count
   next to its status. RadioNode reports no real-time per-cell UE gauge, so the figure is the average
@@ -502,6 +504,7 @@ First release as **EasyElementManager** (previously "BBU Manager"), a web elemen
   terminals, backups and software management for one Baseband node.
 
 [Unreleased]: #unreleased
+[2.17.0]: #2170---2026-12-30
 [2.16.0]: #2160---2026-12-30
 [2.15.0]: #2150---2026-12-30
 [2.0.0]: #200---2026-12-25

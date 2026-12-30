@@ -113,9 +113,9 @@ Requirements: a Linux host with Docker Engine and the Compose plugin, IP reachab
 
 ```bash
 git clone https://github.com/paulmataruso/EasyElementManager.git easyelementmanager && cd easyelementmanager
-git checkout v2.16.0                    # or the latest release tag
+git checkout v2.17.0                    # or the latest release tag
 cp .env.example .env
-sed -i "s|^EEM_IMAGE=.*|EEM_IMAGE=ghcr.io/paulmataruso/easyelementmanager:2.16.0|" .env
+sed -i "s|^EEM_IMAGE=.*|EEM_IMAGE=ghcr.io/paulmataruso/easyelementmanager:2.17.0|" .env
 # required: a Grafana admin password
 sed -i "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=$(openssl rand -base64 24 | tr -d '/+=')|" .env
 docker compose pull && docker compose up -d
