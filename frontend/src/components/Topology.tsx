@@ -421,7 +421,7 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
   const isCellish = n.layer === 4
   const tag = cardTag(n)
   const tagInHead = !!tag && (b.dense || headNeed(n) <= b.w)
-  const aria = (x: GNode) => `${x.label}, ${KIND[x.kind] || x.kind}, ${x.status || toneWord(x.tone)}${x.sub ? ', ' + x.sub : ''}${x.qam ? `, downlink up to ${x.qam.dl}-QAM, uplink up to ${x.qam.ul}-QAM` : ''}${x.alarms ? `, ${x.alarms.count} active alarm${x.alarms.count > 1 ? 's' : ''}` : ''}`
+  const aria = (x: GNode) => `${x.label}, ${KIND[x.kind] || x.kind}, ${x.status || toneWord(x.tone)}${x.sub ? ', ' + x.sub : ''}${x.qam ? `, downlink up to ${x.qam.dl}-QAM, uplink up to ${x.qam.ul}-QAM` : ''}${x.ue != null ? `, ${ueLabel(x.ue)} connected UEs on average` : ''}${x.alarms ? `, ${x.alarms.count} active alarm${x.alarms.count > 1 ? 's' : ''}` : ''}`
   const cellInfo = isCellish ? [n.pci != null ? `PCI ${n.pci}` : '', n.tac != null ? `TAC ${n.tac}` : ''].filter(Boolean).join(' · ') : ''
   if (n.kind === 'placeholder') {
     return (
@@ -445,13 +445,13 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
           {tagInHead && <span className="tp-tag">{tag}</span>}
         </div>
         {b.dense ? (
-          <div className="tp-l2"><span className="tp-sub">{n.sub}</span><Pip n={n} short /></div>
+          <div className="tp-l2"><span className="tp-sub">{n.sub}</span>{isCellish && n.ue != null && <UeChip ue={n.ue} short />}<Pip n={n} short /></div>
         ) : (
           <>
             {tag && !tagInHead
               ? <div className="tp-l2 tp-subtag"><span className="tp-sub">{n.sub}</span><span className="tp-tag">{tag}</span></div>
               : <div className="tp-sub">{n.sub || KIND[n.kind]}</div>}
-            <div className="tp-l3"><Pip n={n} />{cellInfo && <span className="tp-aux">{cellInfo}</span>}</div>
+            <div className="tp-l3"><Pip n={n} /><span className="tp-l3r">{isCellish && n.ue != null && <UeChip ue={n.ue} short={b.w < 184} />}{cellInfo && <span className="tp-aux">{cellInfo}</span>}</span></div>
             {isCellish && n.qam && <QamLine q={n.qam} short={b.w < 184} />}
           </>
         )}
@@ -541,6 +541,24 @@ function QamLine({ q, short }: { q: NonNullable<GNode['qam']>; short?: boolean }
     )
   }
   return <div className="tp-qam" aria-hidden="true">{chip('dl')}{chip('ul')}</div>
+}
+
+// Average RRC-connected UEs over the latest 15-min PM ROP, derived from pmSessionTimeUe.
+function ueLabel(ue: number): string {
+  if (ue >= 9.5) return String(Math.round(ue))
+  if (ue >= 1) return ue.toFixed(1)
+  return ue > 0 ? '<1' : '0'
+}
+function ueTitle(ue: number): string {
+  return `${ue.toFixed(2)} connected UEs on average over the last 15-minute PM period (RRC-connected session time ÷ ROP length — the node reports no real-time per-cell count).`
+}
+function UeChip({ ue, short }: { ue: number; short?: boolean }) {
+  return (
+    <span className="tp-ue" title={ueTitle(ue)}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4" /><path d="M5.5 20a6.5 6.5 0 0 1 13 0" /></svg>
+      <span>{ueLabel(ue)}{!short && ' UE'}</span>
+    </span>
+  )
 }
 
 function Tip({ view, id }: { view: View; id: string }) {

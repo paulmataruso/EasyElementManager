@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Active UEs per cell on the Overview diagram.** Each LTE cell card now shows a connected-UE count
+  next to its status. RadioNode reports no real-time per-cell UE gauge, so the figure is the average
+  number of RRC-connected UEs over the latest 15-minute PM period, derived from `pmSessionTimeUe`
+  (aggregate UE connected-session seconds) ÷ ROP length; it reads 0 on an idle cell and rises with
+  traffic. The card's detail popup shows the precise average.
+
 ## [2.16.0] - 2026-12-30
 
 ### Added

@@ -133,6 +133,9 @@
 .tp-l2 .tp-sub { margin: 0; flex: 1; min-width: 0; }
 .tp-l3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 0 1px; min-width: 0; height: 18px; }
 .tp-aux { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tp-l3r { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.tp-ue { display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: 11px; font-weight: 600; color: var(--accent-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tp-ue svg { width: 11px; height: 11px; opacity: 0.9; }
 /* cell cards: modulation line (DL / UL QAM) */
 .tp-qam { display: flex; align-items: center; gap: 6px; margin: 5px 0 0 1px; height: 17px; min-width: 0; }
 .tp-qchip { display: inline-flex; align-items: center; gap: 4px; height: 17px; padding: 0 6px; border-radius: 5px; white-space: nowrap;

@@ -9,6 +9,7 @@ export type GNode = {
   parent: string | null; detail: boolean; state: { admin?: string | null; oper?: string | null; avail: string[] }
   tone: Tone; status: string; details: Record<string, any>; tags: string[]; alarms: Alarms | null
   pci?: number | null; tac?: number | null
+  ue?: number | null      // cells: average RRC-connected UEs over the latest 15-min PM ROP
   // cells: highest modulation the cell runs (its setting as far as the licensed, active features allow) and the setting
   qam?: { dl: string; ul: string; dlSet: string; ulSet: string; dlWhy: string; ulWhy: string } | null
   ca?: { name: string; group: string; role: 'P' | 'S' } | null   // carrier aggregation: CA config name + group

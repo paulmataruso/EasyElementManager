@@ -228,9 +228,11 @@ def _on(a: dict, k: str, default: bool) -> bool:
 
 
 class _Builder:
-    def __init__(self, mos: dict[str, dict], alarms: list[dict] | None) -> None:
+    def __init__(self, mos: dict[str, dict], alarms: list[dict] | None,
+                 load: dict[str, float] | None = None) -> None:
         self.mos = mos
         self.alarms = alarms or []
+        self.load = load or {}
         self.by: dict[str, list[str]] = defaultdict(list)
         self.kids: dict[str, list[str]] = defaultdict(list)
         for dn in mos:
@@ -949,6 +951,10 @@ class _Builder:
                 self.nodes[c]["pci"] = pci
                 self.nodes[c]["tac"] = a.get("tac")
                 self.nodes[c]["qam"] = qam
+                ue = self.load.get(c)
+                if ue is not None:
+                    self.nodes[c]["ue"] = ue
+                    self.nodes[c]["details"]["Connected UEs"] = f"{ue:.2f} avg · last 15-min ROP"
                 for sc in _refs(a.get("sectorCarrierRef")):
                     self.edge(sc, c, "carrier", f"Carrier {_rdn(sc)[1]}")
         for c in self.by.get("NRCellDU", []):
@@ -1082,9 +1088,41 @@ def _sort_key(dn: str):
     return [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"[,=]", dn)]
 
 
-def build_graph(mos: dict[str, dict], alarms: list[dict] | None = None) -> dict:
-    """Pure function: MO index (dn -> {q, a}) and FmAlarm rows -> {nodes, edges, layers, meta}."""
-    return _Builder(mos, alarms).build()
+def cell_load() -> dict[str, float]:
+    """Average RRC-connected UEs per LTE cell over the latest completed ROP.
+
+    RadioNode exposes no per-cell real-time connected-UE gauge, so this derives the
+    period-average from ``pmSessionTimeUe`` — the aggregate UE RRC-connected seconds
+    accumulated in the ROP — divided by the ROP length. Returns ``{cell_dn: avg_ues}``;
+    empty when no PM data has been collected yet. Call inside a device DB context
+    (the /graph route runs under one)."""
+    from . import db, pm
+    out: dict[str, float] = {}
+    for grp in ("EUtranCellFDD", "EUtranCellTDD"):
+        try:
+            snap = pm.latest(grp)
+        except Exception:
+            continue
+        ts = snap.get("ts")
+        if ts is None:
+            continue
+        prev = db.one("SELECT MAX(ts) AS t FROM pm WHERE grp=? AND ts<?", (grp, ts))
+        period = ts - prev["t"] if prev and prev.get("t") else 900.0
+        if not period or period <= 0:
+            period = 900.0
+        for row in snap.get("rows", []):
+            st = (row.get("values") or {}).get("pmSessionTimeUe")
+            if st is not None:
+                out[row["ldn"]] = max(0.0, st / period)
+    return out
+
+
+def build_graph(mos: dict[str, dict], alarms: list[dict] | None = None,
+                load: dict[str, float] | None = None) -> dict:
+    """Pure function: MO index (dn -> {q, a}) and FmAlarm rows -> {nodes, edges, layers, meta}.
+
+    ``load`` optionally maps a cell dn to its average connected-UE count (see cell_load)."""
+    return _Builder(mos, alarms, load).build()
 
 
 def index_alarms(mos: dict[str, dict]) -> list[dict]:
@@ -1124,7 +1162,7 @@ def graph(request: Request, live: int = Query(1, description="read active alarms
         return {"nodes": [], "edges": [], "layers": LAYERS,
                 "meta": {"ts": time.time(), "status": "index not ready", "counts": {"nodes": 0, "edges": 0, "cells": 0}}}
     al, src = _alarms(rt, mos, bool(live))
-    g = build_graph(mos, al)
+    g = build_graph(mos, al, cell_load())
     g["meta"]["indexTs"] = idx.ts
     g["meta"]["alarmSource"] = src
     return g
