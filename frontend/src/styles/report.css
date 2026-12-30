@@ -71,15 +71,18 @@ html.rpt-file .rpt-file-main { padding: 24px 12px; }
 
 /* summary tiles */
 .rpt-glance { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
-.rpt-tile { border: 1px solid var(--r-line-2); border-left: 4px solid var(--r-line-2); border-radius: 8px; padding: 9px 12px;
+.rpt-tile { border: 1px solid var(--r-line-2); border-radius: 8px; padding: 9px 12px;
   background: var(--r-panel); break-inside: avoid; min-width: 0; }
-.rpt-tile .k { font-size: 11.5px; color: var(--r-ink-3); }
+.rpt-tile .k { font-size: 11.5px; color: var(--r-ink-3); display: inline-flex; align-items: center; gap: 6px; }
 .rpt-tile .v { font-size: 19px; font-weight: 600; margin: 1px 0; overflow-wrap: anywhere; }
 .rpt-tile .v small { font-size: 12.5px; font-weight: 400; color: var(--r-ink-3); margin-left: 4px; }
 .rpt-tile .f { font-size: 11.5px; color: var(--r-ink-2); overflow-wrap: anywhere; }
-.rpt-tile.good { border-left-color: var(--r-good); }
-.rpt-tile.warn { border-left-color: var(--r-warn); }
-.rpt-tile.bad { border-left-color: var(--r-bad); }
+/* status reads as a small dot on the label, not a side bar */
+.rpt-tile.good .k::before, .rpt-tile.warn .k::before, .rpt-tile.bad .k::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none; background: currentColor; }
+.rpt-tile.good .k::before { color: var(--r-good); }
+.rpt-tile.warn .k::before { color: var(--r-warn); }
+.rpt-tile.bad .k::before { color: var(--r-bad); }
 
 /* state words keep their text; colour only adds to it */
 .rpt-st { font-weight: 500; white-space: nowrap; }

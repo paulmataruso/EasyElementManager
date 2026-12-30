@@ -76,6 +76,9 @@ function Active() {
         <div style={{ padding: 14, borderTop: '1px solid var(--hairline)' }}>
           <div className="row" style={{ marginBottom: 10 }}>
             <h3 style={{ flex: 1 }}>Alarm detail</h3>
+            {sel.attributes.source && (
+              <button className="btn sm" onClick={() => nav(`/diagnostics?dn=${encodeURIComponent(sel.attributes.source)}`)}>Why is this red?</button>
+            )}
             <button className="btn ghost sm icon" aria-label="Close detail" onClick={() => setSel(null)}><I.x /></button>
           </div>
           <KV items={Object.entries(sel.attributes).map(([k, v]) => [k, typeof v === 'object' && v !== null ? <pre className="out wrap" style={{ padding: 6 }}>{JSON.stringify(v, null, 1)}</pre> : String(v ?? '—')])} />

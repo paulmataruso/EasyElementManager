@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="EasyElementManager">
   <title>EasyElementManager (monochrome)</title>
-  <path fill="currentColor" fill-rule="evenodd" d="M8.5 1h15A7.5 7.5 0 0 1 31 8.5v15a7.5 7.5 0 0 1-7.5 7.5h-15A7.5 7.5 0 0 1 1 23.5v-15A7.5 7.5 0 0 1 8.5 1Z
-    M8 6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h.2v10a1.3 1.3 0 0 0 1.3 1.3H15V26h9a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v-.3h-4.2v-4.4H15V17a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v-.3h-4.2V13h.2a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2Z
-    M21.3 16a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0Z M21.3 23a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0Z"/>
+  <circle cx="16" cy="16" r="14.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <path d="M16 16V8M16 16v8M16 16H8M16 16h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  <g fill="currentColor"><circle cx="16" cy="8" r="2.1"/><circle cx="16" cy="24" r="2.1"/><circle cx="8" cy="16" r="2.1"/><circle cx="24" cy="16" r="2.1"/></g>
+  <rect x="12.7" y="12.7" width="6.6" height="6.6" rx="1.7" fill="none" stroke="currentColor" stroke-width="1.6"/>
 </svg>

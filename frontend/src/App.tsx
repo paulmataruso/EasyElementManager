@@ -1,19 +1,24 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { ChangesetDrawer } from './components/Mo'
-import { ConfirmProvider, Spinner, ago } from './components/ui'
+import { ConfirmProvider, Spinner, ago, useConfirm } from './components/ui'
 import { I } from './icons'
 import { BrandMark, BrandName } from './components/Brand'
-import { LANDING } from './api'
-import { AuthProvider, ChangesetProvider, MomProvider, StatusProvider, ToastProvider, useAuth, useChangeset, useSocketState, useStatus } from './store'
+import { LANDING, api } from './api'
+import { AuthProvider, ChangesetProvider, MomProvider, StatusProvider, ToastProvider, errText, useAuth, useChangeset, useSocketState, useStatus, useToast } from './store'
 import Login from './pages/Login'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Alarms = lazy(() => import('./pages/Alarms'))
 const Config = lazy(() => import('./pages/Config'))
 const Radio = lazy(() => import('./pages/Radio'))
+const Fastconfig = lazy(() => import('./pages/Fastconfig'))
+const Capture = lazy(() => import('./pages/Capture'))
 const Equipment = lazy(() => import('./pages/Equipment'))
 const Transport = lazy(() => import('./pages/Transport'))
+const Scell = lazy(() => import('./pages/Scell'))
+const Ipsec = lazy(() => import('./pages/Ipsec'))
+const Rftune = lazy(() => import('./pages/Rftune'))
 const Stats = lazy(() => import('./pages/Stats'))
 const Logs = lazy(() => import('./pages/Logs'))
 const Software = lazy(() => import('./pages/Software'))
@@ -32,6 +37,14 @@ const MoGraph = lazy(() => import('./pages/MoGraph'))
 const Tasks = lazy(() => import('./pages/Tasks'))
 const Report = lazy(() => import('./pages/Report'))
 const SiteGen = lazy(() => import('./pages/SiteGen'))
+const Sync = lazy(() => import('./pages/Sync'))
+const SyncE = lazy(() => import('./pages/SyncE'))
+const Ospf = lazy(() => import('./pages/Ospf'))
+const Diagnostics = lazy(() => import('./pages/Diagnostics'))
+const Health = lazy(() => import('./pages/Health'))
+const Alerting = lazy(() => import('./pages/Alerting'))
+const Rename = lazy(() => import('./pages/Rename'))
+const Compliance = lazy(() => import('./pages/Compliance'))
 
 export default function App() {
   return (
@@ -64,14 +77,23 @@ const NAV: { group: string; items: { to: string; label: string; icon: keyof type
   { group: 'Monitor', items: [
     { to: '/', label: 'Overview', icon: 'overview' },
     { to: '/alarms', label: 'Alarms', icon: 'alarm' },
+    { to: '/diagnostics', label: 'Diagnostics', icon: 'search' },
+    { to: '/health', label: 'Self-test', icon: 'check' },
     { to: '/stats', label: 'Statistics', icon: 'chart' },
     { to: '/logs', label: 'Logs & diagnostics', icon: 'log' },
     { to: '/report', label: 'Site report', icon: 'file' },
   ] },
   { group: 'Configure', items: [
+    { to: '/fastconfig', label: 'Fast Lab', icon: 'zap' },
     { to: '/radio', label: 'Radio & cells', icon: 'radio' },
+    { to: '/scell', label: 'Carrier aggregation', icon: 'layers' },
+    { to: '/rftune', label: 'RF tuning advisor', icon: 'wand' },
     { to: '/equipment', label: 'Equipment & sync', icon: 'chip' },
+    { to: '/sync', label: 'Synchronization', icon: 'clock' },
+    { to: '/synce', label: 'SyncE', icon: 'power' },
     { to: '/transport', label: 'Transport', icon: 'network' },
+    { to: '/ospf', label: 'OSPF', icon: 'model' },
+    { to: '/ipsec', label: 'IPsec', icon: 'lock' },
     { to: '/config', label: 'Configuration (MOs)', icon: 'tree' },
     { to: '/mograph', label: 'MO graph', icon: 'layers' },
     { to: '/bulk', label: 'Bulk edit', icon: 'bulk' },
@@ -85,15 +107,47 @@ const NAV: { group: string; items: { to: string; label: string; icon: keyof type
     { to: '/licenses', label: 'Licenses', icon: 'key' },
     { to: '/history', label: 'History', icon: 'history' },
     { to: '/changes', label: 'Changes', icon: 'diff' },
+    { to: '/compliance', label: 'Compliance', icon: 'check' },
   ] },
   { group: 'Tools', items: [
+    { to: '/capture', label: 'Packet capture', icon: 'search' },
     { to: '/terminals', label: 'Terminals', icon: 'terminal' },
     { to: '/files', label: 'Files', icon: 'folder' },
     { to: '/fileserver', label: 'File server', icon: 'server' },
     { to: '/coverage', label: 'Model coverage', icon: 'model' },
+    { to: '/alerting', label: 'Alerting', icon: 'zap' },
     { to: '/settings', label: 'Settings', icon: 'settings' },
   ] },
 ]
+
+/** Emergency RF cut: locks every cell (reversible). Flashes red while RF is blocked. */
+function BlockRanButton() {
+  const confirm = useConfirm()
+  const toast = useToast()
+  const [st, setSt] = useState<{ blocked: boolean; total: number; locked: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = () => api.get<any>('/api/ran/rf-state').then(setSt).catch(() => {})
+  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t) }, [])
+  const blocked = !!st?.blocked
+  const toggle = async () => {
+    if (blocked) {
+      if (!(await confirm({ title: 'Unblock RAN and restore RF?', confirm: 'Unblock RAN', body: 'This UNLOCKS all cells and restores radio transmission.' }))) return
+      setBusy(true)
+      try { await api.post('/api/ran/unblock', {}); toast.push('ok', 'RAN unblocked — all cells unlocked') } catch (e) { toast.push('error', errText(e)) } finally { setBusy(false); load() }
+    } else {
+      if (!(await confirm({ title: 'Block RAN — cut all RF?', danger: true, confirm: 'Block RAN', typeToConfirm: 'BLOCK', body: 'This LOCKS every cell and immediately stops all radio transmission. Active traffic will drop.' }))) return
+      setBusy(true)
+      try { await api.post('/api/ran/block', {}); toast.push('ok', 'RAN blocked — all cells locked') } catch (e) { toast.push('error', errText(e)) } finally { setBusy(false); load() }
+    }
+  }
+  if (!st || st.total === 0) return null
+  return (
+    <button className={`btn sm block-ran ${blocked ? 'active' : ''}`} onClick={toggle} disabled={busy}
+      title={blocked ? `RAN blocked — ${st.locked}/${st.total} cells locked. Click to restore.` : 'Cut all RF (lock every cell)'}>
+      {busy ? <span className="spinner" /> : <I.alertOct />} <span className="tb-label">{blocked ? 'RAN blocked' : 'Block RAN'}</span>
+    </button>
+  )
+}
 
 function Shell() {
   const [pinned, setPinned] = useState(() => localStorage.getItem('bbu.nav') === 'c')
@@ -110,6 +164,7 @@ function Shell() {
   const { status, alarmSummary } = useStatus()
   const { user, logout } = useAuth()
   const cs = useChangeset()
+  const confirm = useConfirm()
   const sock = useSocketState()
   const n = status?.node
   const idx = status?.index
@@ -184,11 +239,19 @@ function Shell() {
           )}
         </div>
         <span className="spacer" />
+        <BlockRanButton />
+        <span className="sep" />
         <button className={`btn ${cs.changes.length ? 'primary' : ''}`} onClick={() => cs.setOpen(!cs.open)}
           title={cs.changes.length ? `${cs.changes.length} pending change${cs.changes.length > 1 ? 's' : ''}` : 'No pending changes'}>
           <I.edit /> <span className="tb-label">{cs.changes.length ? `${cs.changes.length} pending change${cs.changes.length > 1 ? 's' : ''}` : 'No pending changes'}</span>
           {cs.changes.length > 0 && <span className="tb-count">{cs.changes.length}</span>}
         </button>
+        {cs.changes.length > 0 && (
+          <button className="btn ghost sm" title="Discard all pending changes"
+            onClick={async () => { if (await confirm({ title: 'Discard all pending changes?', danger: true, confirm: 'Discard pending' })) cs.clear() }}>
+            <I.trash /> <span className="tb-label">Cancel pending</span>
+          </button>
+        )}
         <span className="sep" />
         <span className="small muted tb-user">{user}</span>
         <button className="btn ghost sm icon" title="Sign out" aria-label="Sign out" onClick={logout}><I.logout /></button>
@@ -200,8 +263,21 @@ function Shell() {
             <Route path="/alarms" element={<Alarms />} />
             <Route path="/config" element={<Config />} />
             <Route path="/radio" element={<Radio />} />
+            <Route path="/fastconfig" element={<Fastconfig />} />
+            <Route path="/capture" element={<Capture />} />
             <Route path="/equipment" element={<Equipment />} />
+            <Route path="/sync" element={<Sync />} />
+            <Route path="/synce" element={<SyncE />} />
+            <Route path="/ospf" element={<Ospf />} />
+            <Route path="/diagnostics" element={<Diagnostics />} />
+            <Route path="/health" element={<Health />} />
+            <Route path="/alerting" element={<Alerting />} />
+            <Route path="/rename" element={<Rename />} />
+            <Route path="/compliance" element={<Compliance />} />
             <Route path="/transport" element={<Transport />} />
+            <Route path="/scell" element={<Scell />} />
+            <Route path="/ipsec" element={<Ipsec />} />
+            <Route path="/rftune" element={<Rftune />} />
             <Route path="/stats" element={<Stats />} />
             <Route path="/logs" element={<Logs />} />
             <Route path="/software" element={<Software />} />

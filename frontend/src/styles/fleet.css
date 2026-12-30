@@ -1,0 +1,42 @@
+/* Fleet board — above-device read-only overview. */
+.fleet-card.t-good     { --tone: var(--good); }
+.fleet-card.t-info     { --tone: var(--info); }
+.fleet-card.t-warning  { --tone: var(--warning); }
+.fleet-card.t-serious  { --tone: var(--serious); }
+.fleet-card.t-critical { --tone: var(--critical); }
+.fleet-card.t-neutral  { --tone: var(--ink-3); }
+
+.fleet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.fleet-card {
+  display: block;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--surface-2);
+  color: inherit;
+  text-decoration: none;
+  transition: background 120ms ease, transform 120ms ease;
+}
+.fleet-card:hover { background: var(--surface-3); transform: translateY(-1px); }
+.fleet-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fleet-card-name { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.fleet-card-name::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: 0 0 auto;
+}
+.fleet-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.fleet-cells { color: var(--ink-2); font-size: 13px; }
+.fleet-alarms { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+
+.fleet-wall { background: var(--page); min-height: 100vh; }
+.fleet-wall .fleet-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.fleet-wall .fleet-card { padding: 20px; }
+.fleet-wall .fleet-card-name { font-size: 18px; }

@@ -615,7 +615,7 @@ class Node:
         out = []
         for i, ch in enumerate(changes):
             op = ch.get("op")
-            if op not in ("set", "create", "delete"):
+            if op not in ("set", "create", "delete", "replace"):
                 raise NetconfError(f"change #{i + 1}: unknown op {op!r}")
             dn = normalize_dn(ch["dn"])
             q = self.codec.class_of(dn)
@@ -635,7 +635,7 @@ class Node:
                 if op == "set" and a.get("restricted"):
                     raise NetconfError(f"change #{i + 1}: {c['name']}.{name} is restricted "
                                        f"(can only be given when the MO is created)")
-            if op == "create":
+            if op in ("create", "replace"):
                 for a in c["attributes"]:
                     if a.get("mandatory") and not a.get("key") and not a.get("readOnly") \
                             and attrs.get(a["name"]) in (None, "", []) and "default" not in a["type"]:
@@ -685,7 +685,8 @@ class Node:
                 except NetconfError:
                     cur = {}
                 before.append({"dn": c["dn"], "attrs": {k: cur.get(k) for k in c["attrs"]}})
-            elif c["op"] == "delete":
+            elif c["op"] in ("delete", "replace"):
+                # capture the full prior state (a replace recreates the MO in place, so record what it was)
                 try:
                     cur = self.get_mo(c["dn"])["attributes"]
                 except NetconfError:

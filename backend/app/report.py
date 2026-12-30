@@ -634,9 +634,18 @@ def sec_changes(rt, user: str) -> dict:
     return {"entries": rows, "total": total}
 
 
+def sec_health(rt, user: str) -> dict:
+    """Node self-test results (HealthCheckM / HcRule), when the node's model has the framework."""
+    from . import health
+    try:
+        return health.snapshot(rt.node)
+    except Exception as e:
+        return {"available": False, "reason": str(e)}
+
+
 SECTIONS = {"cover": sec_cover, "summary": sec_summary, "hardware": sec_hardware, "software": sec_software,
             "licenses": sec_licenses, "radio": sec_radio, "transport": sec_transport, "alarms": sec_alarms,
-            "backups": sec_backups, "changes": sec_changes}
+            "backups": sec_backups, "changes": sec_changes, "health": sec_health}
 
 
 # =================================================================== API

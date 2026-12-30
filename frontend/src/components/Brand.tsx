@@ -1,32 +1,31 @@
 import React from 'react'
 
-/** EasyElementManager mark: a glass tile with an element tree (the managed element and two
- *  managed units), the upper unit lit with the "live" LED. Master: docs/brand/eem-mark.svg. */
+/** EasyElementManager mark: the Easy house ring badge (shared with EasyRMM, EasyDNS, EasyPatch)
+ *  carrying one manager — the baseband unit (green) — reaching its managed elements (aqua).
+ *  Master: docs/brand/eem-mark.svg. */
 export function BrandMark({ size = 28 }: { size?: number }) {
   const id = 'bm' + React.useId().replace(/[^a-zA-Z0-9]/g, '')
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
       <defs>
-        <linearGradient id={`${id}t`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#245bd0" /><stop offset="1" stopColor="#0a1a42" />
+        <linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#35f2ed" /><stop offset="1" stopColor="#00a9d6" />
         </linearGradient>
-        <linearGradient id={`${id}g`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity=".16" /><stop offset=".55" stopColor="#fff" stopOpacity="0" />
+        <linearGradient id={`${id}n`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#b4ff43" /><stop offset="1" stopColor="#00c985" />
         </linearGradient>
-        <radialGradient id={`${id}l`} cx=".5" cy=".5" r=".5">
-          <stop offset="0" stopColor="#38bdf8" stopOpacity=".75" /><stop offset="1" stopColor="#38bdf8" stopOpacity="0" />
-        </radialGradient>
       </defs>
-      <rect x="1" y="1" width="30" height="30" rx="7.5" fill={`url(#${id}t)`} />
-      <rect x="1" y="1" width="30" height="30" rx="7.5" fill={`url(#${id}g)`} />
-      <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="none" stroke="#93c5fd" strokeOpacity=".55" />
-      <path d="M9.5 9.5v13.5M9.5 16h6M9.5 23h6" fill="none" stroke="#93c5fd" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="6" y="6" width="7" height="7" rx="2" fill="#e8eef8" />
-      <rect x="15" y="13" width="11" height="6" rx="2" fill="#e8eef8" />
-      <rect x="15" y="20" width="11" height="6" rx="2" fill="#e8eef8" />
-      <circle cx="22.8" cy="16" r="4" fill={`url(#${id}l)`} />
-      <circle cx="22.8" cy="16" r="1.5" fill="#0ea5e9" />
-      <circle cx="22.8" cy="23" r="1.5" fill="#1e3a8a" />
+      <circle cx="16" cy="16" r="14.2" fill="#102b39" stroke="#1c5667" strokeWidth="1.6" />
+      <path d="M16 16V8M16 16v8M16 16H8M16 16h8" fill="none" stroke={`url(#${id}a)`} strokeWidth="1.7" strokeLinecap="round" />
+      <g fill={`url(#${id}a)`}>
+        <circle cx="16" cy="8" r="2.1" /><circle cx="16" cy="24" r="2.1" />
+        <circle cx="8" cy="16" r="2.1" /><circle cx="24" cy="16" r="2.1" />
+      </g>
+      <rect x="12.7" y="12.7" width="6.6" height="6.6" rx="1.7" fill={`url(#${id}n)`} />
+      <g fill="#102b39">
+        <rect x="14" y="14.5" width="4" height="0.85" rx="0.4" />
+        <rect x="14" y="16.65" width="4" height="0.85" rx="0.4" />
+      </g>
     </svg>
   )
 }

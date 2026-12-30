@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, AttrDef, Change, ClassDef, MoData, q, TypeDef } from '../api'
 import { ActionDialog } from '../components/Mo'
 import { Card, CopyBtn, Empty, ErrorBox, SearchBox, Spinner, State, Tabs, fmtTime, useAsync, useConfirm } from '../components/ui'
@@ -220,6 +220,7 @@ function MoPane({ dn, onSelect, createChain, onStaged }: { dn: string; onSelect:
   const mom = useMom()
   const cs = useChangeset()
   const confirm = useConfirm()
+  const nav = useNavigate()
   const pendingCreate = cs.changes.find((c) => c.op === 'create' && c.dn === dn)
   const { data, error, loading, reload } = useAsync<MoData | null>(() => (pendingCreate ? Promise.resolve(null) : api.get(`/api/mo?${q({ dn })}`)), [dn, !!pendingCreate])
   const [tab, setTab] = useState<'attrs' | 'children' | 'actions' | 'model'>('attrs')
@@ -270,6 +271,9 @@ function MoPane({ dn, onSelect, createChain, onStaged }: { dn: string; onSelect:
                 for (const i of doomed.reverse()) cs.remove(i)
                 onSelect(parentDn(dn))
               }}><I.x /> Unstage create</button>
+            )}
+            {!pendingCreate && !pendingDelete && rel?.canCreate && rel?.canDelete && dn !== ROOT && (
+              <button className="btn sm" title="Rename this create-only MO: recreate it under a new name and repoint every reference, as one atomic change" onClick={() => nav(`/rename?dn=${encodeURIComponent(dn)}`)}><I.edit /> Rename…</button>
             )}
             {!pendingCreate && rel?.canDelete && dn !== ROOT && (
               <button className="btn sm danger" disabled={pendingDelete} onClick={async () => {
@@ -445,7 +449,7 @@ function AttrTable({ dn, cls, mo }: { dn: string; cls: ClassDef; mo: MoData }) {
             const err = isEditing ? validate(openBounds(a.type), draft, a.isNillable !== false && !a.mandatory) : null
             return (
               <React.Fragment key={a.name}>
-                <tr className={isPending ? 'changed-row' : ''}>
+                <tr className={`${isPending ? 'changed-row' : ''}${showDesc ? ' has-desc' : ''}`}>
                   <td>
                     <AttrName a={a} cls={cls} value={isPending ? pending[a.name] : v}>
                       <a className={`attr-name ${a.readOnly ? 'ro' : ''}`} style={{ cursor: 'pointer', color: undefined }} aria-expanded={expanded === a.name}
@@ -454,7 +458,6 @@ function AttrTable({ dn, cls, mo }: { dn: string; cls: ClassDef; mo: MoData }) {
                     <Flags a={a} />
                     <StatusChips x={a} />
                     {rulesFor(cls, a.name).length > 0 && <span className="rule-mark" title={rulesFor(cls, a.name).map((r) => '• ' + r.text).join('\n')}><I.lock />{rulesFor(cls, a.name).length}</span>}
-                    {showDesc && <div className={`attr-desc ${a.description ? '' : 'none'}`}>{a.description ? summary(a.description, 220) : 'No description in the model.'}</div>}
                   </td>
                   <td className={`val-cell ${canEdit && !isEditing ? 'editable' : ''} ${isEditing ? 'is-editing' : ''}`} colSpan={isEditing ? 2 : 1}
                     data-attr-cell={a.name}
@@ -531,6 +534,13 @@ function AttrTable({ dn, cls, mo }: { dn: string; cls: ClassDef; mo: MoData }) {
                     {a.restricted && !a.readOnly && <span className="faint small create-only" title="Restricted attributes can only be given at creation">create-only</span>}
                   </td>
                 </tr>
+                {showDesc && expanded !== a.name && (
+                  <tr className={`attr-desc-row${isPending ? ' changed-row' : ''}`}>
+                    <td colSpan={4}>
+                      {a.description ? <DocText text={a.description} /> : <span className="doc-none">No description in the model.</span>}
+                    </td>
+                  </tr>
+                )}
                 {expanded === a.name && (
                   <tr>
                     <td colSpan={4} style={{ background: 'var(--surface-1)' }}>

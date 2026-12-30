@@ -6,6 +6,100 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-30
+
+A release about diagnosing and operating a node, not only configuring it: a timing doctor, a
+root-cause explainer, the node's own self-test, outbound alerting, config-drift checks and a
+packet capture; plus guided pages for the transport features that still lived only in the setup
+wizard. Everything that changes a node is staged to one reviewable changeset and committed as a
+single transaction, as before; the two exceptions are called out below.
+
+### Added
+
+- **Synchronization (Sync Doctor)** (Configure → Synchronization): the whole timing chain in one
+  panel. The reference-priority chain as a diagram with each reference tile coloured by
+  availability, the RadioEquipmentClock state (`radioClockState`, operational and settled quality),
+  NtpFrequencySync and PTP detail, and a live COLI section for the stratum, offset and packet delay
+  the MOs do not expose. Status codes are turned into a findings list, each with a plain-English
+  cause and a suggested fix. Refreshes every 30 s.
+- **Diagnostics — "Why is this red?"** (Monitor → Diagnostics): given a failed or degraded MO, it
+  walks the dependency graph from the symptom to the deepest MO that is actually at fault, shows the
+  symptom-to-root-cause hops, correlates them with the governing active alarm, and renders a
+  diagnosis read from the node's own model text. Reached from a **Why is this red?** button on the
+  Alarms detail pane and the same item in the topology right-click menu (only on warning and
+  critical cards).
+- **Diagnostics — guided runbooks** (same page): a library of scripted, read-mostly diagnostic
+  runbooks, one per common fault. Pick a runbook and an optional target MO, run it, and see the
+  evidence trail and a verdict.
+- **Node self-test** (Monitor → Self-test): a Run button drives the node's own HealthCheckM / HcRule
+  framework (the job-based RcsHcm model) and shows a per-rule pass/fail table with the node's own
+  detail text.
+- **SyncE** (Configure → SyncE): MO-level configuration of Synchronous Ethernet input —
+  Synchronization (`telecomStandard`, `fixedPosition`), SyncEthInput (its Ethernet-port
+  `encapsulation`, with the read-only status alongside) and RadioEquipmentClock
+  (`selectionProcessMode`, `freqDeviationThreshold`, `bfnOffset`), with the live clock state shown.
+  The model has no SyncE output object, so input is what is configured.
+- **OSPF** (Configure → OSPF): configuration of Ospfv2 (router id, reference bandwidth, admin
+  distances, hold times), its Areas, their Interface / Stub / Nssa children and Redistribute.
+  IPv4 only; the model has no OSPFv3.
+- **IPsec** (Configure → IPsec): one form stages the whole RtnIpsec tree — IpsecProposalProfile,
+  Ikev2PolicyProfile, PeerIPv4, IpsecTunnel, Ikev2Session and IpsecPolicy — from a name, router,
+  local address, peer gateway, local and remote subnets and optional credential and trust category,
+  with crypto defaults of AES-256-CBC / SHA2-256 / DH-14. A certificate card installs CA trust from a
+  URI, stages a TrustCategory and NodeCredential, installs a `.p12` from a URI or runs online CMPv2
+  enrolment, and flags that the certificate is a prerequisite for the tunnel to come up.
+- **Carrier aggregation page** (Configure → Carrier aggregation): pick a PCell and one or more
+  SCells, each DL+UL, DL-only or auto, and stage the whole setup as one changeset — SCell
+  `isDlOnly`, the EUtranFrequency for each SCell downlink, EUtranFreqRelation, the EUtranCellRelation
+  flags (`sCellCandidate`, `asmSCellDlOnlyAllowed`) and mode-aware CarrierAggregationFunction
+  settings. Frequencies shared across the batch are created once.
+- **RF tuning advisor** (Configure → RF tuning advisor): reads each cell's KPIs (accessibility,
+  RRC / ERAB / UE-context, handover success, downlink throughput) over a chosen window and pairs
+  them with the live mobility settings (UeMeasControl A3/A5 offsets, hysteresis, time-to-trigger,
+  `qRxLevMin`, DRX), then emits ranked recommendations, each with a rationale, a stated confidence
+  and a stageable change.
+- **Fast Lab** (Configure → Fast Lab): one-shot provisioning of a fresh BBU — TN port (all physical
+  TN ports offered), node IP and optional gateway, MME IP, a node-wide TAC, and per-radio PCI,
+  EARFCN, bandwidth, 256-QAM and power, with "auto-configure CA" and "leave unlocked" options. It
+  stages transport, S1/MME and every cell's settings as one changeset, locking and unlocking per
+  cell for the attributes that need it. (Renamed from "Fast lab config".)
+- **Alerting** (Tools → Alerting): outbound notifications over email (SMTP), Slack and generic
+  webhook, each with a Test button; alarm-severity rules and KPI-threshold rules (a KPI id with an
+  optional per-cell scope); and a persisted notification log.
+- **Compliance** (Maintain → Compliance): capture a golden baseline from the live node, check the
+  running configuration against it, list the drift, and **Stage remediation** to build the
+  corrections into a changeset for review. Nothing is applied automatically.
+- **Fleet view** (from the landing device selector): an at-a-glance state of every added node, with
+  a NOC **wallboard** variant that refreshes every 15 s.
+- **Packet capture** (Tools → Packet capture): run a capture on a chosen interface with protocol
+  filters (the node's `ip-dump` COLI command) and read it in a three-pane, Wireshark-style viewer —
+  a packet list, a collapsible decode tree (Frame, Ethernet, IPv4 with checksum, IPv6, ARP, TCP,
+  UDP, SCTP, ICMP, each field tied to its byte offset) and a hex pane with field-to-byte
+  highlighting. A real `.pcap` is synthesised (it opens in Wireshark or tshark); download as pcap,
+  text or JSON. Saved captures can be viewed, downloaded or deleted.
+- **Rename a create-only MO** (topology right-click → Rename…): works out the full blast radius of
+  renaming a create-only MO — its subtree and every MO that refers to it — shows a reviewable plan
+  (the old→new DN map, what is created, repointed and deleted), refuses with a reason when it cannot
+  be done safely, and applies it atomically behind a type-to-confirm box, with undo.
+- **Transport — Guided setup** (Configure → Transport, a new tab): guided IPv6 dual-stack, SyncE on
+  an Ethernet port and an Ospfv2 instance, each validated and previewed before it is staged. The IP
+  tab also gained a live routing-table view.
+- **Site report — licences** (Monitor → Site report): the licences section is now three tables —
+  active and enabled, licensed but not active (can be turned on with no new key) and not licensed
+  (a key is needed) — each with a note on what it means.
+- **Block RAN** (header, every page): an emergency RF cut that locks every LTE and NR cell and
+  flashes red until it is released. This is applied live, not staged, behind a "BLOCK"
+  type-to-confirm; RF state is polled every 10 s.
+- **Cancel pending** (header): discard every staged change at once, after a confirmation.
+
+### Changed
+
+- **MO attribute editor** (Configuration and Bulk edit): each attribute's description is now a
+  full-width caption below the name, value and type, with the whole text shown and a Descriptions
+  toggle; an editable value is always a bordered input box instead of appearing only on hover.
+- **New identity**: refreshed logo, marks, favicons, app icons and social-preview image.
+- Site-report tiles use a status dot instead of a left-accent bar.
+
 ## [2.10.0] - 2026-12-27
 
 ### Added
@@ -390,5 +484,6 @@ First release as **EasyElementManager** (previously "BBU Manager"), a web elemen
   terminals, backups and software management for one Baseband node.
 
 [Unreleased]: #unreleased
+[2.15.0]: #2150---2026-12-30
 [2.0.0]: #200---2026-12-25
 [1.0.0]: #100

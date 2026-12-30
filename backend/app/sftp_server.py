@@ -23,7 +23,7 @@ log = logging.getLogger("sftpd")
 
 TRANSFER_ROOT = DATA_DIR / "transfer"          # what the embedded SFTP server serves
 TRANSFER_ROOT.mkdir(parents=True, exist_ok=True)
-TRANSFER_SUBDIRS = ("logs", "backups", "esi", "upgrade", "uploads", "misc")
+TRANSFER_SUBDIRS = ("logs", "backups", "esi", "upgrade", "uploads", "misc", "captures")
 
 # every device has its own folder below TRANSFER_ROOT; this selects it for the current context
 current_root: contextvars.ContextVar[Path | None] = contextvars.ContextVar("transfer_root", default=None)

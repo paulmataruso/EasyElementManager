@@ -159,7 +159,13 @@ export default function Bulk() {
       </div>
       <div className="bulk-grid">
         <div className="stack">
-          <Card title="1 · Select MOs">
+          <Card title="1 · Select MOs"
+            actions={(clsParam || dnRx || fattr) && (
+              <button className="btn ghost sm" title="Clear the whole selection"
+                onClick={() => upd({ cls: null, dn: null, attr: null, fattr: null, fop: null, fval: null, act: null })}>
+                <I.x /> Clear
+              </button>
+            )}>
             <div className="stack" style={{ gap: 12 }}>
               <div className="field">
                 <label>Class</label>
@@ -170,6 +176,29 @@ export default function Bulk() {
                 <input className={`mono ${dnOk ? '' : 'invalid'}`} value={dnRx} placeholder="e.g. EUtranCellFDD=(1|2)$ or ENodeBFunction=1,.*Relation" onChange={(e) => upd({ dn: e.target.value })} />
               </div>
               <FilterRow cls={opCls} fattr={fattr} fop={fop} fval={fval} onChange={(f) => upd(f)} />
+
+              {/* live scope readout + class disambiguation, right where the selection is made */}
+              {(clsQ || dnRx) && dnOk && (
+                <div className="bulk-scope small">
+                  {mLoading ? <span className="muted"><span className="spinner" /> matching…</span>
+                    : mErr ? <span style={{ color: 'var(--critical)' }}>{mErr}</span>
+                    : match ? (
+                      <div className="stack" style={{ gap: 8 }}>
+                        <div><b>{match.total.toLocaleString()}</b> MO{match.total === 1 ? '' : 's'} match{match.truncated ? ` · first ${rows.length.toLocaleString()} listed` : ''}{matchClasses.length > 1 ? ` across ${matchClasses.length} classes` : opQ ? ` · ${(opQ.split(':')[1] || opQ)}` : ''}</div>
+                        {matchClasses.length > 1 && !clsQ && (
+                          <div className="stack" style={{ gap: 6 }}>
+                            <span className="muted">Pick one class to act on:</span>
+                            <div className="row bulk-classlist">
+                              {[...matchClasses].sort((x, y) => match.classes[y] - match.classes[x] || x.localeCompare(y)).map((k) => (
+                                <button key={k} className="btn sm" title={k} onClick={() => upd({ cls: k })}>{k.split(':')[1] || k} <span className="badge">{match.classes[k]}</span></button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+                </div>
+              )}
             </div>
           </Card>
 
@@ -180,17 +209,9 @@ export default function Bulk() {
               { id: 'action', label: 'Run action' },
             ]} />
             <div className="card-body">
-              {!match ? <div className="muted small">Choose a class and/or a DN pattern first.</div>
-                : !opQ ? (
-                  <div className="stack" style={{ gap: 8 }}>
-                    <div className="small">The matches span {matchClasses.length} classes. Pick the class to operate on:</div>
-                    <div className="row bulk-classlist">
-                      {[...matchClasses].sort((x, y) => match.classes[y] - match.classes[x] || x.localeCompare(y)).map((k) => (
-                        <button key={k} className="btn sm" title={k} onClick={() => upd({ cls: k })}>{k.split(':')[1] || k} <span className="badge">{match.classes[k]}</span></button>
-                      ))}
-                    </div>
-                  </div>
-                ) : !opCls ? <Spinner label="Loading model…" />
+              {!match ? <div className="muted small">Choose a class and/or a DN pattern under “Select MOs” to begin.</div>
+                : !opQ ? <div className="muted small">These matches span {matchClasses.length} classes — pick one under “Select MOs” above to choose an operation.</div>
+                : !opCls ? <Spinner label="Loading model…" />
                 : (
                   <>
                     {rows.length > BATCH && (
@@ -303,8 +324,14 @@ function ClassPicker({ value, onChange, counts }: { value: string; onChange: (q:
       .filter((c) => all || !counts || has(c))
       .filter((c) => !t || c.name.toLowerCase().includes(t) || c.id.toLowerCase().includes(t))
       .sort((a, b) => {
-        const pa = t && a.name.toLowerCase().startsWith(t) ? 0 : 1
-        const pb = t && b.name.toLowerCase().startsWith(t) ? 0 : 1
+        if (!t) {
+          // no search text: surface the classes actually present on the node, most instances first
+          const ca = counts?.[a.id] || 0, cb = counts?.[b.id] || 0
+          if (ca !== cb) return cb - ca
+          return a.name.localeCompare(b.name)
+        }
+        const pa = a.name.toLowerCase().startsWith(t) ? 0 : 1
+        const pb = b.name.toLowerCase().startsWith(t) ? 0 : 1
         return pa - pb || a.name.localeCompare(b.name) || a.mim.localeCompare(b.mim)
       })
       .slice(0, 100)
@@ -450,7 +477,7 @@ function SetOp({ cls, attrName, onAttr, val, setVal, batchRows, planOf, pattern,
               {a.type.kind === 'sequence' && <button className="btn sm" onClick={() => setVal([])}>Clear list</button>}
               {err && <span className="small" style={{ color: 'var(--critical)' }}>{err}</span>}
             </div>
-            <div className="model-doc"><AttrDocCard a={a} cls={cls} compact /></div>
+            <div className="model-doc"><AttrDocCard a={a} cls={cls} /></div>
           </div>
           <div className="small muted">
             {nStage} to stage

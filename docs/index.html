@@ -132,6 +132,27 @@
           <p>A folder tree of every node. Each one is signed in to with that node's accounts, so the node's
             roles decide what each operator may do.</p>
         </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2 6 4-13 2 9h6"/></svg></span>
+          <h3>Diagnose, not just configure</h3>
+          <p>A sync doctor that reads the whole timing chain, a <em>Why is this red?</em> explainer that walks
+            from a failed object to the one actually at fault and names the governing alarm, guided runbooks for
+            common faults, and the node's own self-test on demand.</p>
+        </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+          <h3>Guided transport and bring-up</h3>
+          <p>One-shot Fast Lab bring-up of a fresh BBU, plus full pages for SyncE, OSPFv2, IPsec, carrier
+            aggregation and an RF tuning advisor. Each reads the node, applies model-typed defaults and stages
+            one reviewable changeset.</p>
+        </li>
+        <li class="panel feature">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span>
+          <h3>Capture, alert and stay in compliance</h3>
+          <p>Run a transport capture and read it Wireshark-style with a decode tree and hex, export a real
+            <code>.pcap</code>; send alarm and KPI notifications to email, Slack or a webhook; check the running
+            config against a golden baseline; and watch every node on a fleet wallboard.</p>
+        </li>
       </ul>
     </div>
   </section>
@@ -172,6 +193,22 @@
         <li><figure>
           <a class="shot" href="screenshots/radio.png"><img src="screenshots/radio.png" width="1600" height="1000" loading="lazy" alt="Radio and cells page: LTE FDD and TDD cell tables with administrative and operational state and lock or unlock actions."></a>
           <figcaption><b>Radio &amp; cells.</b> Cells with state, carriers, EN-DC and the NR deployment wizard.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/fastlab.png"><img src="screenshots/fastlab.png" width="1600" height="1000" loading="lazy" alt="Fast Lab page: a one-shot bring-up form with the TN port, node IP, gateway, MME and TAC, and each detected radio with PCI, EARFCN, bandwidth, QAM and power."></a>
+          <figcaption><b>Fast Lab.</b> One-shot bring-up of a fresh BBU, every detected radio at its best settings, staged for review.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/capture.png"><img src="screenshots/capture.png" width="1600" height="1000" loading="lazy" alt="Packet capture page: a Wireshark-style packet list with number, time, protocol, source, destination, length and info, protocol counts above it and pcap and text export."></a>
+          <figcaption><b>Packet capture.</b> Run a transport capture and read it Wireshark-style; export a real <code>.pcap</code>.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/synce.png"><img src="screenshots/synce.png" width="1600" height="1000" loading="lazy" alt="SyncE page: the Synchronization profile with telecom standard and fixed position, the frequency inputs, and the radio equipment clock with its selection mode and live state."></a>
+          <figcaption><b>SyncE.</b> Synchronous Ethernet input and the radio equipment clock, every field typed by the model.</figcaption>
+        </figure></li>
+        <li><figure>
+          <a class="shot" href="screenshots/ospf.png"><img src="screenshots/ospf.png" width="1600" height="1000" loading="lazy" alt="OSPF page: OSPFv2 routing on the virtual routers with instances, areas, area interfaces and route redistribution, and a button to add an instance on a router."></a>
+          <figcaption><b>OSPF.</b> OSPFv2 instances, areas, interfaces and redistribution, staged to the changeset.</figcaption>
         </figure></li>
         <li><figure>
           <a class="shot" href="screenshots/alarms.png"><img src="screenshots/alarms.png" width="1600" height="1000" loading="lazy" alt="Alarms page: severity counters and the active alarm list with source, cause and timestamps."></a>

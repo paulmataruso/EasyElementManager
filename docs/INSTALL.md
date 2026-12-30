@@ -73,7 +73,7 @@ Prometheus listens on `127.0.0.1:9090` only; nothing outside the host needs it.
 ```bash
 git clone https://github.com/paulmataruso/EasyElementManager.git easyelementmanager
 cd easyelementmanager
-git checkout v2.0.0          # a release tag (see https://github.com/paulmataruso/EasyElementManager/releases); stay on main for the latest code
+git checkout v2.15.0          # a release tag (see https://github.com/paulmataruso/EasyElementManager/releases); stay on main for the latest code
 ```
 
 Without git, download `easyelementmanager-<version>-deploy.tar.gz` from the release page and
@@ -218,7 +218,7 @@ easyelementmanager`) and delete the old folder once the new version works.
 ## 5. Start
 
 **Published image** (recommended; built for linux/amd64 and linux/arm64): set `EEM_IMAGE` in `.env`
-to the release, for example `EEM_IMAGE=ghcr.io/paulmataruso/easyelementmanager:2.0.0`, then
+to the release, for example `EEM_IMAGE=ghcr.io/paulmataruso/easyelementmanager:2.15.0`, then
 
 ```bash
 docker compose pull

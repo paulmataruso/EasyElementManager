@@ -1,9 +1,10 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import App from './App'
 import { setDevice } from './api'
 import Landing from './pages/Landing'
+import Fleet from './pages/Fleet'
 import './styles.css'
 
 // /d/<device>/...  -> the management app of one device (its own router basename)
@@ -23,7 +24,11 @@ if (m) {
   root.render(
     <React.StrictMode>
       <BrowserRouter>
-        <Landing />
+        <Routes>
+          <Route path="/fleet" element={<Fleet />} />
+          <Route path="/fleet/wall" element={<Fleet wallboard />} />
+          <Route path="*" element={<Landing />} />
+        </Routes>
       </BrowserRouter>
     </React.StrictMode>,
   )

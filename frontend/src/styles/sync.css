@@ -1,0 +1,171 @@
+/* Sync Doctor — the timing-chain panel. Tone classes are scoped to sync components so they do not
+   collide with topology.css's .t-<tone> (which only applies inside .tp-wrap). */
+
+.sync-summary.t-good,  .sync-ref.t-good,  .sync-clock.t-good,  .sync-finding.t-good,  .diag-step.t-good,  .diag-hop.t-good      { --tone: var(--good); }
+.sync-summary.t-info,  .sync-ref.t-info,  .sync-clock.t-info,  .sync-finding.t-info,  .diag-step.t-info,  .diag-hop.t-info      { --tone: var(--info); }
+.sync-summary.t-warning,.sync-ref.t-warning,.sync-clock.t-warning,.sync-finding.t-warning,.diag-step.t-warning,.diag-hop.t-warning { --tone: var(--warning); }
+.sync-summary.t-serious,.sync-ref.t-serious,.sync-clock.t-serious,.sync-finding.t-serious,.diag-step.t-serious,.diag-hop.t-serious { --tone: var(--serious); }
+.sync-summary.t-critical,.sync-ref.t-critical,.sync-clock.t-critical,.sync-finding.t-critical,.diag-step.t-critical,.diag-hop.t-critical { --tone: var(--critical); }
+.sync-summary.t-neutral,.sync-ref.t-neutral,.sync-clock.t-neutral,.sync-finding.t-neutral,.diag-step.t-neutral,.diag-hop.t-neutral { --tone: var(--ink-3); }
+
+.sync-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.sync-summary::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: 0 0 auto;
+}
+
+/* reference → clock chain */
+.sync-chain {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.sync-refs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+}
+.sync-ref {
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+}
+.sync-ref.selected {
+  box-shadow: 0 0 0 1px var(--tone) inset;
+}
+.sync-ref-type { font-weight: 600; }
+.sync-ref-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.sync-prio {
+  font: 600 11px/1 var(--mono, ui-monospace, monospace);
+  color: var(--ink-3);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 2px 5px;
+}
+.sync-arrow { color: var(--ink-3); font-size: 22px; }
+.sync-clock {
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: var(--surface-3);
+  min-width: 220px;
+}
+.sync-clock-label { font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+.sync-clock-label::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: 0 0 auto;
+}
+.sync-clock-q { margin-top: 6px; }
+
+/* findings */
+.sync-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.sync-finding {
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+}
+.sync-finding-expl { margin: 6px 0 0; color: var(--ink-2); }
+.sync-finding-mo { margin-top: 4px; font-size: 11px; }
+.sync-finding-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.sync-advice { color: var(--ink-2); }
+.sync-evidence { margin-top: 10px; }
+.sync-modelrefs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.sync-modelref-text { color: var(--ink-2); }
+.sync-raw { max-height: 240px; overflow: auto; }
+
+/* runbook steps */
+.diag-steps { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
+.diag-step {
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+}
+.diag-step-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.diag-step-detail { flex: 1; }
+
+/* root-cause chain (symptom → … → root) */
+.diag-chain { display: flex; flex-direction: column; gap: 0; padding: 4px 0; }
+.diag-hop {
+  border-left: 1px solid var(--hairline);
+  padding: 8px 14px 8px 18px;
+  margin-left: 6px;
+  position: relative;
+}
+.diag-hop::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.diag-hop:not(:last-child)::after {
+  content: '↓';
+  position: absolute;
+  left: -9px;
+  bottom: -10px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.diag-hop.root { background: var(--surface-3); border-radius: 0 8px 8px 0; }
+.diag-hop-cls { font-weight: 600; }
+.diag-hop-via { color: var(--ink-3); font-size: 11px; }
+.diag-runbooks { display: flex; flex-direction: column; gap: 8px; }
+.diag-rb {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+}
+.diag-rb-body { flex: 1; min-width: 0; }
+.diag-rb-title { font-weight: 600; }
+.diag-rb-fault { color: var(--ink-2); font-size: 13px; }
+
+/* NTP / PTP / COLI */
+.sync-src { margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.sync-coli { margin-bottom: 12px; }
+.sync-coli-cmd { margin-bottom: 4px; }

@@ -135,6 +135,47 @@ class ColiRunner:
                         raise
         return ""
 
+    def capture(self, command: str, duration: float) -> str:
+        """Run a streaming command (e.g. ip-dump) for `duration` seconds, then stop it with
+        Ctrl-C and return everything it printed. Unlike run(), it never waits for a prompt that
+        a continuous command would never show, and it always returns what was captured."""
+        command = command.strip()
+        if not command or "\n" in command:
+            raise ValueError("one single-line command expected")
+        duration = max(1.0, min(float(duration), 300.0))
+        with self.lock:
+            if self.chan is None or self.chan.closed:
+                self._open()
+            self._drain()
+            self.chan.send(command + "\n")
+            buf = ""
+            t0 = time.time()
+            self.chan.settimeout(0.3)
+            while time.time() - t0 < duration:
+                try:
+                    data = self.chan.recv(65536)
+                    if not data:
+                        break
+                    buf += data.decode("utf-8", "replace")
+                except socket.timeout:
+                    pass
+            # stop the stream and settle the shell — best-effort, never lose what we captured
+            try:
+                self.chan.send("\x03")
+                buf += self._read_until_prompt(8)
+            except Exception:
+                self.close()
+            clean = ANSI.sub("", buf)
+            head = clean.lstrip("\n")
+            body = head[len(command):] if head.startswith(command) else clean
+            lines = body.split("\n")
+            while lines and (not lines[-1].strip() or COLI_PROMPT.search(lines[-1].strip() + " ")
+                             or lines[-1].strip() in ("^C", "\x03")):
+                lines.pop()
+            while lines and not lines[0].strip():
+                lines.pop(0)
+            return "\n".join(lines)
+
 
 class ShellBridge:
     """An interactive SSH shell for a websocket terminal."""

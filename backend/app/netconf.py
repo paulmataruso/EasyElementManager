@@ -289,7 +289,7 @@ class Codec:
                     parent, pns = nodes[key]
                     continue
                 if key in nodes and last and (op == "set" or (
-                        op == "create" and nodes[key][0].get(XC + "operation") is None)):
+                        op in ("create", "replace") and nodes[key][0].get(XC + "operation") is None)):
                     # a set merges into the MO's element; a create of an MO that so far was
                     # only a path element (a child was staged first) turns that element into the create
                     el, ns = nodes[key]
@@ -299,12 +299,14 @@ class Codec:
                         cfg.append(el)
                     k = etree.SubElement(el, f"{{{ns}}}{self.mom.key_of(q)}" if ns else self.mom.key_of(q))
                     k.text = val
-                    if not last or op in ("set", "create"):
+                    if not last or op in ("set", "create", "replace"):
                         nodes[key] = (el, ns)
                 parent, pns = el, ns
             leaf, ns, cls = parent, pns, qs[-1]
             if op == "create":
                 leaf.set(XC + "operation", "create")
+            elif op == "replace":
+                leaf.set(XC + "operation", "replace")
             elif op == "delete":
                 leaf.set(XC + "operation", "delete")
             for name, value in (ch.get("attrs") or {}).items():
@@ -312,9 +314,9 @@ class Codec:
                 t = a["type"] if a else {"kind": "string"}
                 if a and a.get("key"):
                     continue
-                if op == "create" and (value is None or (isinstance(value, list) and not value)
+                if op in ("create", "replace") and (value is None or (isinstance(value, list) and not value)
                                        or (t.get("kind") == "empty" and value in (False, "false", 0))):
-                    continue  # nothing to give: an unset value inside a create is left out, not deleted
+                    continue  # nothing to give: an unset value inside a create/replace is left out, not deleted
                 if op == "delete":
                     continue
                 self.encode_value(leaf, ns, name, t, value)

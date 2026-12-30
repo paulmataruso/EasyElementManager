@@ -124,6 +124,7 @@ export default function Landing() {
           <div><BrandName /><small>Ericsson Baseband manager</small></div>
         </div>
         <span className="spacer" />
+        <a className="btn" href="/fleet"><I.grid /> Fleet view</a>
         <button className="btn primary" onClick={() => setAdding(true)}><I.plus /> Add device</button>
       </header>
       <div className="landing-body">

@@ -310,7 +310,9 @@ function elementGroups(el: El, d: ElData | null, x: Ctx): MGroup[] {
 
   // ---- go to
   const go: MItem[] = []
+  if (el.dn && (n?.tone === 'warning' || n?.tone === 'critical')) go.push({ key: 'why', label: 'Why is this red?', text: 'why is this red', icon: <I.search />, run: () => x.nav(`/diagnostics?dn=${encodeURIComponent(el.dn!)}`) })
   if (el.dn) go.push({ key: 'config', label: 'Open in Configuration', text: 'open in configuration', icon: <I.tree />, hint: n ? 'Enter' : undefined, run: () => x.nav(`/config?dn=${encodeURIComponent(el.dn!)}`) })
+  if (el.dn) go.push({ key: 'rename', label: 'Rename…', text: 'rename', icon: <I.edit />, run: () => x.nav(`/rename?dn=${encodeURIComponent(el.dn!)}`) })
   const page = PAGE_OF[simple] || PAGE_OF_KIND[el.kind]
   if (page) go.push({ key: 'page', label: page[1], text: page[1], icon: <I.external />, run: () => x.nav(page[0]) })
   if (d?.attrs) {

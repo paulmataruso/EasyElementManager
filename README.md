@@ -44,6 +44,8 @@ itself, plus Prometheus and Grafana for the statistics.
 | ![Model coverage: what can be read, created, changed, deleted and run on this node](docs/screenshots/coverage.png) **Model coverage**: counted from the node's own model | ![Grafana overview dashboard](docs/screenshots/grafana.png) **Grafana**: five provisioned dashboards |
 | ![Tasks: guided wizards for common changes, each with a backup first](docs/screenshots/tasks.png) **Tasks**: 72 guided changes (IP, VLAN, port moves, PLMN, EARFCN, carrier aggregation, X2 neighbours, EN-DC, 5G cells, core and neighbours…), backup first, undoable | ![MO graph: the MO tree as a top-to-bottom diagram](docs/screenshots/mograph.png) **MO graph**: the whole tree with containment, reference and reservedBy links |
 | ![Landing page: device tree and device details](docs/screenshots/landing.png) **Devices**: a folder tree of every managed node | ![Sign-in page for one device](docs/screenshots/login.png) **Sign in** with an account of the node |
+| ![Fast Lab: one-shot BBU bring-up form with node IP, MME, TAC and per-radio cell settings](docs/screenshots/fastlab.png) **Fast Lab**: one-shot BBU bring-up, every detected radio at its best settings, staged for review | ![Packet capture: Wireshark-style packet list with protocol colours and pcap export](docs/screenshots/capture.png) **Packet capture**: run a capture and read it Wireshark-style, export a `.pcap` |
+| ![SyncE: Synchronous Ethernet profile, frequency inputs and the radio equipment clock](docs/screenshots/synce.png) **SyncE**: Synchronous Ethernet input and the radio equipment clock, typed from the model | ![OSPF: OSPFv2 instances, areas and route redistribution](docs/screenshots/ospf.png) **OSPF**: OSPFv2 instances, areas, interfaces and redistribution, staged to the changeset |
 
 ## Features
 
@@ -52,11 +54,20 @@ itself, plus Prometheus and Grafana for the statistics.
 | **Devices** | landing page with a folder tree of every node added to the manager; pick a node by name or IP, then sign in to it |
 | **Overview** | a live diagram of the active configuration (core and peers → transport → baseband → radios → cells, with live state and alarms, and each cell's downlink and uplink modulation; click any box to open its MO; **Edit** on a card opens a short form with just that card's settings (a cell and its power, the router's address, VLAN and gateway, the MME, NTP, sync, radio ports) and applies them as one undoable change; right-click or long-press it for common tasks such as lock, unlock, restart, alarms and the matching task wizards; six layouts to choose from: Grid by default, Chains, Top-down, Backplane, Symmetric and Classic), plus alarm, cell, hardware, S1, sync, software and climate tiles |
 | **Alarms** | active alarm list, alarm history (node AlarmLog), live alarm notifications |
+| **Diagnostics** | a **"Why is this red?"** root-cause explainer that walks the dependency graph from a failed MO to the one actually at fault, correlates it with the governing alarm and reads the diagnosis from the node's own model text (reached from an alarm or the topology right-click menu); plus guided, read-mostly **runbooks** for common faults, each with an evidence trail and a verdict |
+| **Self-test** | runs the node's own HealthCheckM / HcRule framework on demand and shows a per-rule pass/fail table with the node's own detail text |
 | **Statistics** | PM ROP files collected every 15 min: LTE and NR KPIs per cell or node total, counter explorer, latest values, file list, "Open in Grafana" |
 | **Logs & diagnostics** | any node log exported and parsed, read-only COLI diagnostics plus a custom-command box, ESI support bundle |
 | **Radio & cells** | LTE FDD/TDD and NR cells, sector carriers and equipment, eNodeB and gNodeB functions, NR interfaces (NG, X2/Xn), NR mobility, **NR neighbours** (per NR cell: NR and LTE neighbours, neighbour gNodeBs and eNodeBs) and **NR links** (NG, F1, Xn, X2 with state and lock/unlock), EN-DC, LTE neighbours; an **NR deployment wizard** (SA, NSA/EN-DC or both) that stages a complete gNodeB for review, including an address of its own for the gNodeB when it needs one |
+| **Fast Lab** | one-shot bring-up of a fresh BBU: TN port, node IP and gateway, MME, a node-wide TAC and every detected radio at sane per-band defaults (PCI, EARFCN, bandwidth, 256-QAM, power), with optional carrier aggregation and a leave-unlocked option, all staged as one reviewable changeset |
+| **Carrier aggregation** | pick a PCell and its SCells (DL+UL, DL-only or auto) and stage the whole setup — SCell flags, the SCell frequencies, the frequency and cell relations and the aggregation function — as one changeset, with shared frequencies created once |
+| **RF tuning advisor** | reads each cell's KPIs over a chosen window, pairs them with the live mobility settings (A3/A5 offsets, hysteresis, time-to-trigger, qRxLevMin, DRX) and emits ranked recommendations, each with a rationale, a stated confidence and a stageable change |
 | **Equipment & sync** | FRUs (lock, restart), HW inventory, RI links/ports/SFPs, radio clock, references, GNSS, climate and power |
-| **Transport** | Ethernet, VLAN, routers, IPv4/IPv6 interfaces and addresses, static routes, SCTP, QoS/IPsec/ACL |
+| **Synchronization** | a **sync doctor**: the reference-priority chain as a diagram, the radio equipment clock state and quality, NTP and PTP detail and a live COLI view of stratum, offset and packet delay, with status codes turned into findings that name a likely cause and a fix |
+| **SyncE** | Synchronous Ethernet input: the Synchronization profile (telecom standard, fixed position), SyncEthInput on an Ethernet port and the radio equipment clock, each typed and described by the model |
+| **OSPF** | OSPFv2 routing on the virtual routers: instances (router id, reference bandwidth, admin distances, hold times), areas, their interfaces and route redistribution, staged to the changeset (IPv4 only — the model has no OSPFv3) |
+| **IPsec** | one form stages the whole IPsec tree (proposal and IKEv2 profiles, peer, tunnel, session and policy) with sane crypto defaults, plus a **certificate card** to install CA trust and node credentials, install a `.p12` or run online CMPv2 enrolment |
+| **Transport** | Ethernet, VLAN, routers, IPv4/IPv6 interfaces and addresses, static routes, SCTP, QoS/IPsec/ACL; a **Guided setup** tab that plans IPv6 dual-stack, SyncE on a port and an OSPFv2 instance and stages each to the changeset, and a live routing-table view |
 | **Configuration** | the **whole MO tree** (10k+ MOs): browse, search by DN/attribute/value, edit **any writable attribute** with type-aware editors driven by the node's own MOM (enums, ranges, structs, sequences, references, passwords; output power with a slider marked in W and dBm that ends at the radio's hardware power), create any creatable child MO (parents and children in one commit), delete subtrees, run any MO action with typed parameters. Click a value to edit it in place; reference attributes open a **visual MO picker** that works out which classes fit (from the model description, the class's validation rules and how other MOs are set) and previews the link. Pickers and the create dialog also offer hardware the node has but has no MO for yet (for example unconfigured TN ports, found with the node's own `show port details`), and list the MOs a new MO **needs first**, with a button to create each one in the same changeset; a **References** filter lists the settings that point at other MOs, or only the unassigned ones |
 | **Model documentation** | the node's own model text on every MO and setting: a one-line description under each attribute, a hover card with range, unit, default, format, takes-effect, dependencies, disturbances and every enum value, plus the **625 validation rules** of the model shown next to the settings they constrain |
 | **MO graph** | the whole MO tree as a diagram, with containment, reference and reservedBy links and an integrity check that flags dangling references and reservedBy lists that disagree with the references |
@@ -70,10 +81,16 @@ itself, plus Prometheus and Grafana for the statistics.
 | **Licenses** | license manager, features (activate/deactivate), capacities, keys, key-file install |
 | **History** | journal of every edit/action/RPC/CLI command made through the manager, with **undo**; NETCONF notification log |
 | **Changes** | **change reports** between any two configurations (saved, automatic, at a node backup, imported, or running now), each change attributed to the journal entry that made it or flagged as made outside the manager; **detection of outside changes** after each automatic snapshot, with an Overview notice; export as HTML/PDF, CSV, JSON, `.mos` |
-| **Site report** | one printable document read fresh from the node: identity, summary, hardware, software with releases, licences, cells, transport, alarms, backups, recent changes; Print / Save as PDF or a single offline HTML file |
+| **Compliance** | capture a golden baseline from the live node, check the running configuration against it, list the drift and **stage remediation** into the changeset for review; nothing is applied automatically |
+| **Site report** | one printable document read fresh from the node: identity, summary, hardware, software with releases, licences (active and enabled, licensed-not-active, not licensed), cells, transport, alarms, backups, recent changes; Print / Save as PDF or a single offline HTML file |
 | **Terminals** | in-browser moshell, ECLI, COLI and raw NETCONF sessions; raw RPC console; batch moshell |
 | **Files** | node file system over SFTP; the manager's transfer area |
 | **Model coverage** | what the manager can read, create, change, delete and run on this node, counted from the node's MOM, plus a round-trip audit that proves the encoder against the running configuration |
+| **Packet capture** | run a transport capture on a chosen interface with protocol filters (the node's `ip-dump`) and read it in a Wireshark-style three-pane viewer — a packet list, a decode tree with per-field byte offsets and a hex pane; synthesise a real `.pcap` (it opens in Wireshark or tshark) or download text or JSON |
+| **Alerting** | outbound notifications over email (SMTP), Slack and generic webhook, each with a test; alarm-severity rules and KPI-threshold rules (a KPI with an optional per-cell scope); and a notification log |
+| **Fleet view** | an at-a-glance state of every node added to the manager, with a NOC **wallboard** that refreshes on its own |
+| **Rename** | rename a create-only MO safely: the manager works out the full blast radius (its subtree and every MO that refers to it), shows a reviewable plan (the old→new DN map, what is created, repointed and deleted) and applies it atomically with undo, or refuses with a reason |
+| **Block RAN** | an emergency RF cut in the header of every page: one guarded action locks every LTE and NR cell and flashes red until it is released |
 
 ### How changes are applied
 
@@ -96,9 +113,9 @@ Requirements: a Linux host with Docker Engine and the Compose plugin, IP reachab
 
 ```bash
 git clone https://github.com/paulmataruso/EasyElementManager.git easyelementmanager && cd easyelementmanager
-git checkout v2.0.0                     # or the latest release tag
+git checkout v2.15.0                    # or the latest release tag
 cp .env.example .env
-sed -i "s|^EEM_IMAGE=.*|EEM_IMAGE=ghcr.io/paulmataruso/easyelementmanager:2.0.0|" .env
+sed -i "s|^EEM_IMAGE=.*|EEM_IMAGE=ghcr.io/paulmataruso/easyelementmanager:2.15.0|" .env
 # required: a Grafana admin password
 sed -i "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=$(openssl rand -base64 24 | tr -d '/+=')|" .env
 docker compose pull && docker compose up -d

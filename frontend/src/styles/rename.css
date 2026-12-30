@@ -1,0 +1,45 @@
+/* Rename blast-radius views (tree + graph). */
+.rename-col {
+  min-width: 200px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 8px;
+  background: var(--surface-1);
+}
+.rename-col-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid var(--hairline);
+  margin-bottom: 6px;
+}
+.dot-del, .dot-add, .dot-warn {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+.dot-del { background: var(--critical); }
+.dot-add { background: var(--good); }
+.dot-warn { background: var(--warning); }
+
+/* segmented before/after toggle */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--hairline); }
+.seg button.on { background: var(--accent-wash); color: var(--ink); }

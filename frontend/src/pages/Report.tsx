@@ -341,8 +341,17 @@ function Licenses({ d, opts, filter }: { d: any; opts: Opts; filter: string }) {
   const c = d.counts || {}
   const f = filter.trim().toLowerCase()
   const match = (x: any) => !f || `${x.keyId} ${x.id} ${x.description}`.toLowerCase().includes(f)
-  const active = (d.features || []).filter((x: any) => x.feature === 'ACTIVATED' && match(x))
-  const inactive = (d.features || []).filter((x: any) => x.feature !== 'ACTIVATED' && match(x))
+  const feats = (d.features || []).filter(match)
+  const activeOn = feats.filter((x: any) => x.feature === 'ACTIVATED' && x.license === 'ENABLED')
+  const licensedOff = feats.filter((x: any) => x.feature !== 'ACTIVATED' && x.license === 'ENABLED')
+  const unlicensed = feats.filter((x: any) => x.license !== 'ENABLED')
+  const featCols = [
+    { h: 'Key id', c: (r: any) => mono(r.keyId || r.id) },
+    { h: 'Description', c: (r: any) => val(r.description) },
+    { h: 'Feature', c: (r: any) => <St v={r.feature} /> },
+    { h: 'License', c: (r: any) => <St v={r.license} /> },
+    { h: 'Service', c: (r: any) => <St v={r.service} /> },
+  ]
   return (
     <>
       <KV items={[
@@ -360,22 +369,19 @@ function Licenses({ d, opts, filter }: { d: any; opts: Opts; filter: string }) {
         ['First key expiry', c.first_expiry ? c.first_expiry : c.keys ? 'no key with an expiry date' : <NA />],
       ]} />
       {f && <p className="rpt-note">Feature lists filtered by “{filter.trim()}”.</p>}
-      <H3 n={active.length}>Active features</H3>
-      <Tbl rows={active} empty={f ? 'No active feature matches the filter.' : 'No feature is active.'} dense cols={[
-        { h: 'Key id', c: (r: any) => mono(r.keyId || r.id) },
-        { h: 'Description', c: (r: any) => val(r.description) },
-        { h: 'License', c: (r: any) => <St v={r.license} /> },
-        { h: 'Service', c: (r: any) => <St v={r.service} /> },
-      ]} />
-      <H3 n={inactive.length}>Inactive features</H3>
+      <H3 n={activeOn.length}>Active &amp; enabled licenses</H3>
+      <p className="rpt-note">Features that are licensed (<span className="rpt-mono">licenseState=ENABLED</span>) and switched on (<span className="rpt-mono">featureState=ACTIVATED</span>).</p>
+      <Tbl rows={activeOn} empty={f ? 'No active, enabled feature matches the filter.' : 'No feature is active and enabled.'} dense cols={featCols} />
+
+      <H3 n={licensedOff.length}>Licensed, not active</H3>
+      <p className="rpt-note">Licensed (<span className="rpt-mono">licenseState=ENABLED</span>) but not switched on — these can be activated without installing a new key.</p>
       {!opts.inactive ? <p className="rpt-empty">List left out (switch on “List inactive features” to include it).</p>
-        : !inactive.length ? <p className="rpt-empty">{f ? 'No inactive feature matches the filter.' : 'Every feature is active.'}</p> : (
-          <ul className="rpt-list">
-            {inactive.map((x: any) => (
-              <li key={x.id}><span className="rpt-mono">{x.keyId || x.id}</span><span>{txt(x.description)}</span><span className="sub">{x.license === 'ENABLED' ? 'licensed' : 'not licensed'}</span></li>
-            ))}
-          </ul>
-        )}
+        : <Tbl rows={licensedOff} empty={f ? 'No licensed, inactive feature matches the filter.' : 'No licensed feature is inactive.'} dense cols={featCols} />}
+
+      <H3 n={unlicensed.length}>Not licensed</H3>
+      <p className="rpt-note">No enabling license on the node (<span className="rpt-mono">licenseState</span> not ENABLED) — a feature key would be required to use these.</p>
+      {!opts.inactive ? <p className="rpt-empty">List left out (switch on “List inactive features” to include it).</p>
+        : <Tbl rows={unlicensed} empty={f ? 'No unlicensed feature matches the filter.' : 'Every feature is licensed.'} dense cols={featCols} />}
       <H3 n={d.capacities?.length}>Capacities</H3>
       <Tbl rows={d.capacities} empty="No CapacityState on the node." dense cols={[
         { h: 'Key id', c: (r: any) => mono(r.keyId || r.id) },
@@ -795,7 +801,7 @@ ${pageCss}
           })}
         </div>
         <div className="rpt-opts">
-          <label><input type="checkbox" checked={opts.inactive} onChange={(e) => setOpt({ inactive: e.target.checked })} /> List inactive features</label>
+          <label><input type="checkbox" checked={opts.inactive} onChange={(e) => setOpt({ inactive: e.target.checked })} /> List inactive features (licensed-not-active &amp; not-licensed)</label>
           <label>Filter features <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="key id or description" aria-label="Filter features" /></label>
           {failed.length > 0 && <span className="rpt-err" style={{ color: 'var(--critical-ink)' }}>{failed.length} section{failed.length > 1 ? 's' : ''} could not be read: {failed.map((s) => s.title).join(', ')}</span>}
         </div>

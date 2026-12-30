@@ -26,27 +26,20 @@ const regular = loadFont(400)
 const semibold = loadFont(600)
 
 // ---------------------------------------------------------------- mark
-// 32-unit grid. A glass tile with an element tree: the managed element (root) and two managed
-// units on a tree spine, the upper unit lit with the "live" cyan LED. Legible down to 16 px.
+// 32-unit grid. The Easy house ring badge (shared with EasyRMM / EasyDNS / EasyPatch) carrying one
+// manager — the baseband unit (green) — reaching four managed elements (aqua). Legible down to 16 px.
 const markBody = (p, square = false) => `
   <defs>
-    <linearGradient id="${p}t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#245bd0"/><stop offset="1" stop-color="#0a1a42"/></linearGradient>
-    <linearGradient id="${p}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <radialGradient id="${p}l" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#38bdf8" stop-opacity=".75"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="${p}a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#35f2ed"/><stop offset="1" stop-color="#00a9d6"/></linearGradient>
+    <linearGradient id="${p}n" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4ff43"/><stop offset="1" stop-color="#00c985"/></linearGradient>
   </defs>
 ${square ? `
-  <rect width="32" height="32" fill="url(#${p}t)"/>
-  <rect width="32" height="32" fill="url(#${p}g)"/>` : `
-  <rect x="1" y="1" width="30" height="30" rx="7.5" fill="url(#${p}t)"/>
-  <rect x="1" y="1" width="30" height="30" rx="7.5" fill="url(#${p}g)"/>
-  <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="none" stroke="#93c5fd" stroke-opacity=".55"/>`}
-  <path d="M9.5 9.5v13.5M9.5 16h6M9.5 23h6" fill="none" stroke="#93c5fd" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="6" y="6" width="7" height="7" rx="2" fill="#e8eef8"/>
-  <rect x="15" y="13" width="11" height="6" rx="2" fill="#e8eef8"/>
-  <rect x="15" y="20" width="11" height="6" rx="2" fill="#e8eef8"/>
-  <circle cx="22.8" cy="16" r="4" fill="url(#${p}l)"/>
-  <circle cx="22.8" cy="16" r="1.5" fill="#0ea5e9"/>
-  <circle cx="22.8" cy="23" r="1.5" fill="#1e3a8a"/>`
+  <rect width="32" height="32" fill="#102b39"/>` : `
+  <circle cx="16" cy="16" r="14.2" fill="#102b39" stroke="#1c5667" stroke-width="1.6"/>`}
+  <path d="M16 16V8M16 16v8M16 16H8M16 16h8" fill="none" stroke="url(#${p}a)" stroke-width="1.7" stroke-linecap="round"/>
+  <g fill="url(#${p}a)"><circle cx="16" cy="8" r="2.1"/><circle cx="16" cy="24" r="2.1"/><circle cx="8" cy="16" r="2.1"/><circle cx="24" cy="16" r="2.1"/></g>
+  <rect x="12.7" y="12.7" width="6.6" height="6.6" rx="1.7" fill="url(#${p}n)"/>
+  <g fill="#102b39"><rect x="14" y="14.5" width="4" height="0.85" rx="0.4"/><rect x="14" y="16.65" width="4" height="0.85" rx="0.4"/></g>`
 
 const markSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="EasyElementManager">
   <title>EasyElementManager</title>${markBody('eem-')}
@@ -58,12 +51,13 @@ const markSquareSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 
 </svg>
 `
 
-// One colour (currentColor): tile with the tree cut out, LEDs left solid.
+// One colour (currentColor): the ring, spokes and elements as outlines, the hub left open.
 const markMonoSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="EasyElementManager">
   <title>EasyElementManager (monochrome)</title>
-  <path fill="currentColor" fill-rule="evenodd" d="M8.5 1h15A7.5 7.5 0 0 1 31 8.5v15a7.5 7.5 0 0 1-7.5 7.5h-15A7.5 7.5 0 0 1 1 23.5v-15A7.5 7.5 0 0 1 8.5 1Z
-    M8 6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h.2v10a1.3 1.3 0 0 0 1.3 1.3H15V26h9a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v-.3h-4.2v-4.4H15V17a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v-.3h-4.2V13h.2a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2Z
-    M21.3 16a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0Z M21.3 23a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0Z"/>
+  <circle cx="16" cy="16" r="14.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <path d="M16 16V8M16 16v8M16 16H8M16 16h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  <g fill="currentColor"><circle cx="16" cy="8" r="2.1"/><circle cx="16" cy="24" r="2.1"/><circle cx="8" cy="16" r="2.1"/><circle cx="24" cy="16" r="2.1"/></g>
+  <rect x="12.7" y="12.7" width="6.6" height="6.6" rx="1.7" fill="none" stroke="currentColor" stroke-width="1.6"/>
 </svg>
 `
 
