@@ -36,6 +36,7 @@ from . import scell  # carrier aggregation / SDL: PCell + (DL-only) SCell setup 
 from . import ipsec  # IPsec/IKEv2 transport-security tunnel builder (guided, staged)
 from . import ran  # Block RAN: emergency RF cut (lock all cells) + restore
 from . import rftune  # RF tuning advisor: KPI-driven mobility/idle/DRX recommendations
+from . import ues  # connected-UE inspector: live per-UE status over COLI
 from . import fastconfig  # Fast lab config: one-shot BBU provisioning (transport+S1+cells+CA, staged)
 from . import capture  # Packet capture: node ip-dump → SFTP store → parsed packet viewer
 from .config import secret_key
@@ -81,6 +82,7 @@ app.include_router(scell.router)        # device scoped: /api/scell (carrier agg
 app.include_router(ipsec.router)        # device scoped: /api/ipsec (IPsec tunnel builder)
 app.include_router(ran.router)          # device scoped: /api/ran (Block RAN emergency RF cut)
 app.include_router(rftune.router)       # device scoped: /api/rftune (RF tuning advisor)
+app.include_router(ues.router)          # device scoped: /api/ues (connected-UE inspector)
 app.include_router(fastconfig.router)   # device scoped: /api/fastconfig (one-shot lab provisioning)
 app.include_router(capture.router)      # device scoped: /api/capture (packet capture + viewer)
 app.include_router(api.router)          # device scoped

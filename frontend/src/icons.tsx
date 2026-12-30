@@ -9,6 +9,7 @@ const mk = (d: React.ReactNode) => ({ size = 16, ...p }: P) => (
 
 export const I = {
   server: mk(<><rect x="3" y="4" width="18" height="7" rx="1.5" /><rect x="3" y="13" width="18" height="7" rx="1.5" /><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" /></>),
+  users: mk(<><circle cx="9" cy="8" r="3.2" /><path d="M3.5 20a5.5 5.5 0 0 1 11 0" /><path d="M16 5.2a3.2 3.2 0 0 1 0 5.9M17.5 20a5.5 5.5 0 0 0-3-4.9" /></>),
   grid: mk(<><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>),
   folderOpen: mk(<><path d="M3 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v1H7.5a2 2 0 0 0-1.9 1.4L3 19z" /><path d="M3 19l2.6-7.6A2 2 0 0 1 7.5 10H21l-2.7 7.7A2 2 0 0 1 16.4 19z" /></>),
   bulk: mk(<><path d="M4 6h10M4 12h10M4 18h10" /><path d="M17 8l3-3-3-3M17 14l3-3-3-3" transform="translate(0 4)" /></>),

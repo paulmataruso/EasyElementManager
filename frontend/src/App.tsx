@@ -19,6 +19,7 @@ const Transport = lazy(() => import('./pages/Transport'))
 const Scell = lazy(() => import('./pages/Scell'))
 const Ipsec = lazy(() => import('./pages/Ipsec'))
 const Rftune = lazy(() => import('./pages/Rftune'))
+const Ues = lazy(() => import('./pages/Ues'))
 const Stats = lazy(() => import('./pages/Stats'))
 const Logs = lazy(() => import('./pages/Logs'))
 const Software = lazy(() => import('./pages/Software'))
@@ -80,6 +81,7 @@ const NAV: { group: string; items: { to: string; label: string; icon: keyof type
     { to: '/diagnostics', label: 'Diagnostics', icon: 'search' },
     { to: '/health', label: 'Self-test', icon: 'check' },
     { to: '/stats', label: 'Statistics', icon: 'chart' },
+    { to: '/ues', label: 'Connected UEs', icon: 'users' },
     { to: '/logs', label: 'Logs & diagnostics', icon: 'log' },
     { to: '/report', label: 'Site report', icon: 'file' },
   ] },
@@ -278,6 +280,7 @@ function Shell() {
             <Route path="/scell" element={<Scell />} />
             <Route path="/ipsec" element={<Ipsec />} />
             <Route path="/rftune" element={<Rftune />} />
+            <Route path="/ues" element={<Ues />} />
             <Route path="/stats" element={<Stats />} />
             <Route path="/logs" element={<Logs />} />
             <Route path="/software" element={<Software />} />
