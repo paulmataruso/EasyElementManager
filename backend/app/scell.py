@@ -289,6 +289,59 @@ def scell_plan(rt: Any, body: dict) -> dict:
                        f"{_simple(pcell)}={pcell.rsplit('=',1)[-1]}"}
 
 
+# ----------------------------------------------------------------- break CA
+def break_plan(rt: Any, body: dict) -> dict:
+    """Undo carrier aggregation on a PCell: every active SCell candidate under it goes back to a
+    single cell. Deactivates sCellCandidate on the cell relations and clears isDlOnly on the SCells,
+    leaving the frequency and neighbour relations in place (they may also serve handover)."""
+    node = rt.node
+    node.require()
+    with node.index.lock:
+        mos = dict(node.index.mos)
+
+    pcell = body.get("pcell")
+    if not pcell or pcell not in mos:
+        return {"ok": False, "refuse": [f"PCell '{pcell}' not found on this node."], "changes": []}
+
+    cand = {"ALLOWED", "ONLY_ALLOWED_FOR_DL", "AUTO"}
+    changes: list[dict] = []
+    notes: list[str] = []
+    scells: set[str] = set()
+    for fr in _find(mos, "EUtranFreqRelation", under=pcell):
+        for cr in _find(mos, "EUtranCellRelation", under=fr):
+            a = _read(node, cr) or (mos.get(cr, {}).get("a") or {})
+            if str(a.get("sCellCandidate") or "").upper() not in cand:
+                continue
+            sc = a.get("neighborCellRef")
+            changes.append({"op": "set", "dn": cr, "attrs": {"sCellCandidate": "NOT_ALLOWED"}})
+            name = f"{_simple(sc)}={sc.rsplit('=', 1)[-1]}" if sc else "SCell"
+            notes.append(f"SCell candidate → NOT_ALLOWED ({name})")
+            if sc and sc in mos:
+                scells.add(sc)
+                if (_read(node, sc) or {}).get("isDlOnly") is True:
+                    changes.append({"op": "set", "dn": sc, "attrs": {"isDlOnly": False}})
+                    notes.append(f"cleared isDlOnly on {name}")
+
+    if not changes:
+        return {"ok": False, "refuse": ["No active CA SCell candidates under this PCell."], "changes": []}
+
+    err = prev = None
+    try:
+        node.validate_changes([dict(c) for c in changes])
+    except Exception as e:
+        err = str(e)
+    if not err:
+        try:
+            prev = node.preview(changes).get("moshell")
+        except Exception:
+            prev = None
+    return {"ok": not err, "refuse": [], "validationError": err, "preview": prev,
+            "changes": changes, "notes": notes,
+            "summary": {"pcell": pcell, "scells": sorted(scells), "count": len(scells)},
+            "comment": f"Break CA on {_simple(pcell)}={pcell.rsplit('=', 1)[-1]} "
+                       f"({len(scells)} SCell(s) → single cells)"}
+
+
 # ----------------------------------------------------------------- endpoints
 @router.get("")
 def ep_overview(request: Request) -> dict:
@@ -298,3 +351,8 @@ def ep_overview(request: Request) -> dict:
 @router.post("/plan")
 def ep_plan(request: Request, body: dict) -> dict:
     return scell_plan(request.state.rt, body or {})
+
+
+@router.post("/break")
+def ep_break(request: Request, body: dict) -> dict:
+    return break_plan(request.state.rt, body or {})

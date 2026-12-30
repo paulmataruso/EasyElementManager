@@ -305,7 +305,7 @@ class _Builder:
     def build(self) -> dict:
         me = self.a("ManagedElement=1")
         for step in (self.bbu, self.transport, self.functions, self.core, self.radio, self.cells,
-                     self.derive, self.attach_alarms, self.finish_edges):
+                     self.ca_groups, self.derive, self.attach_alarms, self.finish_edges):
             try:
                 step()
             except Exception:  # keep the rest of the graph when one section trips on odd data
@@ -973,6 +973,51 @@ class _Builder:
             self.nodes[c]["qam"] = qam
             for sc in scs:
                 self.edge(sc, c, "carrier", f"NR carrier {_rdn(sc)[1]}")
+
+    # Carrier aggregation: tag each PCell and its candidate SCells with the standard 3GPP CA
+    # configuration name (e.g. CA_2A-48A), so the diagram can ring the cells that aggregate together.
+    # One CC per band is bandwidth class A; contiguous CCs step C, D, E… (class B is reserved).
+    _CA_CLASS = {1: "A", 2: "C", 3: "D", 4: "E", 5: "F", 6: "G", 7: "H", 8: "I"}
+
+    def _ca_name(self, dns: list[str]) -> str | None:
+        per_band: dict[int, int] = {}
+        for d in dns:
+            band = self.a(d).get("freqBand")
+            if band is None:
+                continue
+            try:
+                b = int(band)
+            except (TypeError, ValueError):
+                continue
+            per_band[b] = per_band.get(b, 0) + 1
+        if not per_band:
+            return None
+        parts = [f"{b}{self._CA_CLASS.get(per_band[b], 'A')}" for b in sorted(per_band)]
+        return "CA_" + "-".join(parts)
+
+    def ca_groups(self) -> None:
+        cand = {"ALLOWED", "ONLY_ALLOWED_FOR_DL", "AUTO"}
+        cells = set(self.by.get("EUtranCellFDD", [])) | set(self.by.get("EUtranCellTDD", []))
+        groups: dict[str, set[str]] = {}
+        for pcell in cells:
+            members: set[str] = set()
+            for fr in self.children(pcell, "EUtranFreqRelation"):
+                for cr in self.children(fr, "EUtranCellRelation"):
+                    a = self.a(cr)
+                    if str(a.get("sCellCandidate") or "").upper() not in cand:
+                        continue
+                    scell = _ref(a.get("neighborCellRef"))
+                    if scell and scell in cells:
+                        members.add(scell)
+            if members:
+                groups[pcell] = members | {pcell}
+        for gi, pcell in enumerate(sorted(groups)):
+            name = self._ca_name(sorted(groups[pcell]))
+            if not name:
+                continue
+            for d in groups[pcell]:
+                if d in self.nodes:
+                    self.nodes[d]["ca"] = {"name": name, "group": f"ca{gi}", "role": "P" if d == pcell else "S"}
 
     # derived tones: RAN functions from their core links; carriers that only feed locked cells
     def derive(self) -> None:

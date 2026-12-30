@@ -31,7 +31,7 @@ HTTPS, signs you in with the node's own accounts, and runs as Docker containers:
 itself, plus Prometheus and Grafana for the statistics.
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="Overview: live topology of the active configuration, from core network and transport through the baseband to radios and cells, with status tiles below" width="100%">
+  <img src="docs/screenshots/overview.png" alt="Overview: live topology of the active configuration, from core network and transport through the baseband to radios and cells, with the carrier-aggregated cells wrapped in a box tagged CA_2A-48A and status tiles below" width="100%">
 </p>
 
 ## Screenshots
@@ -52,7 +52,7 @@ itself, plus Prometheus and Grafana for the statistics.
 | Area | What it covers |
 |---|---|
 | **Devices** | landing page with a folder tree of every node added to the manager; pick a node by name or IP, then sign in to it |
-| **Overview** | a live diagram of the active configuration (core and peers → transport → baseband → radios → cells, with live state and alarms, and each cell's downlink and uplink modulation; click any box to open its MO; **Edit** on a card opens a short form with just that card's settings (a cell and its power, the router's address, VLAN and gateway, the MME, NTP, sync, radio ports) and applies them as one undoable change; right-click or long-press it for common tasks such as lock, unlock, restart, alarms and the matching task wizards; six layouts to choose from: Grid by default, Chains, Top-down, Backplane, Symmetric and Classic), plus alarm, cell, hardware, S1, sync, software and climate tiles |
+| **Overview** | a live diagram of the active configuration (core and peers → transport → baseband → radios → cells, with live state and alarms, and each cell's downlink and uplink modulation; click any box to open its MO; **Edit** on a card opens a short form with just that card's settings (a cell and its power, the router's address, VLAN and gateway, the MME, NTP, sync, radio ports) and applies them as one undoable change; right-click or long-press it for common tasks such as lock, unlock, restart, alarms and the matching task wizards; six layouts to choose from: Grid by default, Chains, Top-down, Backplane, Symmetric and Classic; cells in carrier aggregation are wrapped in a box tagged with the standard 3GPP CA name, e.g. `CA_2A-48A`, with a **Break CA** button that stages the teardown for review), plus alarm, cell, hardware, S1, sync, software and climate tiles |
 | **Alarms** | active alarm list, alarm history (node AlarmLog), live alarm notifications |
 | **Diagnostics** | a **"Why is this red?"** root-cause explainer that walks the dependency graph from a failed MO to the one actually at fault, correlates it with the governing alarm and reads the diagnosis from the node's own model text (reached from an alarm or the topology right-click menu); plus guided, read-mostly **runbooks** for common faults, each with an evidence trail and a verdict |
 | **Self-test** | runs the node's own HealthCheckM / HcRule framework on demand and shows a per-rule pass/fail table with the node's own detail text |
@@ -113,9 +113,9 @@ Requirements: a Linux host with Docker Engine and the Compose plugin, IP reachab
 
 ```bash
 git clone https://github.com/paulmataruso/EasyElementManager.git easyelementmanager && cd easyelementmanager
-git checkout v2.15.0                    # or the latest release tag
+git checkout v2.16.0                    # or the latest release tag
 cp .env.example .env
-sed -i "s|^EEM_IMAGE=.*|EEM_IMAGE=ghcr.io/paulmataruso/easyelementmanager:2.15.0|" .env
+sed -i "s|^EEM_IMAGE=.*|EEM_IMAGE=ghcr.io/paulmataruso/easyelementmanager:2.16.0|" .env
 # required: a Grafana admin password
 sed -i "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=$(openssl rand -base64 24 | tr -d '/+=')|" .env
 docker compose pull && docker compose up -d

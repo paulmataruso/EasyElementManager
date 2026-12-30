@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { I } from '../icons'
-import { useEvents } from '../store'
+import { useEvents, useChangeset, useToast } from '../store'
 import { ago, ErrorBox, Spinner, StatusChip, useAsync } from './ui'
 import '../styles/topology.css'
 
@@ -186,6 +186,36 @@ function Diagram({ g, expanded, variant, onOpen, menuId, onMenu, onEdit, covered
     return () => { off = true; document.fonts?.removeEventListener?.('loadingdone', redo) }
   }, [])
   const lay = useMemo(() => (width ? variant.layout(g, view, width - 2) : null), [g, view, width, fontGen, variant])
+  // carrier-aggregation groups: a labelled box around the cells that aggregate together (from node.ca)
+  const cs = useChangeset()
+  const toast = useToast()
+  const [caBusy, setCaBusy] = useState(false)
+  const breakCa = async (pcell: string) => {
+    setCaBusy(true)
+    try {
+      const plan = await api.post<{ ok: boolean; changes: any[]; refuse?: string[] }>('/api/scell/break', { pcell })
+      if (!plan.ok || !plan.changes?.length) { toast.push('error', plan.refuse?.[0] || 'Nothing to break on this cell.'); return }
+      plan.changes.forEach((c) => cs.add(c))
+      toast.push('ok', `Staged ${plan.changes.length} change${plan.changes.length === 1 ? '' : 's'} to break CA — review and commit in the drawer`)
+      cs.setOpen(true)
+    } catch (e: any) { toast.push('error', e?.message || 'Could not plan the CA teardown.') }
+    finally { setCaBusy(false) }
+  }
+  type CaBox = { group: string; name: string; pcell: string | null; x0: number; y0: number; x1: number; y1: number }
+  const caBoxes = useMemo(() => {
+    if (!lay) return [] as CaBox[]
+    const by = new Map<string, CaBox>()
+    for (const b of lay.boxes.values()) {
+      const ca = b.node?.ca
+      if (!ca || b.dummy || !b.node) continue
+      const g2 = by.get(ca.group) || { group: ca.group, name: ca.name, pcell: null, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+      g2.x0 = Math.min(g2.x0, b.x); g2.y0 = Math.min(g2.y0, b.y)
+      g2.x1 = Math.max(g2.x1, b.x + b.w); g2.y1 = Math.max(g2.y1, b.y + b.h)
+      if (ca.role === 'P') g2.pcell = b.node.dn
+      by.set(ca.group, g2)
+    }
+    return Array.from(by.values())
+  }, [lay])
   const [hover, setHover] = useState<string | null>(null)
   const [focus, setFocus] = useState<string | null>(null)
   // a keyboard-opened menu gives focus back to its element: that element shows no tooltip until focus or the
@@ -357,6 +387,20 @@ function Diagram({ g, expanded, variant, onOpen, menuId, onMenu, onEdit, covered
                 <CardBox key={b.id} b={b} active={hlId} dimmed={dimmed} changed={changed}
                   onHover={onHover} onFocus={onFocusId} onOpen={open} onKey={key} onToggle={toggle} onEdit={edit} />
               ))}
+              {caBoxes.map((c) => {
+                const M = 10
+                return (
+                  <div key={c.group} className="tp-ca-box" style={{ left: c.x0 - M, top: c.y0 - M, width: c.x1 - c.x0 + 2 * M, height: c.y1 - c.y0 + 2 * M }} aria-hidden="true">
+                    <div className="tp-ca-tab">
+                      <span className="tp-ca-name" title="Carrier aggregation configuration (3GPP band combination)">{c.name}</span>
+                      {c.pcell && (
+                        <button type="button" className="tp-ca-break" disabled={caBusy} onClick={() => breakCa(c.pcell!)}
+                          title="Stage removal of carrier aggregation on these cells — review and commit in the changeset">Break CA</button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           </div>
         )}
@@ -390,7 +434,7 @@ function CardBox({ b, active, dimmed, changed, onHover, onFocus, onOpen, onKey, 
     )
   }
   return (
-    <div className={`tp-card k-${n.kind} t-${n.tone} ${b.dense ? 'dense' : ''} ${b.rows.length ? 'has-rows' : ''} ${dimmed(n.id) ? 'dim' : ''} ${active === n.id ? 'active' : ''} ${changed.has(n.id) ? 'pulse' : ''}`}
+    <div className={`tp-card k-${n.kind} t-${n.tone} ${b.dense ? 'dense' : ''} ${b.rows.length ? 'has-rows' : ''} ${dimmed(n.id) ? 'dim' : ''} ${active === n.id ? 'active' : ''} ${changed.has(n.id) ? 'pulse' : ''} ${n.ca ? 'ca-cell' : ''}`}
       style={{ transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, height: b.h }}
       onPointerEnter={() => onHover(n.id)} onPointerLeave={() => onHover(null)}>
       <div className="tp-hit" data-tp={n.id} data-tpm={n.id} role="button" tabIndex={0} aria-label={aria(n)} aria-description={MENU_HINT} onClick={() => onOpen(n)} onKeyDown={onKey(n)}

@@ -6,6 +6,17 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-30
+
+### Added
+- **Carrier aggregation on the Overview diagram.** Cells that aggregate together are wrapped in a labelled box
+  tagged with the standard 3GPP CA configuration name (for example `CA_2A-48A`), worked out from each cell's band
+  and bandwidth class (one carrier per band is class A, contiguous carriers step C, D, E…); each aggregated cell
+  also gets a ring. A **Break CA** button on the box stages the teardown — every SCell candidate under the PCell
+  goes back to `sCellCandidate = NOT_ALLOWED`, and any supplementary-downlink `isDlOnly` is cleared — into the
+  changeset for review, so aggregation is undone only when you commit. The frequency and neighbour relations are
+  left in place (they also serve handover). The box is drawn in every diagram layout.
+
 ## [2.15.0] - 2026-12-30
 
 A release about diagnosing and operating a node, not only configuring it: a timing doctor, a
@@ -484,6 +495,7 @@ First release as **EasyElementManager** (previously "BBU Manager"), a web elemen
   terminals, backups and software management for one Baseband node.
 
 [Unreleased]: #unreleased
+[2.16.0]: #2160---2026-12-30
 [2.15.0]: #2150---2026-12-30
 [2.0.0]: #200---2026-12-25
 [1.0.0]: #100

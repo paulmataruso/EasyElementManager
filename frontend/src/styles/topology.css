@@ -300,3 +300,34 @@
 .tp-variant select { height: 28px; padding: 0 26px 0 9px; font-size: 12px; min-width: 128px; }
 .tp-rows.placed { position: absolute; left: 0; right: 0; bottom: 0; }
 .tp-lane.band { height: auto; }
+
+/* ---- carrier aggregation: a labelled box around the cells that aggregate together (node.ca) */
+.tp-canvas { --ca: #a78bfa; }
+.tp-ca-box {
+  position: absolute; z-index: 1; pointer-events: none;
+  border: 1.5px dashed color-mix(in oklab, var(--ca) 60%, transparent);
+  border-radius: calc(var(--radius-lg) + 4px);
+  background: color-mix(in oklab, var(--ca) 4%, transparent);
+}
+.tp-ca-tab {
+  position: absolute; top: -11px; left: 14px;
+  display: inline-flex; align-items: center; gap: 6px; pointer-events: auto;
+}
+.tp-ca-name {
+  font: 600 10px/1.5 var(--mono); letter-spacing: 0.04em; white-space: nowrap;
+  color: color-mix(in oklab, var(--ca) 72%, var(--ink));
+  background: color-mix(in oklab, var(--ca) 15%, var(--surface-1));
+  border: 1px solid color-mix(in oklab, var(--ca) 48%, transparent);
+  border-radius: 999px; padding: 3px 9px;
+}
+.tp-ca-break {
+  font: 600 10px/1.5 var(--sans); letter-spacing: 0.02em; white-space: nowrap; cursor: pointer;
+  color: var(--ink);
+  background: color-mix(in oklab, var(--ca) 20%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ca) 48%, transparent);
+  border-radius: 999px; padding: 3px 10px;
+  transition: background 0.15s, border-color 0.15s;
+}
+.tp-ca-break:hover { background: color-mix(in oklab, var(--ca) 34%, transparent); border-color: color-mix(in oklab, var(--ca) 66%, transparent); }
+.tp-ca-break:disabled { opacity: 0.5; cursor: default; }
+.tp-card.ca-cell { outline: 1.5px solid color-mix(in oklab, var(--ca) 55%, transparent); outline-offset: 1px; }
