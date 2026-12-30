@@ -42,10 +42,12 @@ body {
   color: var(--ink);
   font: 16px/1.6 var(--sans);
   -webkit-font-smoothing: antialiased;
+  /* opaque dark base first, then the tinting gradients over it: text composites over #050912, not white */
+  background-color: #050912;
   background:
     radial-gradient(1100px 680px at 8% -10%, rgba(37, 99, 235, 0.22), transparent 62%),
     radial-gradient(900px 620px at 104% 4%, rgba(14, 165, 233, 0.1), transparent 58%),
-    var(--page);
+    #050912;
   background-attachment: fixed;
 }
 body::before {
@@ -56,7 +58,7 @@ body::before {
 }
 img { max-width: 100%; height: auto; display: block; }
 a { color: var(--accent-ink); text-underline-offset: 3px; }
-a:hover { color: #bfdbfe; }
+a:hover { color: #eef5ff; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
 code, pre, kbd { font-family: var(--mono); }
 code { font-size: 0.9em; color: var(--accent-ink); }
@@ -71,6 +73,7 @@ p { margin: 0; }
 
 .skip { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--btn); color: #fff; padding: 10px 14px; border-radius: 8px; }
 .skip:focus { top: 12px; }
+.skip:hover, .skip:focus { color: #fff; }
 
 /* ---------------------------------------------------------------- header */
 .site-head {
@@ -93,8 +96,8 @@ p { margin: 0; }
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
 }
 .btn:hover { background: var(--surface-3); color: var(--ink); border-color: rgba(148, 172, 214, 0.36); }
-.btn.primary { background: var(--btn); border-color: #3b82f6; color: #fff; box-shadow: 0 8px 24px -10px rgba(37, 99, 235, 0.8); }
-.btn.primary:hover { background: #1d4ed8; }
+.btn.primary { background: var(--btn); border-color: #3b82f6; color: #fff; box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.7); }
+.btn.primary:hover { background: #1d4ed8; color: #fff; }
 .btn svg { width: 18px; height: 18px; flex: none; }
 
 /* ---------------------------------------------------------------- hero */
@@ -106,17 +109,17 @@ p { margin: 0; }
 .hero .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
 .hero .facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 28px 0 0; padding: 0; list-style: none; color: var(--ink-3); font-size: 14.5px; }
 .hero .facts li { display: flex; align-items: center; gap: 8px; }
-.hero .facts li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--led); box-shadow: 0 0 8px var(--led); }
+.hero .facts li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--led); }
 
 /* the "window into the gear": a faceplate strip on top of a real screenshot */
 .window { border-radius: var(--radius-lg); border: 1px solid rgba(147, 197, 253, 0.3); background: var(--surface-1); overflow: hidden;
-          box-shadow: 0 0 0 6px rgba(14, 22, 40, 0.55), 0 50px 100px -30px rgba(0, 0, 0, 0.9), 0 0 140px -40px rgba(59, 130, 246, 0.55); }
+          box-shadow: 0 0 0 6px rgba(14, 22, 40, 0.55), 0 50px 100px -30px rgba(0, 0, 0, 0.9); }
 .faceplate { display: flex; align-items: center; gap: 18px; padding: 10px 16px; border-bottom: 1px solid var(--hairline);
              background: linear-gradient(180deg, #121c33, #0b1324); font: 500 12px/1 var(--mono); color: var(--ink-3); letter-spacing: 0.08em; text-transform: uppercase; }
 .faceplate .vent { flex: 1; height: 14px; background-image: radial-gradient(rgba(148, 172, 214, 0.22) 1px, transparent 1.3px); background-size: 6px 6px; border-radius: 3px; }
 .faceplate .led { display: inline-flex; align-items: center; gap: 7px; }
-.faceplate .led i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 8px var(--good); }
-.faceplate .led.live i { background: var(--led); box-shadow: 0 0 8px var(--led); animation: pulse 2.4s ease-in-out infinite; }
+.faceplate .led i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.faceplate .led.live i { background: var(--led); animation: pulse 2.4s ease-in-out infinite; }
 .faceplate b { color: var(--ink); font-weight: 500; }
 @keyframes pulse { 50% { opacity: 0.45; } }
 
