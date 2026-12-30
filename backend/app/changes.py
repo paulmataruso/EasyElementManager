@@ -81,6 +81,9 @@ def area_of(dn: str) -> str:
 # 52 consecutive full reads of this node (24-26 Dec 2026): no configuration (non-readOnly) attribute changed without
 # a journal entry; these changed by themselves (state attributes, so they matter when state is included), and the
 # node adds and removes FmAlarm MOs as alarms raise and clear. (class, attribute); "*" = any; None = the MO itself.
+# Beyond this list, compare() also hides the bare appearance/disappearance of any MO the model marks systemCreated
+# when it carries no configuration attributes (e.g. PmUlInterferenceReport, which the node creates per RF branch):
+# the node owns those instances' life cycle, so their add/remove is node self-management, not an operator change.
 NODE_SELF: dict[tuple[str, str | None], str] = {
     ("FmAlarm", None): "active alarm: the node adds and removes it",
     ("FmAlarm", "*"): "active alarm details",
@@ -446,6 +449,9 @@ def compare(rt, a: str, b: str, include_state: bool = False) -> dict:
             r["cls"] = cls
             r["area"] = area_of(r["dn"])
             why = node_self(cls, r.get("attr"))
+            if (not why and r["kind"] in ("added", "removed") and not r.get("attrs")
+                    and mom and (mom.cls(r["q"]) or {}).get("systemCreated")):
+                why = "system-created MO: the node adds and removes it on its own"
             if why:
                 r["hidden"] = why
             if r.get("attr"):
