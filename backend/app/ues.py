@@ -58,17 +58,31 @@ def _get(rec: dict, *contains: str) -> str:
     return ""
 
 
+_NUM = r"(0x[0-9a-fA-F]+|\d+)"
+
+
 def _plmn(mme_col: str) -> dict | None:
-    """Pull mcc/mnc out of a '{mmeCode,mmeGi,[mcc,mnc,mncLen]}' value."""
-    m = re.search(r"\[(\d+),(\d+),(\d+)\]", mme_col or "")
+    """Pull mcc/mnc out of a '{mmeCode,mmeGi,[mcc,mnc,mncLen]}' value. The fields may be decimal or
+    hex (0x-prefixed), as the node prints them; mcc is 3 digits, mnc is mncLen digits."""
+    m = re.search(rf"\[{_NUM},{_NUM},{_NUM}\]", mme_col or "")
     if not m:
         return None
-    mcc, mnc, ln = m.group(1), m.group(2), int(m.group(3))
-    return {"mcc": mcc, "mnc": mnc.zfill(ln), "text": f"{mcc}-{mnc.zfill(ln)}"}
+    try:
+        mcc, mnc, ln = int(m.group(1), 0), int(m.group(2), 0), int(m.group(3), 0)
+    except ValueError:
+        return None
+    mcc_s, mnc_s = str(mcc).zfill(3), str(mnc).zfill(max(ln, 2))
+    return {"mcc": mcc_s, "mnc": mnc_s, "text": f"{mcc_s}-{mnc_s}"}
 
 
 def _split_ids(v: str) -> list[str]:
-    return [x for x in re.split(r"[,\s]+", (v or "").strip()) if x and x not in ("-", "[]")]
+    return [x for x in re.split(r"[,\s]+", (v or "").strip()) if x and x not in ("-", "X", "[]")]
+
+
+def _v(v: str | None) -> str | None:
+    """Node placeholder normalisation: 'X' (not applicable / not set) and blanks become None."""
+    v = (v or "").strip()
+    return None if v in ("", "X", "-") else v
 
 
 def _truthy(v: str) -> bool:
@@ -76,24 +90,30 @@ def _truthy(v: str) -> bool:
 
 
 def list_ues(rt: Any) -> dict:
-    """List every connected UE with its identifiers and data bearers (two COLI prints, no per-UE calls)."""
+    """List every connected UE with its identifiers and data bearers (three COLI prints, no per-UE calls)."""
     coli = rt.coli()
     ident_raw = coli.run(f"{UE} print -ue -allcell -v", timeout=40)
     bearer_raw = coli.run(f"{UE} print -bearer -allcell", timeout=40)
     admit_raw = coli.run(f"{UE} print -admitted", timeout=25)
+    return _assemble(ident_raw, bearer_raw, admit_raw)
 
+
+def _assemble(ident_raw: str, bearer_raw: str, admit_raw: str) -> dict:
+    """Pure parse of the three ``ue print`` outputs into the API shape (no node access — unit-testable)."""
     # --- identities ---
     inames, irows = _aligned(ident_raw, ("CellId", "RacUeRef", "Crnti"))
     ues: list[dict] = []
     for cells in irows:
         rec = dict(zip(inames, cells))
-        if not (rec.get("CellId") or "").isdigit():
-            continue                                  # skip footers / non-data lines
+        # a real UE row has a numeric cell id AND UE reference; this rejects banners, errors and
+        # partial output from a cold COLI session that could otherwise look like a row
+        if not (rec.get("CellId") or "").isdigit() or not (rec.get("RacUeRef") or "").isdigit():
+            continue
         ues.append({
-            "cellId": rec.get("CellId"), "racUeRef": rec.get("RacUeRef"), "bbUeRef": rec.get("BbUeRef"),
-            "crnti": rec.get("Crnti"), "stmsi": rec.get("Stmsi"),
-            "s1apEnbUeId": rec.get("S1ApEnbUeId"), "s1apMmeUeId": rec.get("S1ApMmeUeId"),
-            "mmeRef": rec.get("mmeRef"), "spid": rec.get("Spid"), "plmnIndex": rec.get("PlmnIndex"),
+            "cellId": rec.get("CellId"), "racUeRef": rec.get("RacUeRef"), "bbUeRef": _v(rec.get("BbUeRef")),
+            "crnti": _v(rec.get("Crnti")), "stmsi": _v(rec.get("Stmsi")),
+            "s1apEnbUeId": _v(rec.get("S1ApEnbUeId")), "s1apMmeUeId": _v(rec.get("S1ApMmeUeId")),
+            "mmeRef": _v(rec.get("mmeRef")), "spid": _v(rec.get("Spid")), "plmnIndex": _v(rec.get("PlmnIndex")),
             "endc": _truthy(rec.get("ENDC", "")), "endcRaw": rec.get("ENDC"),
             "scells": _split_ids(_get(rec, "ScellIdList")),
             "ttiBundling": _truthy(rec.get("TtiBundlingEnabled", "")),
@@ -107,14 +127,18 @@ def list_ues(rt: Any) -> dict:
     bearer_total = 0
     for cells in brows:
         rec = dict(zip(bnames, cells))
-        if not (rec.get("CellId") or "").isdigit():
+        if not (rec.get("CellId") or "").isdigit() or not (rec.get("RacUeRef") or "").isdigit():
             continue
         u = by_key.get((rec.get("CellId"), rec.get("RacUeRef")))
-        b = {"erab": rec.get("E-RAB"), "srab": rec.get("S-RAB"), "arp": rec.get("ARP"),
-             "qci": rec.get("QCI"), "service": _get(rec, "ServiceType"),
-             "gbrDl": _get(rec, "GbrDl"), "gbrUl": _get(rec, "GbrUl"),
+        erab, srab = _v(rec.get("E-RAB")), _v(rec.get("S-RAB"))
+        is_drb = bool(erab and erab.isdigit())
+        b = {"kind": "DRB" if is_drb else "SRB" if srab else "?",
+             "id": erab if is_drb else srab,
+             "qci": _v(rec.get("QCI")), "arp": _v(rec.get("ARP")), "service": _v(_get(rec, "ServiceType")),
+             "gbrDl": _v(_get(rec, "GbrDl")), "gbrUl": _v(_get(rec, "GbrUl")),
              "rohc": _truthy(_get(rec, "ROHCenabled"))}
-        bearer_total += 1
+        if is_drb:
+            bearer_total += 1                         # count data radio bearers, to match 'ue print -admitted'
         if u is not None:
             u["bearers"].append(b)
 

@@ -4,7 +4,7 @@ import { Card, Empty, ErrorBox, RefreshButton, Spinner, ago } from '../component
 import { I } from '../icons'
 import { errText } from '../store'
 
-type Bearer = { erab: string; srab: string; arp: string; qci: string; service: string; gbrDl: string; gbrUl: string; rohc: boolean }
+type Bearer = { kind: 'DRB' | 'SRB' | '?'; id: string | null; qci: string | null; arp: string | null; service: string | null; gbrDl: string | null; gbrUl: string | null; rohc: boolean }
 type Ue = {
   cellId: string; racUeRef: string; bbUeRef: string; crnti: string; stmsi: string
   s1apEnbUeId: string; s1apMmeUeId: string; mmeRef: string; spid: string; plmnIndex: string
@@ -104,7 +104,7 @@ export default function Ues() {
                         <td className="mono">{u.spid || '—'}</td>
                         <td>{u.endc ? <span className="badge blue">EN-DC</span> : <span className="muted small">no</span>}</td>
                         <td className="mono">{u.scells.length ? u.scells.join(', ') : '—'}</td>
-                        <td className="mono">{u.bearers.length}</td>
+                        <td className="mono">{u.bearers.filter((b) => b.kind === 'DRB').length}</td>
                       </tr>
                       {isOpen && (
                         <tr className="expand-row"><td colSpan={10} style={{ background: 'var(--surface-2, rgba(127,127,127,0.05))' }}>
@@ -118,13 +118,15 @@ export default function Ues() {
                             </div>
 
                             <div>
-                              <div className="small" style={{ fontWeight: 600, marginBottom: 4 }}>Data radio bearers</div>
+                              <div className="small" style={{ fontWeight: 600, marginBottom: 4 }}>Radio bearers <span className="muted" style={{ fontWeight: 400 }}>(DRB = data, SRB = signalling)</span></div>
                               {u.bearers.length === 0
-                                ? <div className="small muted">No data bearers listed for this UE.</div>
+                                ? <div className="small muted">No bearers listed for this UE.</div>
                                 : <table className="t compact" style={{ margin: 0 }}>
-                                    <thead><tr><th>E-RAB</th><th>S-RAB</th><th>QCI</th><th>ARP</th><th>Service</th><th>GBR DL</th><th>GBR UL</th><th>ROHC</th></tr></thead>
+                                    <thead><tr><th>Type</th><th>Id</th><th>QCI</th><th>ARP</th><th>Service</th><th>GBR DL</th><th>GBR UL</th><th>ROHC</th></tr></thead>
                                     <tbody>{u.bearers.map((b, i) => (
-                                      <tr key={i}><td className="mono">{b.erab || '—'}</td><td className="mono">{b.srab || '—'}</td>
+                                      <tr key={i}>
+                                        <td>{b.kind === 'DRB' ? <span className="badge blue">DRB</span> : <span className="muted small">{b.kind === 'SRB' ? 'SRB' : '—'}</span>}</td>
+                                        <td className="mono">{b.id || '—'}</td>
                                         <td className="mono">{b.qci || '—'}</td><td className="mono">{b.arp || '—'}</td><td>{b.service || '—'}</td>
                                         <td className="mono">{b.gbrDl || '—'}</td><td className="mono">{b.gbrUl || '—'}</td><td>{b.rohc ? 'yes' : 'no'}</td></tr>
                                     ))}</tbody>
