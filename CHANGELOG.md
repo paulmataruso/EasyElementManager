@@ -6,6 +6,33 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-31
+
+### Added
+- **Connected UEs** (Monitor → Connected UEs): a live, per-UE view read straight from the node over COLI.
+  Each attached UE is listed with the identifiers the radio node actually holds — S-TMSI, C-RNTI, the MME
+  UE-S1AP IDs, PLMN (MCC-MNC) and SPID — together with its EN-DC capability, serving and secondary (carrier-
+  aggregation) cells, and its data radio bearers (E-RAB, QCI, ARP, GBR). Expanding a UE pulls its live radio
+  measurements (RSRP/RSRQ/CQI/timing advance) and capabilities on demand. The eNodeB holds no subscriber IMSI
+  — that lives in the core — so the page says so and identifies UEs the way the node can. The raw COLI output
+  is always one click away, and the page only reads: no UE trace or other commands are issued.
+
+### Changed
+- **RF tuning advisor — deeper analysis.** The advisor now reads fifteen KPIs per cell (adding cell
+  availability, S1/E-RAB/added-E-RAB setup success, uplink throughput, DL latency, uplink loss and EN-DC
+  setup) alongside per-cell activity — mean concurrent UEs, DL/UL volume and ROP count — so a recommendation
+  is drawn from a cell that was actually loaded, not an idle or locked sector. New checks cover UE-context
+  drop, cell downtime, latency, uplink quality, EN-DC, low throughput under load, an accessibility breakdown
+  that names the weakest setup stage, and a DRX-profile-versus-drxActive sanity check. Still advisory: every
+  change is staged for review, never applied automatically.
+
+### Fixed
+- **Config-drift detection no longer reports the node's own system-created MOs as outside changes.** MOs the
+  model marks `systemCreated` (for example `PmUlInterferenceReport`, which the node creates per RF branch when
+  the Uplink Interference Reporting licence is active) are created and removed by the node itself. Their bare
+  appearance or disappearance is now hidden from change reports and detection, the same way active-alarm MOs
+  already are, so the Changes module stops flagging them as changes made outside this manager.
+
 ## [2.17.0] - 2026-12-30
 
 ### Added
@@ -504,6 +531,7 @@ First release as **EasyElementManager** (previously "BBU Manager"), a web elemen
   terminals, backups and software management for one Baseband node.
 
 [Unreleased]: #unreleased
+[2.18.0]: #2180---2026-12-31
 [2.17.0]: #2170---2026-12-30
 [2.16.0]: #2160---2026-12-30
 [2.15.0]: #2150---2026-12-30

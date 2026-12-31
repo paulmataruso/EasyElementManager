@@ -14,7 +14,7 @@ To return to the `.env` value, change it back on the Settings page (or remove th
 
 | Variable | Default | Description |
 |---|---|---|
-| `EEM_IMAGE` | empty (= `easyelementmanager:latest`, built from source) | Image of the manager. Set it to a published release, e.g. `ghcr.io/paulmataruso/easyelementmanager:2.17.0` (linux/amd64 and linux/arm64), then `docker compose pull && docker compose up -d`. Empty: `docker compose up -d --build` builds it from the source tree. |
+| `EEM_IMAGE` | empty (= `easyelementmanager:latest`, built from source) | Image of the manager. Set it to a published release, e.g. `ghcr.io/paulmataruso/easyelementmanager:2.18.0` (linux/amd64 and linux/arm64), then `docker compose pull && docker compose up -d`. Empty: `docker compose up -d --build` builds it from the source tree. |
 
 ## Web UI
 
