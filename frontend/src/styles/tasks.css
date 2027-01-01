@@ -8,27 +8,49 @@
 .tsk-group-h { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
 .tsk-group-h svg { width: 16px; height: 16px; color: var(--ink-3); }
 .tsk-group-h .faint { margin-left: 4px; font-weight: 400; }
-.tsk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.tsk-card {
-  display: flex; flex-direction: column; gap: 8px; text-align: left; min-width: 0; padding: 12px 16px;
-  border-radius: var(--radius-lg); border: 1px solid var(--hairline); background: var(--surface-2); color: var(--ink);
-  font: inherit; cursor: pointer;
+/* Catalog: one table per category, each row expands to explain what the task does. */
+.tsk-table-wrap { border: 1px solid var(--hairline); border-radius: var(--radius-lg); background: var(--surface-2); overflow: hidden; }
+.tsk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tsk-table thead th {
+  text-align: left; font-weight: 500; color: var(--ink-3); font-size: 11px; letter-spacing: .03em; text-transform: uppercase;
+  padding: 8px 14px; border-bottom: 1px solid var(--hairline); background: var(--surface-1);
 }
-.tsk-card:hover:not(:disabled) { border-color: var(--accent-line); background: var(--surface-3); }
-.tsk-card.headline { border-color: var(--hairline-2); }
-.tsk-card.na { cursor: default; background: var(--surface-1); }
-.tsk-card.na .tsk-card-title b, .tsk-card.na .tsk-card-purpose { color: var(--ink-3); }
-.tsk-card-title { display: flex; align-items: center; gap: 8px; }
-.tsk-card-title b { font-weight: 500; }
-.tsk-card-purpose { color: var(--ink-2); font-size: 12.5px; line-height: 1.45; flex: 1; }
-.tsk-card-foot { display: flex; align-items: center; gap: 8px; min-width: 0; }
-/* in the catalog the icon carries the risk colour and the label stays plain ink, so forty cards do not read as
-   forty warnings; the rare "May cut this connection" keeps its full colour */
-.tsk-card-foot .st.good, .tsk-card-foot .st.warning { color: var(--ink-2); font-weight: 400; }
-.tsk-card-foot .st.good svg { color: var(--good-ink); }
-.tsk-card-foot .st.warning svg { color: var(--warning); }
-.tsk-na { display: inline-flex; gap: 8px; align-items: flex-start; color: var(--ink-3); font-size: 12px; line-height: 1.4; }
-.tsk-na svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
+.tsk-th-tog { width: 34px; }
+.tsk-th-impact { width: 1%; white-space: nowrap; }
+
+.tsk-row { cursor: pointer; }
+.tsk-row > td { padding: 10px 14px; border-top: 1px solid var(--hairline); vertical-align: middle; }
+.tsk-table tbody tr:first-child > td { border-top: 0; }
+.tsk-row:hover { background: var(--surface-3); }
+.tsk-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tsk-row.open { background: var(--surface-3); }
+.tsk-row.open > td { border-bottom: 0; }
+.tsk-row-tog { width: 34px; color: var(--ink-3); }
+.tsk-chev { width: 15px; height: 15px; transition: transform .15s ease; transform: rotate(0deg); display: block; }
+.tsk-row.open .tsk-chev { transform: rotate(90deg); }
+.tsk-row-title b { font-weight: 500; color: var(--ink); white-space: nowrap; }
+.tsk-row-what { color: var(--ink-2); line-height: 1.4; max-width: 520px; }
+.tsk-row-impact { text-align: right; white-space: nowrap; }
+/* the icon carries the risk colour; the label stays plain ink so a long list doesn't read as a wall of warnings */
+.tsk-row-impact .st.good, .tsk-row-impact .st.warning { color: var(--ink-2); font-weight: 400; }
+.tsk-row-impact .st.good svg { color: var(--good-ink); }
+.tsk-row-impact .st.warning svg { color: var(--warning); }
+.tsk-row.na { cursor: pointer; }
+.tsk-row.na .tsk-row-title b, .tsk-row.na .tsk-row-what { color: var(--ink-3); }
+.tsk-na-tag { display: inline-flex; gap: 5px; align-items: center; color: var(--ink-3); font-size: 12px; }
+.tsk-na-tag svg { width: 13px; height: 13px; flex: none; }
+
+.tsk-detail-row > td { padding: 0 14px 16px 14px; background: var(--surface-3); border-bottom: 1px solid var(--hairline); }
+.tsk-detail { display: flex; flex-direction: column; gap: 12px; max-width: 760px; padding-top: 2px; }
+.tsk-detail-purpose { margin: 0; color: var(--ink); font-size: 13.5px; line-height: 1.5; }
+.tsk-detail-loading { padding: 2px 0; }
+.tsk-detail-how { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--hairline); background: var(--surface-2); }
+.tsk-detail-how p { margin: 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+.tsk-detail-h { display: flex; align-items: center; gap: 6px; font-weight: 500; font-size: 12px; color: var(--ink); }
+.tsk-detail-h svg { width: 14px; height: 14px; color: var(--accent); }
+.tsk-detail-meta { margin: 0; }
+.tsk-detail-act { display: flex; }
+.tsk-fwd { width: 14px; height: 14px; }
 
 .tsk-runs { list-style: none; margin: 0; padding: 0; }
 .tsk-runs li + li { border-top: 1px solid var(--hairline); }
@@ -223,7 +245,8 @@
 }
 @media (max-width: 560px) {
   .tsk-main { padding: 12px; }
-  .tsk-cards, .tsk-choices, .tsk-choices.small-grid, .tsk-fields, .tsk-planes, .tsk-planes-ba, .tsk-pairs { grid-template-columns: minmax(0, 1fr); }
+  .tsk-choices, .tsk-choices.small-grid, .tsk-fields, .tsk-planes, .tsk-planes-ba, .tsk-pairs { grid-template-columns: minmax(0, 1fr); }
+  .tsk-th-what, .tsk-row-what { display: none; }
   .tsk-adv-body { padding: 8px; }
   .tsk-ba-cols, .tsk-derived, .tsk-now .kv { grid-template-columns: minmax(0, 1fr); }
   .tsk-now .kv { gap: 2px 0; }

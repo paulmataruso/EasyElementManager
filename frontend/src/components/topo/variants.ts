@@ -26,7 +26,7 @@ export const VARIANTS: LayoutVariant[] = [
 ]
 
 // the layout a browser shows until someone picks another one in the switcher
-export const DEFAULT_VARIANT = 'grid'
+export const DEFAULT_VARIANT = 'symmetric'
 
 export const variantById = (id: string | null | undefined): LayoutVariant =>
   VARIANTS.find((v) => v.id === id) || VARIANTS.find((v) => v.id === DEFAULT_VARIANT) || VARIANTS[0]

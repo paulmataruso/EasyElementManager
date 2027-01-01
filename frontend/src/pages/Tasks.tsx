@@ -170,14 +170,7 @@ function CatalogPage({ onOpen, onRun }: { onOpen: (id: string) => void; onRun: (
         )}
         {cat.error && <ErrorBox error={cat.error} onRetry={cat.reload} />}
         {!d && cat.loading && <Spinner label="Reading the node's configuration…" />}
-        {groups.map((g) => (
-          <section key={g.c} className="tsk-group" aria-label={g.c}>
-            <h2 className="tsk-group-h">{React.createElement(I[CAT_ICON[g.c] || 'wand'])}{g.c}<span className="faint small">{g.items.filter((t) => t.applicable).length} of {g.items.length} available</span></h2>
-            <div className="tsk-cards">
-              {g.items.map((t) => <TaskCard key={t.id} t={t} onOpen={() => onOpen(t.id)} />)}
-            </div>
-          </section>
-        ))}
+        {groups.map((g) => <CategoryTable key={g.c} cat={g.c} items={g.items} onOpen={onOpen} />)}
         {d && !groups.length && <Empty>No task matches “{s}”.</Empty>}
         {d && <History runs={d.runs} onOpen={onRun} />}
       </div>
@@ -185,17 +178,84 @@ function CatalogPage({ onOpen, onRun }: { onOpen: (id: string) => void; onRun: (
   )
 }
 
-function TaskCard({ t, onOpen }: { t: TaskMeta; onOpen: () => void }) {
-  const dz = DISRUPTION[t.disruption]
+function CategoryTable({ cat, items, onOpen }: { cat: string; items: TaskMeta[]; onOpen: (id: string) => void }) {
+  const avail = items.filter((t) => t.applicable).length
   return (
-    <button type="button" className={`tsk-card ${t.headline ? 'headline' : ''} ${t.applicable ? '' : 'na'}`} onClick={onOpen} disabled={!t.applicable}
-      aria-label={`${t.title}${t.applicable ? '' : ': not applicable'}`}>
-      <div className="tsk-card-title"><b>{t.title}</b></div>
-      <div className="tsk-card-purpose">{t.purpose}</div>
-      <div className="tsk-card-foot">
-        {t.applicable ? <StatusChip tone={dz.tone} label={dz.label} /> : <span className="tsk-na"><I.minusCircle /><span>{t.why}</span></span>}
+    <section className="tsk-group" aria-label={cat}>
+      <h2 className="tsk-group-h">{React.createElement(I[CAT_ICON[cat] || 'wand'])}{cat}<span className="faint small">{avail} of {items.length} available</span></h2>
+      <div className="tsk-table-wrap">
+        <table className="tsk-table">
+          <thead>
+            <tr><th className="tsk-th-tog" aria-hidden="true" /><th>Task</th><th className="tsk-th-what">What it does</th><th className="tsk-th-impact">Impact</th></tr>
+          </thead>
+          <tbody>
+            {items.map((t) => <TaskRow key={t.id} t={t} onOpen={() => onOpen(t.id)} />)}
+          </tbody>
+        </table>
       </div>
-    </button>
+    </section>
+  )
+}
+
+function TaskRow({ t, onOpen }: { t: TaskMeta; onOpen: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [concept, setConcept] = useState<string[] | null>(null)
+  const [loading, setLoading] = useState(false)
+  const dz = DISRUPTION[t.disruption]
+  const toggle = () => {
+    const next = !open
+    setOpen(next)
+    if (next && concept === null && !loading) {
+      setLoading(true)
+      api.get(`${API}/${t.id}/form?${q({ target: null })}`)
+        .then((f: Form) => setConcept(f.concept?.length ? f.concept : []))
+        .catch(() => setConcept([]))
+        .finally(() => setLoading(false))
+    }
+  }
+  const launch = (e: React.MouseEvent) => { e.stopPropagation(); if (t.applicable) onOpen() }
+  return (
+    <>
+      <tr className={`tsk-row ${open ? 'open' : ''} ${t.applicable ? '' : 'na'}`} onClick={toggle}
+        aria-expanded={open} tabIndex={0}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle() } }}>
+        <td className="tsk-row-tog"><I.chevron className="tsk-chev" /></td>
+        <td className="tsk-row-title"><b>{t.title}</b></td>
+        <td className="tsk-row-what">{t.purpose}</td>
+        <td className="tsk-row-impact">
+          {t.applicable
+            ? <StatusChip tone={dz.tone} label={dz.label} />
+            : <span className="tsk-na-tag"><I.minusCircle /> Not applicable</span>}
+        </td>
+      </tr>
+      {open && (
+        <tr className="tsk-detail-row">
+          <td aria-hidden="true" />
+          <td colSpan={3}>
+            <div className="tsk-detail">
+              <p className="tsk-detail-purpose">{t.purpose}</p>
+              {loading && <div className="tsk-detail-loading muted small"><Spinner label="Reading the node…" /></div>}
+              {concept && concept.length > 0 && (
+                <div className="tsk-detail-how">
+                  <div className="tsk-detail-h"><I.info /> How this works</div>
+                  {concept.map((p, i) => <p key={i}>{p}</p>)}
+                </div>
+              )}
+              <dl className="tsk-detail-meta kv">
+                <dt>Impact</dt><dd>{dz.text}</dd>
+                <dt>Scope</dt><dd>{t.target_label ? `You choose what to change (${t.target_label.replace(/\?$/, '')})` : 'Applies to the whole node.'}</dd>
+                {!t.applicable && t.why && (<><dt>Not available</dt><dd>{t.why}</dd></>)}
+              </dl>
+              <div className="tsk-detail-act">
+                <button type="button" className="btn primary" disabled={!t.applicable} onClick={launch}>
+                  Open this task <I.chevron className="tsk-fwd" />
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   )
 }
 

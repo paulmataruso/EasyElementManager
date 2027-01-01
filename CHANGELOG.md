@@ -6,6 +6,23 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.20.0] - 2027-01-01
+
+### Added
+- **Output power on a slider, straight from the diagram.** Right-click a radio carrier (LTE `SectorCarrier`
+  or NR `NRSectorCarrier`) → **Output power…** opens a visual power slider inline in the context menu. It
+  reads the carrier's current power and the radio's hardware limit, and applies the chosen value through the
+  existing output-power task, so the cell is locked for the change and unlocked afterwards, a backup is taken
+  first, and the change is undoable from the Tasks page.
+
+### Changed
+- **Tasks page is now a set of tables, not a card wall.** Each category (Network moves, Transport and IP,
+  LTE cells, …) is its own table; every task is a row that expands in place to explain what it does — its
+  purpose, a "how this works" note read from the node, the traffic impact and scope — with an **Open this
+  task** button to start the wizard.
+- **Default topology layout is now Symmetric (Compact).** New browsers open the diagram in the symmetric
+  layout; anyone who has picked a layout keeps their choice.
+
 ## [2.19.0] - 2027-01-01
 
 ### Added
@@ -557,6 +574,7 @@ First release as **EasyElementManager** (previously "BBU Manager"), a web elemen
   terminals, backups and software management for one Baseband node.
 
 [Unreleased]: #unreleased
+[2.20.0]: #2200---2027-01-01
 [2.19.0]: #2190---2027-01-01
 [2.18.0]: #2180---2026-12-31
 [2.17.0]: #2170---2026-12-30

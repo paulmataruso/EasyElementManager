@@ -9,8 +9,9 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { api, ActionDef, AttrDef, q as qs } from '../../api'
 import { I } from '../../icons'
-import { lastRdn, parentDn, shortDn, useToast } from '../../store'
+import { errText, lastRdn, parentDn, shortDn, useToast } from '../../store'
 import { ActionDialog } from '../Mo'
+import { PowerSlider, fmtDbm, fmtW } from '../Power'
 import { useQuickCommit } from '../Quick'
 import { editable } from './EditCard'
 import { copyText, Empty, ErrorBox, fmtTime, Modal, Sev, Spinner, StatusChip, useAsync, useConfirm } from '../ui'
@@ -104,8 +105,7 @@ const TASKS_FOR: Record<string, TaskRef[]> = {
   TermPointToGNodeB: [T('gnb-neighbour-remove', 'Remove neighbour gNodeB', { target: PARENT, danger: true })],
   NtpServer: [T('ntp', 'Change NTP server')],
   RadioEquipmentClockReference: [T('sync-priority', 'Change priority')],
-  SectorCarrier: [T('tx-power', 'Change output power')],
-  NRSectorCarrier: [T('nr-arfcn', 'Change ARFCN'), T('nr-bandwidth', 'Change bandwidth'), T('nr-power', 'Change output power'),
+  NRSectorCarrier: [T('nr-arfcn', 'Change ARFCN'), T('nr-bandwidth', 'Change bandwidth'),
     T('nr-carrier-move', 'Move to another radio')],
   SectorEquipmentFunction: [T('nr-cell-add', 'Add an NR cell on this sector')],
   ENodeBFunction: [T('enb-id', 'Change eNodeB ID', { target: NONE }), T('plmn', 'Change PLMN', { target: NONE }),
@@ -154,6 +154,7 @@ type Page =
   | { key: string; type: 'el'; el: El }
   | { key: string; type: 'link'; link: MenuLink }
   | { key: string; type: 'list'; title: string; sub?: string; groups: MGroup[] }
+  | { key: string; type: 'power'; dn: string; label: string; taskId: string }
 type MItem = {
   key: string; label: React.ReactNode; text: string; icon?: React.ReactNode
   hint?: string; title?: string; danger?: boolean
@@ -170,6 +171,7 @@ type Ctx = {
   nav: (to: string) => void
   setAdm: (el: El, v: 'LOCKED' | 'UNLOCKED' | 'SHUTTINGDOWN') => void
   action: (dn: string, q: string | null, action: string, opts?: { preset?: Record<string, any>; node?: boolean; label?: string }) => void
+  setPower: (dn: string, taskId: string, mw: number, summary: string) => Promise<boolean>
   alarms: (el: El) => void
   copy: (text: string, what: string) => void
   edit?: (n: GNode) => void
@@ -294,6 +296,19 @@ function elementGroups(el: El, d: ElData | null, x: Ctx): MGroup[] {
       tasks.push({ key: `task:${t.id}`, label: t.label, text: t.label, icon: <I.wand />, danger: t.danger, title: info ? `${info.title}. ${info.purpose}` : undefined,
         disabled: info && !info.applicable ? (info.why || 'not possible on this node') : undefined, run: () => x.nav(url) })
     }
+    // inline output-power slider for a radio carrier: reuses the tx-power / nr-power task (locks the cell, backs up, undoable)
+    if (simple === 'SectorCarrier' || simple === 'NRSectorCarrier') {
+      const taskId = simple === 'SectorCarrier' ? 'tx-power' : 'nr-power'
+      const pinfo = d.tasks?.get(taskId)
+      if (d.tasks === undefined || pinfo) {
+        tasks.unshift({
+          key: 'output-power', label: 'Output power…', text: 'output power slider raise lower', icon: <I.zap />,
+          title: 'Raise or lower the carrier output power on a visual slider',
+          disabled: pinfo && !pinfo.applicable ? (pinfo.why || 'not possible on this node') : undefined,
+          open: { key: `pwr:${el.dn}`, type: 'power', dn: el.dn!, label: el.label, taskId },
+        })
+      }
+    }
   }
   if (actions.length) groups.push({ key: 'actions', label: 'Actions', items: dangerLast(actions) })
   if (tasks.length) {
@@ -416,6 +431,24 @@ export function TopoMenuHost({ req, onClose, reload, onEdit }: { req: MenuReq | 
       }
       setDialog({ type: 'action', dn, q, action, preset: o.preset })
     },
+    setPower: async (dn, taskId, mw, summary) => {
+      const ok = await confirm({
+        title: 'Change output power?', confirm: 'Apply',
+        body: <div className="stack" style={{ gap: 8 }}>
+          <div>{summary}</div>
+          <div className="muted small">The cell is locked while the power is set, then unlocked — traffic on it is briefly interrupted. A backup is taken first and the change can be undone from the Tasks page.</div>
+        </div>,
+      })
+      if (!ok) return false
+      try {
+        const plan: any = await api.post(`/api/tasks/${taskId}/plan`, { target: dn, values: { mw } })
+        if (plan.errors?.length) { toast.push('error', plan.errors[0].text); return false }
+        await api.post(`/api/tasks/${taskId}/run`, { target: dn, values: { mw }, dry: false, signature: plan.signature })
+        toast.push('ok', 'Output-power change started — follow or undo it from the Tasks page.')
+        later()
+        return true
+      } catch (e) { toast.push('error', errText(e)); return false }
+    },
     alarms: (el) => setDialog({ type: 'alarms', el }),
     edit: onEdit,
     copy: async (text, what) => {
@@ -535,7 +568,7 @@ function Menu({ req, ctx, onClose }: { req: MenuReq; ctx: Ctx; onClose: (restore
   )
 }
 
-const titleOf = (p: Page) => (p.type === 'el' ? p.el.label : p.type === 'link' ? (p.link.link.label || 'Link') : p.title)
+const titleOf = (p: Page) => (p.type === 'el' ? p.el.label : p.type === 'link' ? (p.link.link.label || 'Link') : p.type === 'power' ? 'Output power' : p.title)
 
 function PageView({ page, depth, ready, onLayout, parentTitle, ctx, focusFirst, onPick, onClickItem, onBack, onClose }: {
   page: Page; depth: number; ready: boolean; onLayout: () => void; parentTitle: string; ctx: Ctx; focusFirst: boolean
@@ -546,7 +579,10 @@ function PageView({ page, depth, ready, onLayout, parentTitle, ctx, focusFirst, 
   const riPort = page.type === 'link' && page.link.from.kind === 'riport' ? page.link.from : page.type === 'link' && page.link.to.kind === 'riport' ? page.link.to : null
   const ri = useRiLink(riPort?.dn || null)
   const groups: MGroup[] = useMemo(() => {
-    const g = page.type === 'el' ? elementGroups(page.el, d, ctx) : page.type === 'link' ? linkGroups(page.link, ri, ctx) : page.groups
+    const g = page.type === 'el' ? elementGroups(page.el, d, ctx)
+      : page.type === 'link' ? linkGroups(page.link, ri, ctx)
+      : page.type === 'power' ? []
+      : page.groups
     if (depth <= 1) return g
     const back: MItem = { key: 'back', label: `Back to ${parentTitle}`, text: 'back', icon: <I.chevron style={{ transform: 'rotate(180deg)' }} />, keep: true, run: onBack }
     return [{ key: 'back', items: [back] }, ...g]
@@ -614,9 +650,13 @@ function PageView({ page, depth, ready, onLayout, parentTitle, ctx, focusFirst, 
     e.stopPropagation()
   }
 
-  const head = page.type === 'el' ? <ElHead el={page.el} d={d} /> : page.type === 'link' ? <LinkHead l={page.link} /> : (
-    <div className="tpm-head"><div className="tpm-kind"><I.layers size={13} />{page.title}</div><div className="tpm-title">{page.sub}</div></div>
-  )
+  const head = page.type === 'el' ? <ElHead el={page.el} d={d} />
+    : page.type === 'link' ? <LinkHead l={page.link} />
+    : page.type === 'power' ? (
+      <div className="tpm-head"><div className="tpm-kind"><I.zap size={13} />Output power</div><div className="tpm-title">{page.label}</div></div>
+    ) : (
+      <div className="tpm-head"><div className="tpm-kind"><I.layers size={13} />{page.title}</div><div className="tpm-title">{page.sub}</div></div>
+    )
   const headId = `tpm-h-${depth}`
   return (
     <>
@@ -647,7 +687,60 @@ function PageView({ page, depth, ready, onLayout, parentTitle, ctx, focusFirst, 
           )
         })}
       </div>
+      {page.type === 'power' && <PowerPanel dn={page.dn} taskId={page.taskId} ctx={ctx} onClose={onClose} onLayout={onLayout} />}
     </>
+  )
+}
+
+/** Inline output-power slider shown as a menu sub-page. Reads the carrier's power from the task form,
+ *  then applies the chosen value through the tx-power / nr-power task (which locks the cell, backs up and is undoable). */
+function PowerPanel({ dn, taskId, ctx, onClose, onLayout }: {
+  dn: string; taskId: string; ctx: Ctx; onClose: () => void; onLayout: () => void
+}) {
+  const [field, setField] = useState<any | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [mw, setMw] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let off = false
+    api.get<any>(`/api/tasks/${taskId}/form?${qs({ target: dn })}`)
+      .then((f) => {
+        if (off) return
+        const fld = (f.fields || []).find((x: any) => x.power) || (f.fields || []).find((x: any) => x.key === 'mw')
+        if (!fld) { setErr('This carrier has no adjustable output power.'); return }
+        setField(fld); setMw(Number(fld.value ?? fld.current))
+      })
+      .catch((e) => { if (!off) setErr(errText(e)) })
+    return () => { off = true }
+  }, [dn, taskId])
+  useLayoutEffect(onLayout, [field, err])
+  const inW = field?.unit === 'W'
+  const watts = (v: number) => (inW ? v : v / 1000)   // the field's value to watts, for fmtW
+  const milliW = (v: number) => (inW ? v * 1000 : v)  // to mW, for fmtDbm
+  const cur = field && field.current != null ? Number(field.current) : null
+  const apply = async () => {
+    if (mw == null || !field) return
+    setBusy(true)
+    const summary = `Set ${(field.label || 'output power').toLowerCase()} to ${fmtW(watts(mw))} (${fmtDbm(milliW(mw))}).`
+    const ok = await ctx.setPower(dn, taskId, mw, summary)
+    setBusy(false)
+    if (ok) onClose()
+  }
+  return (
+    <div className="tpm-power">
+      {err && <div className="tpm-power-err"><I.alertTri /> {err}</div>}
+      {!field && !err && <div className="tpm-power-load"><span className="spinner" /> Reading current power…</div>}
+      {field && mw != null && (
+        <>
+          <PowerSlider value={mw} min={field.min} max={field.hw_max} maxWhat={field.hw_what} unit={field.unit || 'mW'} onChange={setMw} disabled={busy} />
+          {cur != null && <div className="tpm-power-cur">Now <b>{fmtW(watts(cur))}</b> <span className="mono">{fmtDbm(milliW(cur))}</span></div>}
+          <button type="button" className="btn primary tpm-power-apply" disabled={busy || mw === cur} onClick={apply}>
+            {busy ? 'Applying…' : mw === cur ? 'No change' : `Set ${fmtW(watts(mw))}`}
+          </button>
+          <div className="tpm-power-note">Locks the cell briefly while the power is set, then unlocks it. A backup is taken first; undoable from Tasks.</div>
+        </>
+      )}
+    </div>
   )
 }
 
