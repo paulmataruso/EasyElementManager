@@ -91,7 +91,7 @@ const TASKS_FOR: Record<string, TaskRef[]> = {
   NRCellDU: [T('nr-pci', 'Change PCI'), T('nr-tac', 'Change TAC'), T('nr-cell-range', 'Change cell range'), T('nr-ssb', 'Change SSB settings'),
     T('nr-scs', 'Change subcarrier spacing'), T('nr-tdd', 'Change TDD pattern'), T('nr-qam', 'Change 256-QAM'), T('nr-cell-id', 'Change cell ID'),
     T('nr-cell-plmn', 'Change PLMNs'), T('nr-cell-name', 'Rename cell'), T('nr-cell-remove', 'Remove NR cell', { danger: true })],
-  EthernetPort: [T('eth-mode', 'Change speed and duplex'), T('eth-mtu', 'Change MTU')],
+  EthernetPort: [T('eth-mode', 'Change speed and duplex'), T('eth-mtu', 'Change MTU'), T('vlan-trunk', 'Bridge VLANs / daisy-chain')],
   VlanPort: [T('vlan-id', 'Change VLAN ID'), T('vlan-move', 'Move to another Ethernet port')],
   InterfaceIPv4: [T('interface-move', 'Move to another VLAN or port'), T('mtu', 'Change MTU')],
   AddressIPv4: [T('ip-address', 'Change IP address')],

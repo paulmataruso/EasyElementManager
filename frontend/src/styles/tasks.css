@@ -75,6 +75,15 @@
 .tsk-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .tsk-tags .pill { height: 20px; }
 .tsk-why { color: var(--ink-2); font-size: 11.5px; }
+/* multi-select: a native checkbox inside a choice card */
+.tsk-choice > input[type="checkbox"] { width: 15px; height: 15px; flex: none; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.tsk-choice.off { cursor: not-allowed; opacity: 0.6; }
+
+/* ---------------------------------------------------------------- concept / "how this works" */
+.tsk-concept { padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--accent-line); background: var(--accent-wash); display: flex; flex-direction: column; gap: 6px; }
+.tsk-concept-h { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 12.5px; }
+.tsk-concept-h svg { width: 15px; height: 15px; color: var(--accent-ink); flex: none; }
+.tsk-concept p { margin: 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
 
 /* ---------------------------------------------------------------- values */
 .tsk-now { padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--hairline); background: var(--surface-1); display: flex; flex-direction: column; gap: 8px; }

@@ -171,7 +171,7 @@ function DeviceDetail({ d, onEdit, onChanged }: { d: Device; onEdit: () => void;
   return (
     <div className="card device-card">
       <div className="device-hero">
-        <div className="device-glyph lg" aria-hidden="true"><I.server size={30} /></div>
+        <div className="device-glyph lg" aria-hidden="true"><I.server size={24} /></div>
         <div className="grow">
           <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
             <h1 style={{ margin: 0 }}>{d.name}</h1>
@@ -179,7 +179,7 @@ function DeviceDetail({ d, onEdit, onChanged }: { d: Device; onEdit: () => void;
           <div className="mono muted" style={{ marginTop: 4 }}>{d.host}{d.group ? <span className="faint"> · {d.group}</span> : null}</div>
         </div>
         <div className="row" style={{ gap: 8 }}>
-          {d.authorized && <button className="btn" onClick={onEdit}><I.edit /> Edit</button>}
+          <button className="btn" onClick={onEdit}><I.edit /> Edit</button>
           <button className="btn primary lg" onClick={() => open(d)}>{d.authorized ? <>Open <I.chevron /></> : <><I.lock /> Connect</>}</button>
         </div>
       </div>
@@ -268,31 +268,67 @@ function AddDevice({ groups, onClose }: { groups: string[]; onClose: () => void 
 }
 
 function EditDevice({ d, groups, onClose, onSaved }: { d: Device; groups: string[]; onClose: () => void; onSaved: () => void }) {
-  const [name, setName] = useState(d.name)
-  const [group, setGroup] = useState(d.group || '')
+  const P = d.ports || {}
+  const [v, setV] = useState({
+    name: d.name, group: d.group || '', host: d.host, username: d.last_user || '', password: '',
+    netconf_port: String(P.netconf_port ?? 830), cli_port: String(P.cli_port ?? 2023), coli_port: String(P.coli_port ?? 4192),
+    sftp_port: String(P.sftp_port ?? 2024), https_port: String(P.https_port ?? 443),
+  })
   const [monitor, setMonitor] = useState(d.monitor)
+  const [adv, setAdv] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value })
+  const connChanged = v.host.trim() !== d.host || !!v.password
+    || (!!v.username && v.username !== (d.last_user || ''))
+    || (['netconf_port', 'cli_port', 'coli_port', 'sftp_port', 'https_port'] as const).some((k) => parseInt(v[k], 10) !== (P as any)[k])
   const save = async () => {
     setBusy(true)
     try {
-      await api.patch(`/api/devices/${encodeURIComponent(d.id)}`, { name, group, monitor })
+      const body: any = { name: v.name, group: v.group, monitor }
+      if (v.host.trim() && v.host.trim() !== d.host) body.host = v.host.trim()
+      if (v.username && v.username !== (d.last_user || '')) body.username = v.username
+      if (v.password) body.password = v.password
+      for (const k of ['netconf_port', 'cli_port', 'coli_port', 'sftp_port', 'https_port'] as const) {
+        const n = parseInt(v[k], 10)
+        if (!isNaN(n) && n !== (P as any)[k]) body[k] = n
+      }
+      await api.patch(`/api/devices/${encodeURIComponent(d.id)}`, body)
       onSaved()
     } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
   return (
     <Modal title={`Edit ${d.name}`} onClose={onClose} footer={<>
       <button className="btn" onClick={onClose}>Cancel</button>
-      <button className="btn primary" disabled={busy} onClick={save}>Save</button>
+      <button className="btn primary" disabled={busy || !v.host.trim()} onClick={save}>{busy ? <span className="spinner" /> : connChanged ? 'Save & reconnect' : 'Save'}</button>
     </>}>
       <div className="stack" style={{ gap: 12 }}>
-        <Field label="Display name"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Display name"><input value={v.name} onChange={set('name')} /></Field>
         <Field label="Folder" hint="Use / for sub-folders">
-          <input list="dev-groups2" value={group} onChange={(e) => setGroup(e.target.value)} />
+          <input list="dev-groups2" value={v.group} onChange={set('group')} />
           <datalist id="dev-groups2">{groups.map((g) => <option key={g} value={g} />)}</datalist>
         </Field>
+        <Field label="IP address or host name" hint={connChanged ? 'Changing the connection reconnects the node' : undefined}>
+          <input className="mono" value={v.host} onChange={set('host')} placeholder="10.0.2.55" />
+        </Field>
+        <div className="row" style={{ gap: 12 }}>
+          <Field label="Node username"><input autoComplete="username" value={v.username} onChange={set('username')} placeholder={d.last_user || 'rbs'} /></Field>
+          <Field label="Node password" hint="Leave blank to keep current"><input type="password" autoComplete="current-password" value={v.password} onChange={set('password')} placeholder="unchanged" /></Field>
+        </div>
         <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={monitor} onChange={(e) => setMonitor(e.target.checked)} /> Monitor in the background (PM collection, alarms, snapshots)</label>
-        <div className="muted small">Connection settings (ports, account) are on the device's Settings page.</div>
+        <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAdv(!adv)}>
+          <I.settings /> {adv ? 'Hide' : 'Show'} service ports
+        </button>
+        {adv && (
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+            <Field label="NETCONF"><input className="mono" value={v.netconf_port} onChange={set('netconf_port')} inputMode="numeric" /></Field>
+            <Field label="ECLI (SSH)"><input className="mono" value={v.cli_port} onChange={set('cli_port')} inputMode="numeric" /></Field>
+            <Field label="COLI (SSH)"><input className="mono" value={v.coli_port} onChange={set('coli_port')} inputMode="numeric" /></Field>
+            <Field label="SFTP"><input className="mono" value={v.sftp_port} onChange={set('sftp_port')} inputMode="numeric" /></Field>
+            <Field label="HTTPS (model files)"><input className="mono" value={v.https_port} onChange={set('https_port')} inputMode="numeric" /></Field>
+          </div>
+        )}
+        {!d.authorized && <div className="muted small">Editing the connection requires a session on this node; if it won't connect, you may need to remove and re-add it.</div>}
         {err && <ErrorBox error={err} />}
       </div>
     </Modal>

@@ -229,10 +229,11 @@ def _on(a: dict, k: str, default: bool) -> bool:
 
 class _Builder:
     def __init__(self, mos: dict[str, dict], alarms: list[dict] | None,
-                 load: dict[str, float] | None = None) -> None:
+                 load: dict[str, float] | None = None, tn_ports: list[dict] | None = None) -> None:
         self.mos = mos
         self.alarms = alarms or []
         self.load = load or {}
+        self.tn_ports = tn_ports or []   # physical TN connectors from hardware discovery (modelled or not)
         self.by: dict[str, list[str]] = defaultdict(list)
         self.kids: dict[str, list[str]] = defaultdict(list)
         for dn in mos:
@@ -388,6 +389,22 @@ class _Builder:
                 else:
                     self.node(tn, "tnport", BBU, _rdn(tn)[1], dn=tn, parent=f, detail=True, sub="no Ethernet port",
                               meta="TN", tone="neutral", status="Unused")
+            # physical TN connectors present on the unit but not configured (no TnPort MO) — e.g. TN_A / TN_B
+            # alongside a configured TN_C — so every connector on the front face shows, not only the used ones.
+            shown = {_rdn(tn)[1] for tn in self.children(f, "TnPort")}
+            for hp in self.tn_ports:
+                tn = hp.get("tn") or ""
+                if not tn or tn in self.mos or tn.split(",TnPort=")[0] != f:
+                    continue
+                pid = _rdn(tn)[1]
+                if pid in shown:
+                    continue
+                shown.add(pid)
+                text, tone = (list(hp.get("state") or ()) + ["not configured", "neutral"])[:2]
+                self.node(tn, "tnport", BBU, pid, dn=None, parent=f, detail=True, meta="TN",
+                          tone=tone or "neutral", status="Unused", sub=hp.get("sub") or "not configured",
+                          details={"Connector": pid.replace("_", " "), "State": text,
+                                   "Configured": "no — create its TnPort and EthernetPort to use it"})
             for sp in self.children(f, "SyncPort"):
                 used = bool(self.a(sp).get("reservedBy"))
                 self.node(sp, "syncport", BBU, _rdn(sp)[1], dn=sp, parent=f, detail=True, meta="SYNC",
@@ -1118,11 +1135,13 @@ def cell_load() -> dict[str, float]:
 
 
 def build_graph(mos: dict[str, dict], alarms: list[dict] | None = None,
-                load: dict[str, float] | None = None) -> dict:
+                load: dict[str, float] | None = None, tn_ports: list[dict] | None = None) -> dict:
     """Pure function: MO index (dn -> {q, a}) and FmAlarm rows -> {nodes, edges, layers, meta}.
 
-    ``load`` optionally maps a cell dn to its average connected-UE count (see cell_load)."""
-    return _Builder(mos, alarms, load).build()
+    ``load`` optionally maps a cell dn to its average connected-UE count (see cell_load).
+    ``tn_ports`` optionally lists the baseband's physical TN connectors (from hardware discovery) so
+    unconfigured ones show on the faceplate too; each is ``{"tn": <TnPort dn>, "state": (text, tone), "sub": str}``."""
+    return _Builder(mos, alarms, load, tn_ports).build()
 
 
 def index_alarms(mos: dict[str, dict]) -> list[dict]:
@@ -1152,6 +1171,29 @@ def _alarms(rt, mos: dict[str, dict], live: bool) -> tuple[list[dict], str]:
     return index_alarms(mos), "index"
 
 
+def _tn_connectors(rt) -> list[dict]:
+    """The baseband's physical TN connectors from the cached hardware snapshot (never blocks: wait=0), so
+    the faceplate shows unconfigured connectors too. Empty when nothing is cached yet (the call kicks a
+    background collection, so the next poll has it)."""
+    try:
+        from . import hardware as hw
+        snap = hw.snapshot(rt, refresh=False, wait=0)
+    except Exception as e:
+        log.info("topology: TN connectors unavailable (%s)", e)
+        return []
+    out = []
+    for it in snap.get("items") or []:
+        if not isinstance(it, dict) or it.get("kind") != "tn-port":
+            continue
+        roles = {m.get("role"): m for m in it.get("mos") or [] if isinstance(m, dict)}
+        tn_dn = (roles.get("TnPort") or {}).get("dn") or (it.get("create") or {}).get("dn")
+        if not tn_dn:
+            continue
+        st = it.get("state") or {}
+        out.append({"tn": tn_dn, "state": (st.get("text"), st.get("tone")), "sub": it.get("summary") or ""})
+    return out
+
+
 @router.get("/graph")
 def graph(request: Request, live: int = Query(1, description="read active alarms live (cached 15 s)")):
     rt = request.state.rt
@@ -1162,7 +1204,7 @@ def graph(request: Request, live: int = Query(1, description="read active alarms
         return {"nodes": [], "edges": [], "layers": LAYERS,
                 "meta": {"ts": time.time(), "status": "index not ready", "counts": {"nodes": 0, "edges": 0, "cells": 0}}}
     al, src = _alarms(rt, mos, bool(live))
-    g = build_graph(mos, al, cell_load())
+    g = build_graph(mos, al, cell_load(), _tn_connectors(rt))
     g["meta"]["indexTs"] = idx.ts
     g["meta"]["alarmSource"] = src
     return g

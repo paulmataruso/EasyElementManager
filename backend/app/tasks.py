@@ -484,7 +484,7 @@ def ensure_port(c: Ctx, p: "Plan", value: Any, phase: str = "prepare", copy_from
     for n_ in (fc or {}).get("notes") or []:
         if re.search(r"because no TnPort", n_):
             continue   # that is what this plan configures
-        p.warn(f"{label.replace('_', ' ')}: {n_}" + (" A link check before moving traffic will fail until then." if "No SFP" in n_ else ""),
+        p.warn(f"{label.replace('_', ' ')}: {n_}" + (" The port stays down and carries no traffic until a module and cable are present." if "No SFP" in n_ else ""),
                "danger" if "No SFP" in n_ else "warn")
     if any(c.a(e).get("encapsulation") == tn for e in c.of("EthernetPort")):
         p.err(f"TnPort {label} already has an Ethernet port: choose it in the list.", field)
@@ -630,6 +630,28 @@ class Vals:
             self.p.err("Not one of the choices.", k)
             return None
         return x
+
+    def multi(self, k: str, allowed=None, required: bool = True, default: list | None = None) -> list:
+        """A multi-select: the submitted value is a list (or a single value, or empty). Returns a
+        de-duplicated list in submission order; unknown values (when ``allowed`` is given) are an error."""
+        x = self.v.get(k)
+        if x in (None, ""):
+            x = list(default) if default else []
+        if not isinstance(x, list):
+            x = [x]
+        out: list = []
+        for i in x:
+            if i in (None, "") or i in out:
+                continue
+            out.append(i)
+        if not out and required:
+            self.p.err("Choose at least one.", k)
+            return []
+        if allowed is not None:
+            bad = [i for i in out if i not in allowed]
+            if bad:
+                self.p.err("Not one of the choices.", k)
+        return out
 
 
 # ======================================================================= plans
@@ -957,6 +979,11 @@ class Task:
         return None
 
     def intro(self, c: Ctx, target: str | None) -> list[dict]:
+        return []
+
+    def concept(self, c: Ctx, target: str | None) -> list[str]:
+        """Short plain-language paragraphs explaining the networking concept behind the task, shown
+        above the form. Empty for tasks that need no explanation."""
         return []
 
     def plan(self, c: Ctx, target: str | None, v: Vals, p: Plan) -> None:
@@ -1489,6 +1516,372 @@ class VlanMove(Task):
         p.summary = f"VLAN {cur.get('vlanId')} moves from port {rid(cur.get('encapsulation'))} to {rid(port)}."
         if mg:
             _mgmt_cut(c, p, [t], rid(port), f"VLAN {cur.get('vlanId')}")
+
+
+@register
+class VlanTrunk(Task):
+    id = "vlan-trunk"
+    title = "Bridge VLANs between ports (VLAN trunk / daisy-chain)"
+    category = "Transport and IP"
+    purpose = ("Join two or more ports into one Layer 2 bridge for the tagged VLANs a port already carries, so a "
+               "unit daisy-chained on another port shares the trunk the core feeds in.")
+    disruption = "service"
+    target_label = "Which port carries the trunk from the core?"
+    target_help = ("Its tagged VLANs are the ones bridged onward. It is always a member of the bridge. On this node "
+                   "that is usually TN_C.")
+    keywords = "vlan trunk trunking bridge bvi daisy chain l2 switch transport port uplink downstream member"
+
+    def _tagged_on(self, c: Ctx, eth: str) -> list[str]:
+        """Tagged VlanPorts carried on an Ethernet port (the VLANs that can be trunked)."""
+        return [v for v in c.of("VlanPort") if c.a(v).get("encapsulation") == eth and c.a(v).get("isTagged")]
+
+    def _ifaces_on(self, c: Ctx, vp: str) -> list[str]:
+        """IP interfaces (v4/v6) that terminate on a VlanPort (they must become BVIs if the VlanPort is bridged)."""
+        return [u for u in _refs(c.a(vp).get("reservedBy")) if rcls(u) in ("InterfaceIPv4", "InterfaceIPv6")]
+
+    def _iface_ip(self, c: Ctx, u: str) -> str | None:
+        kids = c.of("AddressIPv4" if rcls(u) == "InterfaceIPv4" else "AddressIPv6", u)
+        for a in kids:
+            if c.a(a).get("address"):
+                return c.a(a).get("address")
+        return None
+
+    def _iface_opts(self, c: Ctx, up: str) -> list[dict]:
+        """One option per IP interface that currently terminates on one of the uplink's tagged VLANs."""
+        out = []
+        for vp in self._tagged_on(c, up):
+            vid = c.a(vp).get("vlanId")
+            for u in self._ifaces_on(c, vp):
+                fam = "IPv4" if rcls(u) == "InterfaceIPv4" else "IPv6"
+                ip = self._iface_ip(c, u) or f"{rcls(u)}={rid(u)}"
+                out.append(opt(u, f"{ip}  ({fam}, VLAN {vid})",
+                               f"Router {rid(parent(u))} · becomes the bridge's BVI",
+                               ("management path", "warning") if c.is_mgmt(u) or (c.mgmt().get("chain") or {}).get("iface") == u else None,
+                               ["Management"] if c.is_mgmt(u) else None))
+        return out
+
+    def applicable(self, c):
+        if not c.of("EthernetPort"):
+            return "No Ethernet ports on this node."
+        if not any(self._tagged_on(c, e) for e in c.of("EthernetPort")):
+            return "No tagged VLANs to trunk yet — give the uplink port a VLAN first (Change a VLAN ID / Move an interface)."
+        return None
+
+    def targets(self, c):
+        out = []
+        for e in c.of("EthernetPort"):
+            vps = self._tagged_on(c, e)
+            if not vps:
+                continue
+            vids = sorted({c.a(v).get("vlanId") for v in vps}, key=lambda x: (x is None, x))
+            out.append(opt(e, f"Port {rid(e)}", f"TN port {rid(c.a(e).get('encapsulation'))} · VLAN {', '.join(str(x) for x in vids)}",
+                           c.port_state(e), ["Management"] if c.is_mgmt(e) else None))
+        return out
+
+    def concept(self, c, t):
+        return [
+            "A bridge does Ethernet Layer 2 forwarding (IEEE 802.1Q): it joins two or more ports into one broadcast "
+            "domain for a given VLAN, so frames tagged with that VLAN pass straight between the ports. That is how "
+            "you daisy-chain another unit off a port the core already feeds — both ports sit on the same bridge.",
+            "Each port joins the bridge as its own tagged VlanPort (one per VLAN, per port). The node's model lets a "
+            "Bridge reference only VlanPorts, and a VlanPort that belongs to a bridge cannot also hold an IP address — "
+            "the two roles are mutually exclusive.",
+            "So if the node keeps its own IP on a bridged VLAN, that IP moves onto a Bridged Virtual Interface (BVI): "
+            "an IP interface that terminates on the bridge itself instead of on a single port. The address and VLAN are "
+            "unchanged — it just rides the bridge now. Below you choose which IP becomes the BVI, or keep the bridge "
+            "pure Layer 2 with no node IP on it.",
+        ]
+
+    def intro(self, c, t):
+        vids = sorted({c.a(v).get("vlanId") for v in self._tagged_on(c, t) if c.a(v).get("vlanId") is not None})
+        rows = [{"label": "Uplink (from core)", "value": f"{rid(t)} · VLAN {', '.join(str(x) for x in vids) or '—'}"}]
+        for vp in self._tagged_on(c, t):
+            for u in self._ifaces_on(c, vp):
+                rows.append({"label": "Node IP on VLAN " + str(c.a(vp).get("vlanId")),
+                             "value": f"{self._iface_ip(c, u) or rid(u)} (Router {rid(parent(u))})"
+                                      + (" · management" if c.is_mgmt(u) else "")})
+        bridges = c.of("Bridge")
+        rows.append({"label": "Bridges now", "value": ", ".join(rid(b) for b in bridges) if bridges else "none yet"})
+        return rows
+
+    def fields(self, c, t):
+        vids = sorted({c.a(v).get("vlanId") for v in self._tagged_on(c, t) if c.a(v).get("vlanId") is not None})
+        ifopts = self._iface_opts(c, t)
+        bvi_opts = list(ifopts) + [opt("l2", "Layer 2 only — the node keeps no IP on this bridge",
+                                       "Pure transparent switching. Allowed only when none of the trunked VLANs carries a node IP.")]
+        # default BVI: the management interface, else the first IP on the uplink, else pure L2
+        default_bvi = next((o["value"] for o in ifopts if "Management" in (o.get("tags") or [])),
+                           ifopts[0]["value"] if ifopts else "l2")
+        return [
+            F("members", "Ports to bridge with the uplink", "multi", [], options=port_choices(c, skip=t),
+              help="Every port you pick becomes a tagged member of the bridge for the VLANs below. Pick the unit(s) "
+                   "you are daisy-chaining; a spare connector is configured (TnPort + EthernetPort) when chosen."),
+            F("vlans", "VLANs to bridge", "list", ", ".join(str(x) for x in vids),
+              help="Comma-separated VLAN IDs switched between the ports. Defaults to every tagged VLAN on the uplink. "
+                   "Each port gets one tagged VlanPort per VLAN."),
+            F("bvi", "Which node IP stays on the bridge (the BVI)?", "choice", default_bvi, options=bvi_opts,
+              help="A bridged VLAN's IP must terminate on the bridge as a Bridged Virtual Interface, not on a port. "
+                   "A bridge can hold at most one IPv4 and one IPv6 BVI."),
+        ]
+
+    def plan(self, c, t, v, p):
+        up = t
+        if rcls(up) != "EthernetPort" or up not in c.mos:
+            p.err("Choose the uplink Ethernet port.")
+            return
+        opt_values = {o["value"] for o in port_choices(c, skip=up)}
+        picks = v.multi("members", allowed=opt_values)
+        raw = v.str("vlans", required=False) or ""
+        ifopts = self._iface_opts(c, up)
+        bvi_opts = {o["value"] for o in ifopts} | {"l2"}
+        default_bvi = next((o["value"] for o in ifopts if "Management" in (o.get("tags") or [])),
+                           ifopts[0]["value"] if ifopts else "l2")
+        bvi_sel = v.choice("bvi", bvi_opts, default=default_bvi)
+
+        want: list[int] = []
+        for tok in re.split(r"[,\s]+", raw.strip()):
+            if not tok:
+                continue
+            try:
+                n = int(tok)
+            except ValueError:
+                p.err(f"'{tok}' is not a VLAN ID.", "vlans")
+                continue
+            if not 1 <= n <= 4094:
+                p.err(f"VLAN {n} is out of range (1–4094).", "vlans")
+            elif n not in want:
+                want.append(n)
+        if not want:
+            p.err("List at least one VLAN ID to bridge.", "vlans")
+
+        # resolve the member ports (spare connectors get their TnPort + EthernetPort created first)
+        downs: list[str] = []
+        for pick in picks:
+            eth = ensure_port(c, p, pick, phase="prepare", copy_from=up, field="members")
+            if not eth:
+                continue
+            if eth == up:
+                p.err("A member port must differ from the uplink.", "members")
+                continue
+            if eth in downs:
+                continue
+            if any(rcls(u) in ("InterfaceIPv4", "InterfaceIPv6") for u in _refs(c.a(eth).get("reservedBy"))):
+                p.err(f"Port {rid(eth)} carries an untagged IP interface: it cannot also be a bridge member.", "members")
+                continue
+            downs.append(eth)
+        if not downs and not p.errors:
+            p.err("Pick at least one port to bridge with the uplink.", "members")
+        if p.errors:
+            return
+
+        # one Bridge switches the trunk: reuse the only existing one, else create Bridge=<n> under Transport=1
+        bridges = c.of("Bridge")
+        if len(bridges) == 1:
+            bridge, new_bridge = bridges[0], False
+            members = list(_refs(c.read(bridge).get("port")))
+        else:
+            bid = 1
+            while f"{TRANSPORT},Bridge={bid}" in c.mos:
+                bid += 1
+            bridge, new_bridge, members = f"{TRANSPORT},Bridge={bid}", True, []
+
+        # BVIs already terminating on a reused bridge count toward the one-IPv4 + one-IPv6 limit
+        bvi_by_fam: dict[str, str] = {} if new_bridge else {rcls(u): u for u in _refs(c.a(bridge).get("reservedBy"))
+                                                             if rcls(u) in ("InterfaceIPv4", "InterfaceIPv6")}
+        # every IP interface that sits on a trunked VLAN of the uplink must move onto the bridge (it cannot stay
+        # on a bridged VlanPort); the BVI choice says the node keeps at least that IP
+        must_move: list[str] = []
+        for n in want:
+            core_vp = next((x for x in self._tagged_on(c, up) if str(c.a(x).get("vlanId")) == str(n)), None)
+            if core_vp:
+                for u in self._ifaces_on(c, core_vp):
+                    if u not in must_move:
+                        must_move.append(u)
+        if bvi_sel == "l2":
+            if must_move:
+                ips = ", ".join(self._iface_ip(c, u) or rid(u) for u in must_move)
+                p.err(f"These VLANs already carry a node IP ({ips}): choose that IP as the bridge BVI, or it cannot be "
+                      "bridged. 'Layer 2 only' is for VLANs with no node IP.", "bvi")
+        elif bvi_sel not in must_move:
+            p.err("The chosen BVI IP is not on any of the VLANs being bridged — pick an IP that sits on a trunked VLAN, "
+                  "or choose Layer 2 only.", "bvi")
+        # enforce one IPv4 + one IPv6 across existing + moving BVIs
+        iface_moves: list[str] = []
+        for u in must_move:
+            cl = rcls(u)
+            if bvi_by_fam.get(cl) and bvi_by_fam[cl] != u:
+                p.err(f"Bridge {rid(bridge)} can terminate only one {'IPv4' if cl == 'InterfaceIPv4' else 'IPv6'} "
+                      f"interface, but the trunked VLANs need two ({self._iface_ip(c, bvi_by_fam[cl]) or rid(bvi_by_fam[cl])} "
+                      f"and {self._iface_ip(c, u) or rid(u)}). Bridge those VLANs separately.", "vlans")
+                continue
+            bvi_by_fam[cl] = u
+            iface_moves.append(u)
+        if p.errors:
+            return
+
+        # build the per-port tagged VlanPorts and collect the bridge members
+        for n in want:
+            core_vp = next((x for x in self._tagged_on(c, up) if str(c.a(x).get("vlanId")) == str(n)), None)
+            if core_vp:
+                other = [b for b in bridges if b != bridge and core_vp in _refs(c.a(b).get("port"))]
+                if other:
+                    p.err(f"VLAN {n} on {rid(up)} ({rid(core_vp)}) already belongs to {rid(other[0])}.", "vlans")
+                    continue
+            else:
+                core_vp = f"{TRANSPORT},VlanPort=TRUNK_{rid(up)}_{n}"
+                if core_vp in c.mos:
+                    p.err(f"VlanPort {rid(core_vp)} already exists.", "vlans")
+                    continue
+                p.create(core_vp, {"vlanId": n, "encapsulation": up, "isTagged": True},
+                         label=f"VLAN {n} on {rid(up)}")
+            if core_vp not in members:
+                members.append(core_vp)
+            for down in downs:
+                down_vp = f"{TRANSPORT},VlanPort=TRUNK_{rid(down)}_{n}"
+                if down_vp in c.mos or any(c.a(x).get("encapsulation") == down and str(c.a(x).get("vlanId")) == str(n)
+                                           for x in c.of("VlanPort")):
+                    p.err(f"Port {rid(down)} already carries VLAN {n}.", "members")
+                else:
+                    p.create(down_vp, {"vlanId": n, "encapsulation": down, "isTagged": True},
+                             label=f"VLAN {n} on {rid(down)}")
+                    if down_vp not in members:
+                        members.append(down_vp)
+        if p.errors:
+            return
+
+        # members exist by now; add the Bridge referring to them, then move the chosen BVI(s) onto it
+        if new_bridge:
+            p.create(bridge, {"bridgeId": rid(bridge), "port": members}, label=f"Bridge {rid(bridge)}")
+        else:
+            p.set(bridge, {"port": members}, c.read(bridge), label=f"Bridge {rid(bridge)} members")
+        for u in iface_moves:
+            p.set(u, {"encapsulation": bridge}, c.read(u),
+                  label=f"{self._iface_ip(c, u) or rid(u)} (Router {rid(parent(u))}) terminates on {rid(bridge)} as its BVI")
+        if iface_moves:
+            _mgmt_cut(c, p, iface_moves, f"Bridge {rid(bridge)}", "The node's IP moved onto the bridge (BVI)")
+
+        port_names = ", ".join(rid(d) for d in downs)
+        p.derive("Bridge", rid(bridge), "the L2 bridge that switches the trunked VLANs between the ports")
+        bvi_txt = (f"; {self._iface_ip(c, iface_moves[0]) or rid(iface_moves[0])} becomes its BVI" if iface_moves
+                   else "; no node IP (pure Layer 2)")
+        p.summary = (f"Bridge VLAN {', '.join(map(str, want))} across {rid(up)} (from the core) and {port_names} "
+                     f"through Bridge {rid(bridge)}{bvi_txt}.")
+        p.warn(f"Each unit on {port_names} must send these VLANs tagged (802.1Q); a member port carries nothing until "
+               "it has a link. The uplink's own traffic is unaffected.")
+
+
+@register
+class BridgeRemove(Task):
+    id = "bridge-remove"
+    title = "Break a bridge (move the IP back to one port)"
+    category = "Transport and IP"
+    purpose = ("Undo a VLAN bridge/trunk: return the node's IP from the bridge's BVI to a single port and tear the "
+               "bridge down, so the chosen port carries the VLAN on its own again.")
+    disruption = "service"
+    target_label = "Which bridge do you want to break?"
+    target_help = "The Layer 2 bridge to remove. Its member ports stop sharing the VLAN once it is gone."
+
+    def _bvis(self, c: Ctx, bridge: str) -> list[str]:
+        return [u for u in _refs(c.a(bridge).get("reservedBy")) if rcls(u) in ("InterfaceIPv4", "InterfaceIPv6")]
+
+    def _vp_label(self, c: Ctx, vp: str) -> str:
+        eth = c.a(vp).get("encapsulation")
+        return f"{rid(c.a(eth).get('encapsulation') or eth) if eth else '?'} · VLAN {c.a(vp).get('vlanId')}"
+
+    def applicable(self, c):
+        if not c.of("Bridge"):
+            return "This node has no bridges to break."
+        return None
+
+    def targets(self, c):
+        out = []
+        for b in c.of("Bridge"):
+            mem = _refs(c.a(b).get("port"))
+            bvis = self._bvis(c, b)
+            ports = sorted({rid(c.a(c.a(vp).get("encapsulation")).get("encapsulation") or c.a(vp).get("encapsulation"))
+                            for vp in mem if c.a(vp).get("encapsulation")})
+            sub = f"{len(mem)} member(s): {', '.join(ports) or '—'}" + (f" · BVI {', '.join(self._iface_ip_short(c, u) for u in bvis)}" if bvis else " · no node IP")
+            st = ("carries this manager's IP", "warning") if any(c.is_mgmt(u) for u in bvis) else None
+            out.append(opt(b, f"Bridge {rid(b)}", sub, st, ["Management"] if any(c.is_mgmt(u) for u in bvis) else None))
+        return out
+
+    def _iface_ip_short(self, c: Ctx, u: str) -> str:
+        for a in c.of("AddressIPv4" if rcls(u) == "InterfaceIPv4" else "AddressIPv6", u):
+            if c.a(a).get("address"):
+                return c.a(a).get("address")
+        return rid(u)
+
+    def concept(self, c, t):
+        return [
+            "Breaking a bridge reverses a VLAN trunk: the bridge that Layer-2-forwards a VLAN between ports is removed, "
+            "so its member ports no longer share that VLAN.",
+            "If the node keeps an IP on the bridge (a BVI), that IP cannot be left floating — it moves back onto a single "
+            "port's VlanPort, the one you choose below. The address and VLAN stay the same; it just terminates on that "
+            "port again instead of on the bridge.",
+            "The VlanPorts on the other member ports existed only for the trunk, so they are deleted along with the "
+            "bridge. The port you keep the IP on, and the uplink toward the core, keep their VlanPort.",
+        ]
+
+    def intro(self, c, t):
+        if rcls(t) != "Bridge":
+            return []
+        rows = [{"label": "Members", "value": ", ".join(self._vp_label(c, vp) for vp in _refs(c.a(t).get("port"))) or "—"}]
+        for u in self._bvis(c, t):
+            rows.append({"label": "Node IP (BVI)", "value": f"{self._iface_ip_short(c, u)} (Router {rid(parent(u))})"
+                                                           + (" · management" if c.is_mgmt(u) else "")})
+        return rows
+
+    def fields(self, c, t):
+        if rcls(t) != "Bridge":
+            return []
+        bvis = self._bvis(c, t)
+        if not bvis:
+            return []   # pure L2 bridge: nothing to choose, just confirm the teardown
+        mem = _refs(c.a(t).get("port"))
+        opts = [opt(vp, self._vp_label(c, vp), "the IP returns to this port, on this VLAN",
+                    c.port_state(c.a(vp).get("encapsulation")),
+                    ["was the uplink"] if not rid(vp).startswith("TRUNK_") else None) for vp in mem]
+        # default: the original (non-TRUNK_) VlanPort if present, else the first member
+        default_keep = next((vp for vp in mem if not rid(vp).startswith("TRUNK_")), mem[0] if mem else None)
+        return [F("keep", "Which port keeps the node IP?", "choice", default_keep, options=opts,
+                  help="The bridge's IP moves back onto this port's VlanPort. The other members' VlanPorts are deleted.")]
+
+    def plan(self, c, t, v, p):
+        if rcls(t) != "Bridge" or t not in c.mos:
+            p.err("Choose a bridge to break.")
+            return
+        bridge = t
+        mem = _refs(c.read(bridge).get("port"))
+        bvis = self._bvis(c, bridge)
+        keep = None
+        if bvis:
+            keep = v.choice("keep", set(mem), default=next((x for x in mem if not rid(x).startswith("TRUNK_")), mem[0] if mem else None))
+            if keep is None:
+                return
+            if keep not in mem:
+                p.err("Choose one of the bridge's member ports.", "keep")
+                return
+
+        # one atomic change: free the kept VlanPort by deleting the bridge, repoint the BVI(s) onto it, drop the rest
+        for u in bvis:
+            p.set(u, {"encapsulation": keep}, c.read(u),
+                  label=f"{self._iface_ip_short(c, u)} (Router {rid(parent(u))}) terminates on {rid(keep)} again")
+        p.delete(bridge, label=f"Bridge {rid(bridge)}")
+        dropped = [vp for vp in mem if vp != keep]
+        for vp in dropped:
+            # only delete a former member that nothing else needs (it was there for the trunk)
+            others = [u for u in _refs(c.a(vp).get("reservedBy")) if u != bridge]
+            if others:
+                p.warn(f"VlanPort {rid(vp)} is still used by {', '.join(rid(o) for o in others)}: it is left in place.", "warn")
+                continue
+            p.delete(vp, label=f"VlanPort {rid(vp)} on {rid(c.a(vp).get('encapsulation'))}")
+
+        if bvis and any(c.is_mgmt(u) for u in bvis):
+            _mgmt_cut(c, p, bvis, f"port {rid(c.a(keep).get('encapsulation'))}", "The node's IP moved off the bridge")
+        kept_txt = f", with the IP back on {rid(keep)}" if keep else ""
+        p.summary = f"Break Bridge {rid(bridge)}{kept_txt}; delete {len(dropped)} trunk VlanPort(s)."
+        if not bvis:
+            p.warn("This bridge carries no node IP: breaking it just stops the member ports sharing the VLAN.")
 
 
 def _mode_name(cli: str) -> str:
@@ -3808,6 +4201,7 @@ def form(request: Request, tid: str, target: str | None = None):
     out["fields"] = task.fields(c, target)
     out["groups"] = task.groups(c, target)
     out["intro"] = task.intro(c, target)
+    out["concept"] = task.concept(c, target)
     out["stale"] = sorted(set(c.stale))
     return out
 

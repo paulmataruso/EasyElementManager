@@ -91,12 +91,23 @@ def fleet(request: Request) -> dict:
         devices.append(entry)
 
     devices.sort(key=lambda e: (-rank.get((e.get("agg") or {}).get("worst", "neutral"), 1), e.get("name") or e.get("id")))
+    cells_total = sum((e.get("agg") or {}).get("cells", {}).get("total", 0) for e in devices)
+    cells_up = sum((e.get("agg") or {}).get("cells", {}).get("up", 0) for e in devices)
+    health: dict[str, int] = {}
+    for e in devices:
+        w = (e.get("agg") or {}).get("worst")
+        if w:
+            health[w] = health.get(w, 0) + 1
     return {
         "devices": devices,
         "summary": {
             "total": len(devices),
             "online": online,
+            "monitored": sum(1 for e in devices if e.get("monitor")),
             "authorized": sum(1 for e in devices if e.get("authorized")),
+            "reporting": sum(1 for e in devices if e.get("agg")),
             "alarms": totals,
+            "cells": {"total": cells_total, "up": cells_up},
+            "nodes_by_health": health,
         },
     }

@@ -46,6 +46,7 @@ type ShowIf = { key: string; eq?: any; ne?: any }
 type Form = {
   task: TaskMeta; target: string | null; targets: { label: string; help?: string; options: Opt[] } | null
   fields: FieldDef[]; groups: Group[] | null; intro: { label: string; value: string }[]
+  concept?: string[]
   dry_lock: boolean; mgmt_host?: string; stale?: string[]
 }
 type DiffAttr = { name: string; old: any; new: any }
@@ -487,6 +488,12 @@ function ValuesStep({ form, vals, plan, planErr, checking, features, featErrs, o
       {form.target && form.targets && (
         <div className="tsk-target-line muted small">Changing <b>{form.targets.options.find((o) => o.value === form.target)?.label || shortDn(form.target)}</b></div>
       )}
+      {(form.concept?.length ?? 0) > 0 && (
+        <aside className="tsk-concept" aria-label="How this works">
+          <div className="tsk-concept-h"><I.info /> <b>How this works</b></div>
+          {form.concept!.map((para, i) => <p key={i}>{para}</p>)}
+        </aside>
+      )}
       {form.intro?.length > 0 && (
         <div className="tsk-now">
           <div className="tsk-now-h">Now on the node</div>
@@ -580,6 +587,29 @@ function FieldInput({ f, value, vals, error, adv, onChange }: {
           <span className={`tsk-cur ${String(!!f.current) !== String(!!value) ? 'changed' : ''}`}>Now: <span className="mono">{fmt(f.current)}</span></span>
         )}
         {advFoot}
+      </div>
+    )
+  }
+  if (f.kind === 'multi') {
+    const sel: any[] = Array.isArray(value) ? value : value ? [value] : []
+    const toggle = (val: any) => onChange(sel.includes(val) ? sel.filter((x) => x !== val) : [...sel, val])
+    return (
+      <div className={`tsk-field wide ${error ? 'bad' : ''}`}>
+        <span className="tsk-flabel" id={id}>{label}</span>
+        <div className="tsk-choices small-grid" role="group" aria-labelledby={id}>
+          {opts.map((o) => (
+            <label key={String(o.value)} className={`tsk-choice compact ${sel.includes(o.value) ? 'on' : ''} ${o.disabled ? 'off' : ''}`} title={o.disabled ? o.why : undefined}>
+              <input type="checkbox" checked={sel.includes(o.value)} disabled={o.disabled} onChange={() => toggle(o.value)} />
+              <span className="tsk-choice-body">
+                <span className="tsk-choice-top"><b>{o.label}</b>{o.state && <StatusChip tone={o.state.tone} label={o.state.text} />}</span>
+                {o.sub && <span className="tsk-choice-sub">{o.sub}</span>}
+                {o.tags?.length ? <span className="tsk-tags">{o.tags.map((x) => <span key={x} className="pill">{x}</span>)}</span> : null}
+              </span>
+            </label>
+          ))}
+        </div>
+        {f.help && <span className="hint">{f.help}</span>}
+        {error && <span className="err">{error}</span>}
       </div>
     )
   }

@@ -36,7 +36,36 @@
 .fleet-cells { color: var(--ink-2); font-size: 13px; }
 .fleet-alarms { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 
+/* ---- headline banner ---- */
+.fl-banner { --tone: var(--ink-3); display: flex; align-items: center; gap: 10px; padding: 12px 16px; margin-bottom: 16px;
+  border: 1px solid var(--hairline); border-radius: var(--radius-lg); background: var(--surface-2); }
+.fl-banner.t-good { --tone: var(--good); }
+.fl-banner.t-warning { --tone: var(--warning); }
+.fl-banner.t-serious { --tone: var(--serious); }
+.fl-banner.t-critical { --tone: var(--critical); }
+.fl-banner.t-neutral { --tone: var(--ink-3); }
+.fl-banner b { color: var(--ink); }
+.fl-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tone); flex: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 22%, transparent); }
+
+/* ---- KPI band ---- */
+.fl-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.fl-kpi { --tone: var(--ink); padding: 16px 18px; border: 1px solid var(--hairline); border-radius: var(--radius-lg); background: var(--surface-2); }
+.fl-kpi.t-good { --tone: var(--good); }
+.fl-kpi.t-warning { --tone: var(--warning); }
+.fl-kpi.t-serious { --tone: var(--serious); }
+.fl-kpi.t-critical { --tone: var(--critical); }
+.fl-kpi.t-info { --tone: var(--info); }
+.fl-kpi.t-neutral { --tone: var(--ink-3); }
+.fl-kpi-num { font-size: 34px; font-weight: 600; line-height: 1.05; color: var(--tone); font-variant-numeric: tabular-nums; }
+.fl-of { color: var(--ink-3); font-size: 20px; font-weight: 500; }
+.fl-kpi-label { margin-top: 6px; color: var(--ink-2); font-size: 12.5px; font-weight: 500; }
+.fl-kpi-sub { margin-top: 2px; color: var(--ink-3); font-size: 11.5px; }
+.fl-section-h { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 4px 0 10px; }
+
 .fleet-wall { background: var(--page); min-height: 100vh; }
 .fleet-wall .fleet-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
 .fleet-wall .fleet-card { padding: 20px; }
 .fleet-wall .fleet-card-name { font-size: 18px; }
+.fleet-wall .fl-kpis { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.fleet-wall .fl-kpi-num { font-size: 48px; }
+.fleet-wall .fl-kpi { padding: 22px 24px; }
