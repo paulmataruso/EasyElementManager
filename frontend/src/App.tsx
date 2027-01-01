@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { ChangesetDrawer } from './components/Mo'
+import { ActionDialog, ChangesetDrawer } from './components/Mo'
 import { ConfirmProvider, Spinner, ago, useConfirm } from './components/ui'
 import { I } from './icons'
 import { BrandMark, BrandName } from './components/Brand'
@@ -151,6 +151,46 @@ function BlockRanButton() {
   )
 }
 
+type Unit = { dn: string; label: string }
+/** Reboot the whole node (restart the baseband FRU) or just the radio units. Each restart is a typed-confirm
+ *  restartUnit action through the shared ActionDialog; radios are rebooted one dialog at a time. */
+function RebootButtons() {
+  const [baseband, setBaseband] = useState<Unit | null>(null)
+  const [radios, setRadios] = useState<Unit[]>([])
+  const [dlg, setDlg] = useState<Unit | null>(null)
+  const [rest, setRest] = useState<Unit[]>([])
+  useEffect(() => {
+    let off = false
+    api.get<any>('/api/topology/graph').then((g) => {
+      if (off) return
+      const nodes: any[] = g.nodes || g.graph?.nodes || []
+      const isFru = (n: any) => typeof n.dn === 'string' && n.dn.includes('FieldReplaceableUnit')
+      const bb = nodes.find((n) => n.kind === 'baseband' && isFru(n))
+      setBaseband(bb ? { dn: bb.dn, label: bb.label || 'the baseband' } : null)
+      setRadios(nodes.filter((n) => (n.kind === 'radio' || n.kind === 'radiodot') && isFru(n)).map((n) => ({ dn: n.dn, label: n.label || 'radio' })))
+    }).catch(() => {})
+    return () => { off = true }
+  }, [])
+  const closeDlg = () => setRest((r) => { if (r.length) { setDlg(r[0]); return r.slice(1) } setDlg(null); return [] })
+  if (!baseband) return null
+  return (
+    <>
+      <button className="btn sm" onClick={() => { setRest([]); setDlg({ dn: baseband.dn, label: 'the whole node' }) }}
+        title="Restart the baseband — reboots the whole node; every cell and radio is down for several minutes and this manager loses the node until it returns">
+        <I.power /> <span className="tb-label">Reboot BBU</span>
+      </button>
+      {radios.length > 0 && (
+        <button className="btn sm" onClick={() => { setRest(radios.slice(1)); setDlg(radios[0]) }}
+          title={`Restart ${radios.length} radio unit${radios.length > 1 ? 's' : ''} only — cells carried by them drop while they come back; the baseband stays up`}>
+          <I.radio /> <span className="tb-label">Reboot radios</span>
+        </button>
+      )}
+      {dlg && <ActionDialog dn={dlg.dn} action="restartUnit" presetParams={{ restartInfo: `Reboot ${dlg.label} from the toolbar` }}
+        onClose={closeDlg} />}
+    </>
+  )
+}
+
 function Shell() {
   const [pinned, setPinned] = useState(() => localStorage.getItem('bbu.nav') === 'c')
   // narrow screens get the icon rail automatically; the menu button opens the full sidebar over the page
@@ -241,6 +281,7 @@ function Shell() {
           )}
         </div>
         <span className="spacer" />
+        <RebootButtons />
         <BlockRanButton />
         <span className="sep" />
         <button className={`btn ${cs.changes.length ? 'primary' : ''}`} onClick={() => cs.setOpen(!cs.open)}

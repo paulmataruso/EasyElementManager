@@ -43,7 +43,7 @@ button.bk-tile:hover { border-color: var(--accent-line); }
 .bk-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .bk-actions { display: inline-flex; gap: 4px; justify-content: flex-end; flex-wrap: nowrap; }
 
-.bk-danger { border: 1px solid var(--critical); border-left-width: 3px; border-radius: var(--radius); background: var(--surface-1); padding: 12px 14px; }
+.bk-danger { border: 1px solid var(--critical); border-radius: var(--radius); background: var(--surface-1); padding: 12px 14px; }
 .bk-danger h3 { color: var(--critical); margin: 0 0 6px; display: flex; gap: 8px; align-items: center; font-size: 13.5px; }
 .bk-danger h3 svg { width: 16px; height: 16px; }
 .bk-danger ul { margin: 6px 0 0; padding-left: 18px; color: var(--ink-2); }

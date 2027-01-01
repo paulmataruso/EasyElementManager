@@ -296,17 +296,24 @@ function elementGroups(el: El, d: ElData | null, x: Ctx): MGroup[] {
       tasks.push({ key: `task:${t.id}`, label: t.label, text: t.label, icon: <I.wand />, danger: t.danger, title: info ? `${info.title}. ${info.purpose}` : undefined,
         disabled: info && !info.applicable ? (info.why || 'not possible on this node') : undefined, run: () => x.nav(url) })
     }
-    // inline output-power slider for a radio carrier: reuses the tx-power / nr-power task (locks the cell, backs up, undoable)
-    if (simple === 'SectorCarrier' || simple === 'NRSectorCarrier') {
-      const taskId = simple === 'SectorCarrier' ? 'tx-power' : 'nr-power'
-      const pinfo = d.tasks?.get(taskId)
-      if (d.tasks === undefined || pinfo) {
-        tasks.unshift({
-          key: 'output-power', label: 'Output power…', text: 'output power slider raise lower', icon: <I.zap />,
-          title: 'Raise or lower the carrier output power on a visual slider',
-          disabled: pinfo && !pinfo.applicable ? (pinfo.why || 'not possible on this node') : undefined,
-          open: { key: `pwr:${el.dn}`, type: 'power', dn: el.dn!, label: el.label, taskId },
-        })
+    // inline output-power slider: on a radio carrier, or on a cell (resolved to its sector carrier).
+    // Reuses the tx-power / nr-power task, which locks the cell for the change, backs up first and is undoable.
+    {
+      let pwrDn: string | null = null, taskId = ''
+      if (simple === 'SectorCarrier') { pwrDn = el.dn; taskId = 'tx-power' }
+      else if (simple === 'NRSectorCarrier') { pwrDn = el.dn; taskId = 'nr-power' }
+      else if ((simple === 'EUtranCellFDD' || simple === 'EUtranCellTDD') && d.attrs) { pwrDn = refs(d.attrs.sectorCarrierRef)[0] || null; taskId = 'tx-power' }
+      else if (simple === 'NRCellDU' && d.attrs) { pwrDn = refs(d.attrs.nRSectorCarrierRef)[0] || null; taskId = 'nr-power' }
+      if (pwrDn && taskId) {
+        const pinfo = d.tasks?.get(taskId)
+        if (d.tasks === undefined || pinfo) {
+          tasks.unshift({
+            key: 'output-power', label: 'Output power…', text: 'output power slider raise lower', icon: <I.zap />,
+            title: 'Raise or lower the carrier output power on a visual slider',
+            disabled: pinfo && !pinfo.applicable ? (pinfo.why || 'not possible on this node') : undefined,
+            open: { key: `pwr:${pwrDn}`, type: 'power', dn: pwrDn, label: el.label, taskId },
+          })
+        }
       }
     }
   }

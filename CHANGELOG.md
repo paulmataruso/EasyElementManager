@@ -6,6 +6,22 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.21.0] - 2027-01-01
+
+### Added
+- **Reboot from the toolbar.** Next to *Block RAN*: **Reboot BBU** restarts the baseband unit (reboots the
+  whole node), and **Reboot radios** restarts only the radio units (shown when the node has separate radios).
+  Both run the node's `restartUnit` action through the shared action dialog — real restart-rank and
+  restart-reason choices and a typed confirmation — so nothing reboots without an explicit, deliberate step.
+
+### Changed
+- **Output power is now reachable from a cell, not just its carrier.** Right-clicking an LTE or NR cell now
+  also offers **Output power…** (resolved to the cell's sector carrier), alongside the carrier itself.
+
+### Fixed
+- **Backups — removed the coloured side-tab on the danger panel.** The delete/retention panel used a thick
+  accent border down one edge; it is now a plain hairline, consistent with the rest of the dark theme.
+
 ## [2.20.0] - 2027-01-01
 
 ### Added
@@ -574,6 +590,7 @@ First release as **EasyElementManager** (previously "BBU Manager"), a web elemen
   terminals, backups and software management for one Baseband node.
 
 [Unreleased]: #unreleased
+[2.21.0]: #2210---2027-01-01
 [2.20.0]: #2200---2027-01-01
 [2.19.0]: #2190---2027-01-01
 [2.18.0]: #2180---2026-12-31
