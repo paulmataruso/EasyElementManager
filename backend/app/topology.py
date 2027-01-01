@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import math
 import re
 import threading
 import time
@@ -150,6 +151,14 @@ def _fmt(n: float | None, digits: int = 1) -> str:
     if n is None:
         return ""
     return str(int(n)) if float(n).is_integer() else f"{n:.{digits}f}"
+
+
+def _pw(mw: Any) -> str | None:
+    """Output power in mW rendered as 'W · dBm' (e.g. '1 W · 30 dBm'); None when absent or off."""
+    v = _num(mw)
+    if v is None or v <= 0:
+        return None
+    return f"{_fmt(v / 1000, 2)} W · {_fmt(10 * math.log10(v), 1)} dBm"
 
 
 def _plmn(p: Any) -> str:
@@ -881,6 +890,8 @@ class _Builder:
         self.node(f, kind, RADIO, name, dn=f, parent=parent, meta="RD" if parent else "RU",
                   sub=" · ".join(x for x in (fid, freq) if x),
                   details={"Product": " ".join(x for x in (pd.get("productNumber"), pd.get("productRevision")) if x), "Serial": pd.get("serialNumber"),
+                           "State": " · ".join(x for x in (pretty(a.get("operationalState")), (a.get("administrativeState") or "").lower()) if x) or None,
+                           "RF ports": (len(rfports) + len(trx)) or None,
                            "Produced": pd.get("productionDate"), "DL range": freq, "Return loss": vswr,
                            "Temperature": f"{_fmt(_num(temp))} °C" if temp is not None else None,
                            "Support units": ", ".join(sus), "User label": a.get("userLabel"),
@@ -957,11 +968,17 @@ class _Builder:
                 cid = _rdn(c)[1]
                 band = f"B{a['freqBand']}" if a.get("freqBand") else ""
                 qam = self._qam_lte(a)
+                scas = _refs(a.get("sectorCarrierRef"))
+                sca = self.a(scas[0]) if scas else {}
                 self.node(c, "lte", CELLS, a.get("userLabel") or f"Cell {cid}", dn=c, meta=tag, tags=[" ".join(x for x in (band, tag.split()[-1]) if x)],
-                          sub=" · ".join(x for x in (f"EARFCN {ear}" if ear is not None else "", f"{_fmt(bw / 1000)} MHz" if bw else "") if x),
+                          sub=" · ".join(x for x in (f"EARFCN {ear}" if ear is not None else "", f"{_fmt(bw / 1000)} MHz" if bw else "",
+                                                     _pw(sca.get("configuredMaxTxPower")) or "") if x),
                           details={"Cell": f"{cls}={cid}", "Cell ID": a.get("cellId"), "PCI": pci, "TAC": a.get("tac"),
                                    "EARFCN": ear if cls == "EUtranCellTDD" else (f"{ear} DL / {a.get('earfcnul')} UL" if ear is not None else None),
                                    "Band": a.get("freqBand"), "Bandwidth": f"{_fmt(bw / 1000)} MHz" if bw else None,
+                                   "Output power": _pw(sca.get("configuredMaxTxPower")),
+                                   "Antennas": f"{sca.get('noOfTxAntennas')}T{sca.get('noOfRxAntennas')}R" if sca.get("noOfTxAntennas") is not None else None,
+                                   "Cell range": f"{_fmt(_num(a.get('cellRange')))} km" if _num(a.get("cellRange")) else None,
                                    "DL modulation": self._qam_text(qam, "dl"), "UL modulation": self._qam_text(qam, "ul"),
                                    "Availability": ", ".join(pretty(x) for x in state_of(a)["avail"]),
                                    "Barred": pretty(a.get("cellBarred")) if a.get("cellBarred") not in (None, "NOT_BARRED") else None})
@@ -985,9 +1002,12 @@ class _Builder:
             cid = _rdn(c)[1]
             qam = self._qam_nr(a)
             self.node(c, "nr", CELLS, a.get("userLabel") or f"NR cell {cid}", dn=c, meta="NR", tags=[f"n{band} NR" if band else "NR"],
-                      sub=" · ".join(x for x in (f"ARFCN {arfcn}" if arfcn is not None else "", f"{bw} MHz" if bw else "") if x),
+                      sub=" · ".join(x for x in (f"ARFCN {arfcn}" if arfcn is not None else "", f"{bw} MHz" if bw else "",
+                                                 _pw(sa.get("configuredMaxTxPower")) or "") if x),
                       details={"Cell": f"NRCellDU={cid}", "Cell local ID": a.get("cellLocalId"), "PCI": a.get("nRPCI"), "TAC": a.get("nRTAC"),
                                "ARFCN DL": arfcn, "SSB frequency": a.get("ssbFrequency"), "SCS": a.get("subCarrierSpacing"),
+                               "Output power": _pw(sa.get("configuredMaxTxPower")),
+                               "Antennas": f"{sa.get('noOfTxAntennas')}T{sa.get('noOfRxAntennas')}R" if sa.get("noOfTxAntennas") is not None else None,
                                "DL modulation": self._qam_text(qam, "dl"), "UL modulation": self._qam_text(qam, "ul"),
                                "Cell state": pretty(a.get("cellState")), "Service": pretty(a.get("serviceState")),
                                "Availability": ", ".join(pretty(x) for x in state_of(a)["avail"])})

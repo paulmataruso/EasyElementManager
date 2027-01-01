@@ -6,6 +6,7 @@ import { RefreshButton, ago, Card, Empty, ErrorBox, fmtNum, fmtTime, KV, Sev, Sp
 import { ValueView } from '../components/Value'
 import Topology from '../components/Topology'
 import { GearPic } from '../components/gear/Gear'
+import { fmtW, fmtDbm, powerText } from '../components/Power'
 import { RadioPics, useRadioMap } from '../components/gear/Radios'
 import { I } from '../icons'
 import { shortDn, useEvents, useStatus } from '../store'
@@ -18,9 +19,9 @@ export default function Dashboard() {
   const nav = useNavigate()
   const me = useAsync(() => api.get('/api/mo/cached?dn=ManagedElement=1').catch(() => api.get('/api/mo?dn=ManagedElement=1')), [])
   const live = useAsync(async () => {
-    const [fdd, tdd, nr, fru, mme, clk, ref, up, sctp, clim, em, nrsc] = await Promise.all([
-      T('EUtranCellFDD', 'administrativeState,operationalState,availabilityStatus,cellId,earfcndl,dlChannelBandwidth,physicalLayerCellIdGroup,physicalLayerSubCellId'),
-      T('EUtranCellTDD', 'administrativeState,operationalState,availabilityStatus,cellId,earfcn,channelBandwidth,physicalLayerCellIdGroup,physicalLayerSubCellId'),
+    const [fdd, tdd, nr, fru, mme, clk, ref, up, sctp, clim, em, nrsc, ltesc] = await Promise.all([
+      T('EUtranCellFDD', 'administrativeState,operationalState,availabilityStatus,cellId,earfcndl,dlChannelBandwidth,physicalLayerCellIdGroup,physicalLayerSubCellId,sectorCarrierRef'),
+      T('EUtranCellTDD', 'administrativeState,operationalState,availabilityStatus,cellId,earfcn,channelBandwidth,physicalLayerCellIdGroup,physicalLayerSubCellId,sectorCarrierRef'),
       T('NRCellDU', 'administrativeState,operationalState,availabilityStatus,cellLocalId,nRPCI,nRTAC,ssbFrequency,nRSectorCarrierRef'),
       T('FieldReplaceableUnit', 'administrativeState,operationalState,availabilityStatus,productData'),
       T('TermPointToMme', 'mmeName,ipAddress1,operationalState,administrativeState,availabilityStatus'),
@@ -30,9 +31,10 @@ export default function Dashboard() {
       T('SctpAssociation', 'associationState,remoteIpAddress,remotePortNumber'),
       T('Climate', 'operationalState,cabinetTemperature'),
       T('EnergyMeter', 'operationalState,unitPowerConsumption,inputVoltage,powerLoad'),
-      T('NRSectorCarrier', 'arfcnDL,bSChannelBwDL'),
+      T('NRSectorCarrier', 'arfcnDL,bSChannelBwDL,configuredMaxTxPower'),
+      T('SectorCarrier', 'configuredMaxTxPower'),
     ])
-    return { fdd, tdd, nr, fru, mme, clk, ref, up, sctp, clim, em, nrsc }
+    return { fdd, tdd, nr, fru, mme, clk, ref, up, sctp, clim, em, nrsc, ltesc }
   }, [], { interval: 60000 })
   const alarms = useAsync(() => api.get('/api/alarms'), [], { interval: 30000 })
   const radios = useRadioMap()
@@ -40,13 +42,14 @@ export default function Dashboard() {
 
   const a = me.data?.attributes || {}
   const L = live.data
+  const lteCarrier = (r: Row) => (L?.ltesc || []).find((x) => [].concat(r.attributes.sectorCarrierRef || []).includes(x.dn as never))?.attributes
   const cells = [
-    ...(L?.fdd || []).map((r) => ({ ...r, kind: 'LTE FDD', earfcn: r.attributes.earfcndl, bw: r.attributes.dlChannelBandwidth })),
-    ...(L?.tdd || []).map((r) => ({ ...r, kind: 'LTE TDD', earfcn: r.attributes.earfcn, bw: r.attributes.channelBandwidth })),
+    ...(L?.fdd || []).map((r) => ({ ...r, kind: 'LTE FDD', earfcn: r.attributes.earfcndl, bw: r.attributes.dlChannelBandwidth, power: lteCarrier(r)?.configuredMaxTxPower ?? null })),
+    ...(L?.tdd || []).map((r) => ({ ...r, kind: 'LTE TDD', earfcn: r.attributes.earfcn, bw: r.attributes.channelBandwidth, power: lteCarrier(r)?.configuredMaxTxPower ?? null })),
     ...(L?.nr || []).map((r) => {
-      // NR: ARFCN and bandwidth (MHz) live on the referenced NRSectorCarrier
+      // NR: ARFCN, bandwidth (MHz) and output power live on the referenced NRSectorCarrier
       const sc = (L?.nrsc || []).find((x) => [].concat(r.attributes.nRSectorCarrierRef || []).includes(x.dn as never))?.attributes
-      return { ...r, kind: 'NR', earfcn: sc?.arfcnDL ?? r.attributes.ssbFrequency ?? null, bw: sc?.bSChannelBwDL ? sc.bSChannelBwDL * 1000 : null }
+      return { ...r, kind: 'NR', earfcn: sc?.arfcnDL ?? r.attributes.ssbFrequency ?? null, bw: sc?.bSChannelBwDL ? sc.bSChannelBwDL * 1000 : null, power: sc?.configuredMaxTxPower ?? null }
     }),
   ]
   const cellsUp = cells.filter((c) => c.attributes.operationalState === 'ENABLED').length
@@ -121,7 +124,7 @@ export default function Dashboard() {
           {L && !cells.length && <Empty>No cells configured</Empty>}
           {cells.length > 0 && (
             <table className="t">
-              <thead><tr><th>Cell</th><th>Radio</th><th className="cell-type">Type</th><th>Admin</th><th>Operational</th><th className="num">(E)ARFCN</th><th className="num">BW</th><th className="num">PCI</th></tr></thead>
+              <thead><tr><th>Cell</th><th>Radio</th><th className="cell-type">Type</th><th>Admin</th><th>Operational</th><th className="num">(E)ARFCN</th><th className="num">BW</th><th className="num">PCI</th><th className="num">Tx power</th></tr></thead>
               <tbody>
                 {cells.map((c) => {
                   const at = c.attributes
@@ -136,6 +139,7 @@ export default function Dashboard() {
                       <td className="num">{c.earfcn ?? '—'}</td>
                       <td className="num">{c.bw ? `${c.bw / 1000} MHz` : '—'}</td>
                       <td className="num">{pci ?? '—'}</td>
+                      <td className="num">{c.power ? <span title={powerText(c.power)}>{fmtW(c.power / 1000)} <span className="faint">{fmtDbm(c.power)}</span></span> : '—'}</td>
                     </tr>
                   )
                 })}

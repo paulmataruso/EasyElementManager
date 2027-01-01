@@ -6,6 +6,21 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.21.1] - 2027-01-01
+
+### Added
+- **Output power in the Cells card.** The dashboard Cells table now has a **Tx power** column, showing each
+  cell's configured maximum in watts and dBm, read from its sector carrier.
+- **Richer topology cards.** Expanding a cell now also shows **Output power** (W · dBm), **Antennas** (e.g.
+  `2T2R`) and **Cell range**; expanding a radio now also shows its **State** (oper · admin) and **RF ports**.
+
+### Fixed
+- **Output-power slider can now be dragged.** The context menu suppressed mouse-down on everything that
+  wasn't a button, which stopped the range input's thumb from moving. Inputs and the power panel are now
+  excluded, so the slider drags normally.
+- **Cell range no longer shows `0.0 km`.** `cellRange` was divided by 1000 though it is already in
+  kilometres; it now renders the raw value (e.g. `15 km`).
+
 ## [2.21.0] - 2027-01-01
 
 ### Added

@@ -566,7 +566,7 @@ function Menu({ req, ctx, onClose }: { req: MenuReq; ctx: Ctx; onClose: (restore
     <div ref={box} className={`tpm how-${req.how}`} style={{ left: pos?.left ?? -9999, top: pos?.top ?? 0, maxHeight: pos?.maxH, visibility: pos ? 'visible' : 'hidden' }}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }} data-tpmenu=""
       onKeyDownCapture={() => { if (!kbd) setKbd(true) }}
-      onMouseDown={(e) => { if (!(e.target as Element).closest('button')) e.preventDefault() }}
+      onMouseDown={(e) => { const t = e.target as Element; if (!t.closest('button') && !t.closest('input, .tpm-power')) e.preventDefault() }}
       onPointerDown={() => { armed.current = true }}>
       <PageView key={top.key} page={top} depth={stack.length} ready={!!pos} onLayout={place} parentTitle={stack.length > 1 ? titleOf(stack[stack.length - 2]) : ''} ctx={ctx}
         focusFirst={kbd || stack.length > 1} onPick={pick} onClickItem={(it) => { if (armed.current) pick(it) }} onBack={pop} onClose={() => onClose(req.how === 'keyboard')} />
