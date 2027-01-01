@@ -6,6 +6,32 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.19.0] - 2027-01-01
+
+### Added
+- **Set time-source priority** task (Transport and IP): rank the node's synchronization references
+  (GPS/GNSS, NTP, SyncE, PTP) by priority, and — when the node has no GPS reference yet — provision the
+  whole GNSS chain (the sync port, a `TimeSyncIO` and an unlocked GNSS reference) in one backed-up change.
+  A reference's type is derived by the node from what it connects to, so the task builds the right
+  encapsulation instead of asking for a type.
+- **Break a bridge** task (`bridge-remove`): tear a VLAN bridge down and move the IP back onto a single
+  port — the inverse of the VLAN-trunk task.
+- **Device editing on the Devices page**: rename a node and change its IP/host, service ports
+  (NETCONF/ECLI/COLI/SFTP/HTTPS) and node credentials in place; the Edit button is always available.
+
+### Changed
+- **Professional visual refactor across the whole app (dark theme kept).** Removed the glassmorphism
+  blur, the dotted background mesh and page gradient, the status-pip glow halos, and the oversized
+  drop-shadows and gloss highlights; panels are now flat solid surfaces with hairline borders, and real
+  depth is reserved for surfaces that actually float (modals, drawers, toasts, tooltips). The topology
+  diagram is unchanged.
+- **Fleet page rebuilt into a status wallboard** — a worst-wins status banner, a fleet KPI band (nodes
+  online, cells up, critical/major alarms) and an enriched node grid; `/api/fleet` now also reports cell
+  totals, monitored/reporting counts and a node-health breakdown.
+- **VLAN-trunk task redesigned** — bridge any number of ports, choose which IP terminates on the bridge
+  (the BVI) or keep it layer-2-only, with an in-form explanation of the bridge/BVI concept; the blocking
+  link-check was removed so a trunk can be configured before the cables are plugged in.
+
 ## [2.18.0] - 2026-12-31
 
 ### Added
@@ -531,6 +557,7 @@ First release as **EasyElementManager** (previously "BBU Manager"), a web elemen
   terminals, backups and software management for one Baseband node.
 
 [Unreleased]: #unreleased
+[2.19.0]: #2190---2027-01-01
 [2.18.0]: #2180---2026-12-31
 [2.17.0]: #2170---2026-12-30
 [2.16.0]: #2160---2026-12-30

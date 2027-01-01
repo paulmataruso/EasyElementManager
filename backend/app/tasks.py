@@ -1933,6 +1933,147 @@ def _port_modes(x: dict | None) -> tuple[list[str], list[str]]:
     return allm, neg
 
 
+# ----------------------------------------------------------------- synchronization / time sources
+_REF_Q = "RsyncRadioEquipmentClock:RadioEquipmentClockReference"
+_SYNC_SOURCE = {"GNSS_RECEIVER": "GPS / GNSS", "NTP_FREQUENCY": "NTP (frequency)",
+                "SYNCE": "Synchronous Ethernet", "PTP_TIME": "PTP (time)", "PTP_FREQUENCY": "PTP (frequency)",
+                "FREQUENCY_SYNC_IO": "External frequency in", "TIME_SYNC_IO": "External time in"}
+
+
+def _sync_source(a: dict) -> str:
+    t = a.get("syncRefType")
+    return _SYNC_SOURCE.get(t, (t or "reference").replace("_", " ").title())
+
+
+@register
+class SyncPriority(Task):
+    id = "sync-priority"
+    title = "Set time-source priority (add GPS/GNSS if missing)"
+    category = "Transport and IP"
+    purpose = ("Choose which synchronization sources the node locks to and in what order, and provision a "
+               "GPS (GNSS) reference when the node does not have one yet.")
+    disruption = "service"
+    target_label = None
+    keywords = "sync synchronization gps gnss ntp ptp synce time source priority reference clock holdover timing"
+
+    def _clock(self, c):
+        cs = c.of("RadioEquipmentClock")
+        return cs[0] if cs else None
+
+    def _refs(self, c, clock):
+        return sorted(c.of("RadioEquipmentClockReference", under=clock),
+                      key=lambda r: (c.a(r).get("priority") if c.a(r).get("priority") is not None else 99, rid(r)))
+
+    def _has_gnss(self, c, clock):
+        return any(c.a(r).get("syncRefType") == "GNSS_RECEIVER" for r in self._refs(c, clock))
+
+    def applicable(self, c):
+        if not self._clock(c):
+            return "This node has no radio-equipment clock (no synchronization model)."
+        return None
+
+    def live(self, c, t):
+        clock = self._clock(c)
+        return ([clock] + self._refs(c, clock)) if clock else []
+
+    def concept(self, c, t):
+        return [
+            "The node keeps one radio-equipment clock locked to a ranked list of time sources (references). Each "
+            "reference points at a source — a GPS/GNSS receiver, an NTP server, Synchronous Ethernet, PTP — and the "
+            "node locks to the best usable one. A lower priority number is preferred (1 is tried first).",
+            "A reference is usable only when it is unlocked, fault-free and delivering quality. GPS/GNSS gives the "
+            "highest quality and can time-lock the node; NTP frequency is a weaker fallback. With no usable "
+            "reference the clock free-runs in holdover.",
+            "You do not pick \"GPS\" directly — a reference's type is read-only and follows what it connects to. To "
+            "add GPS this task provisions the small chain a GNSS reference needs (the sync port, a TimeSyncIO and the "
+            "reference itself, unlocked), then ranks it where you ask. The unit must have a GPS/sync port for it to "
+            "lock.",
+        ]
+
+    def intro(self, c, t):
+        clock = self._clock(c)
+        a = c.a(clock)
+        cur = a.get("currentRadioClockReference")
+        rows = []
+        for r in self._refs(c, clock):
+            ra = c.a(r)
+            rows.append({"label": f"Priority {ra.get('priority')} — {_sync_source(ra)}",
+                         "value": f"{(ra.get('administrativeState') or '').lower()}, "
+                                  f"{(ra.get('operationalState') or '').lower()}, "
+                                  f"{(ra.get('referenceStatus') or '').lower()}" + (" · in use" if r == cur else "")})
+        if not rows:
+            rows.append({"label": "References", "value": "none — the clock is free-running"})
+        rows.append({"label": "Clock state", "value": (a.get("radioClockState") or "—").replace("_", " ").lower()})
+        return rows
+
+    def fields(self, c, t):
+        clock = self._clock(c)
+        out = []
+        for r in self._refs(c, clock):
+            ra = c.a(r)
+            out.append(AF(c, c.q(r), "priority", f"prio_{rid(r)}",
+                          f"Priority — {_sync_source(ra)} (ref {rid(r)})", ra.get("priority"),
+                          current=ra.get("priority")))
+        if not self._has_gnss(c, clock):
+            out.append(F("add_gps", "Add a GPS / GNSS reference", "bool", False,
+                         help="Provision the sync port, a TimeSyncIO and a GNSS reference so the node can lock to "
+                              "GPS. The unit must have a GPS/sync port."))
+            out.append(AF(c, _REF_Q, "priority", "gps_prio", "GPS / GNSS priority", 1,
+                          help="Used only when adding GPS. 1 = preferred over the other sources."))
+        return out
+
+    def plan(self, c, t, v, p):
+        clock = self._clock(c)
+        if not clock:
+            p.err("No radio-equipment clock on this node.")
+            return
+        sdn = parent(clock)
+        refs = self._refs(c, clock)
+        add_gps = (not self._has_gnss(c, clock)) and v.bool("add_gps")
+
+        changed = False
+        if add_gps:
+            sp = f"{FRU1},SyncPort=SYNC"
+            if not c.exists(sp):
+                p.create(sp, {}, label="Sync port (SYNC)", phase="prepare")
+            tsio = f"{sdn},TimeSyncIO=1"
+            if not c.exists(tsio):
+                p.create(tsio, {"encapsulation": sp, "adminPortDirection": "INPUT_ONLY"},
+                         label="Time sync input", phase="prepare")
+            used = {int(rid(r)) for r in refs if rid(r).isdigit()}
+            newid = str(next(i for i in range(1, 99) if i not in used))
+            gps_prio = v.int("gps_prio", lo=1, hi=16, default=1)
+            p.create(f"{clock},RadioEquipmentClockReference={newid}",
+                     {"encapsulation": tsio, "priority": gps_prio, "administrativeState": "UNLOCKED"},
+                     label=f"GPS / GNSS reference (priority {gps_prio})")
+            p.derive("GPS reference", f"reference {newid}, priority {gps_prio}",
+                     "created and unlocked; the node locks to it once the receiver has a fix")
+            changed = True
+
+        finals = {}
+        for r in refs:
+            ra = c.read(r)
+            nv = v.int(f"prio_{rid(r)}", lo=1, hi=16, default=ra.get("priority"))
+            finals[rid(r)] = nv
+            if nv is not None and p.set(r, {"priority": nv}, ra, label=f"{_sync_source(ra)} (ref {rid(r)})"):
+                changed = True
+        if add_gps:
+            finals["gps"] = v.int("gps_prio", lo=1, hi=16, default=1)
+
+        if p.errors:
+            return
+        if not changed:
+            p.note("No change: the priorities already match and no GPS reference was added.")
+            p.skip_backup = "nothing to change"
+            return
+
+        nums = [n for n in finals.values() if n is not None]
+        if len(set(nums)) != len(nums):
+            p.warn("Two sources share a priority number — the node breaks the tie by quality, then reference id.")
+        p.warn("Changing which source the clock locks to can briefly disturb the cell while it re-locks.")
+        p.summary = "Provision GPS and set time-source priority." if add_gps else "Set time-source priority."
+
+
 @register
 class EthMode(Task):
     id = "eth-mode"
@@ -3209,43 +3350,6 @@ class NtpAdd(Task):
             n += 1
         p.create(f"{NTP},NtpServer={n}", {"serverAddress": s, "administrativeState": "UNLOCKED"}, label=f"NTP server {n}")
         p.summary = f"Add NTP server {s}."
-
-
-@register
-class SyncPriority(Task):
-    id = "sync-priority"
-    title = "Change a sync reference priority"
-    category = "System"
-    purpose = "Reorder the node's time / frequency synchronization references (GNSS, PTP, …)."
-    disruption = "service"
-    target_label = "Which sync reference?"
-    keywords = "sync synchronization priority gnss ptp clock reference"
-
-    def applicable(self, c):
-        return None if c.of("RadioEquipmentClockReference") else "No synchronization references."
-
-    def targets(self, c):
-        return [opt(x, f"Reference {rid(x)} ({c.a(x).get('syncRefType') or rcls(c.a(x).get('encapsulation'))})",
-                    f"priority {c.a(x).get('priority')} · {(c.a(x).get('referenceStatus') or '').lower()}",
-                    ((c.a(x).get("operationalState") or "").lower(), "good" if c.a(x).get("operationalState") == "ENABLED" else "warning"))
-                for x in c.of("RadioEquipmentClockReference")]
-
-    def fields(self, c, t):
-        a = c.a(t)
-        return [AF(c, c.q(t), "priority", "priority", "Priority (1 is highest)", a.get("priority"), current=a.get("priority"))]
-
-    def plan(self, c, t, v, p):
-        n = v.int("priority", 1, 8)
-        if n is None:
-            return
-        a = c.read(t)
-        p.set(t, {"priority": n}, a, label=f"Sync reference {rid(t)}")
-        for o in c.of("RadioEquipmentClockReference"):
-            if o != t and str(c.a(o).get("priority")) == str(n):
-                p.set(o, {"priority": a.get("priority")}, c.read(o), label=f"Sync reference {rid(o)} (swapped)")
-                p.note(f"Reference {rid(o)} had priority {n}: the two swap in the same transaction (priorities must be unique).")
-        p.summary = f"Sync reference {rid(t)} gets priority {n}."
-        p.note("Time synchronization references must keep a higher priority than frequency-only references.")
 
 
 @register
